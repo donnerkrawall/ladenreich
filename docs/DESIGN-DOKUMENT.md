@@ -1,270 +1,178 @@
 # Ladenreich – Design-Dokument
 
-Stand: 16.12.2026 · Version 0.1 (Prototyp)
+Stand: Runde 2 (v0.2). Alle Zahlen stehen in `src/game/data.ts`. Dieses Dokument beschreibt die Regeln und Messwerte.
 
-## 1. Idee in einem Satz
+## 1. Leitlinien
 
-Ladenreich verbindet die **Ladenoptimierung** eines Capital Rift (Standort, Preis, Sortiment, Aufmachung, Personal) mit der **Spielerwirtschaft** eines Sim Companies und einem **Charaktersystem mit Nebenverdienst** wie in Torn – ohne Krieg, ohne Politik und ohne Pay-to-Win.
+- Kein PvP, kein Pay-to-Win, kein Warte-Simulator, kein Discord-Zwang.
+- Drei Säulen (Aufträge, Betrieb, Charakter) greifen ineinander: Aufträge geben Geld und XP, Betriebe geben Geld und XP, Werkzeuge ändern Regeln in beiden.
+- Jede neue Funktion muss eine Entscheidung sichtbar verändern. Keine versteckten Formeln.
+- Ruhige, sachliche Oberfläche: wenige Farben, klare Schrift, einfache Flächen, viel Weißraum.
 
-Der Kern-Satz für Spieler: **„Ich optimiere meinen Laden, verdiene nebenbei mit Aufträgen und investiere in etwas Größeres.“**
+## 2. Ressourcen
 
-## 2. Was bewusst nicht enthalten ist
+| Ressource | Start | Regel |
+|---|---|---|
+| Kasse | 300 € | Geld für Betriebe, Aufmachung, Personal, Umzüge |
+| Fokus | 4 / 4 | +1 alle 30 Minuten (auch offline), nicht kaufbar. 1 Auftrag oder 1 eigene Schicht kostet 1 Fokus |
+| XP | 0 | nur für abgeschlossene Aktionen, kein Offline-XP |
+| Werkzeugpunkte | 0 | 1 pro Levelaufstieg |
 
-| Nicht enthalten | Grund |
+Tagesziel: Im Feierabendbericht wählst du eins von zwei Zielen für den nächsten Tag: Umsatz um ca. 5 % über dem Vortag (mind. 60 €) oder 2 erledigte Aufträge. Erreicht: +15 XP.
+
+## 3. Level und Werkzeuge
+
+Levelschwellen (kumulierte XP): 0, 25, 60, 110, 200, 290, 400, 530, 680, 850, 1040, … Danach etwa +40 XP pro Stufe.
+- Level 3 (110 XP): Umbau Kramstand → Laden. Mit 4 riskanten Erfolgen, Betriebseröffnung und Tagesabschluss an Tag 1 erreichbar.
+- Level 5 (200 XP): zweiter Betrieb. Level 8 (680 XP): dritter Betrieb.
+
+Vier Startwerkzeuge, je 1 Punkt:
+
+| Zweig | Werkzeug | Wirkung |
+|---|---|---|
+| Verkauf | Kundenblick | Kundenmix des Standorts und Hauptbremse sichtbar |
+| Handwerk | Sauberer Aufbau | Aufmachung und Umbau kosten 15 % weniger |
+| Logistik | Lieferfenster | +1 Regalplatz, +10 % Kapazität |
+| Finanzen | Kassenblick | Feierabendbericht nennt Verlust in € und bietet einen Ein-Klick-Knopf |
+
+Kein Werkzeug erhöht den Umsatz direkt.
+
+## 4. Fokus-Auftragsbrett (B1)
+
+Jeden Tag stehen drei von vier Auftragsarten auf dem Brett (Verkauf, Handwerk, Logistik, Finanzen), rotierend nach Tag. Jeder Auftrag kostet 1 Fokus.
+
+| Weg | Ergebnis | Geld | XP |
+|---|---|---|---|
+| Sicher | immer | 10 € | 12 |
+| Riskant | 60 % Erfolg | 24 € | 18 |
+| Riskant | 40 % Fehlschlag | 3 € | 10 |
+
+Erwartungswert riskant: 15,60 €. Pro Stunde sind höchstens 2 Aufträge möglich (Fokusregeneration): 20 €/h sicher, 31,20 €/h riskant im Erwartungswert. Vier Aufträge am Tag bringen 40 € sicher bzw. 62,40 € riskant im Erwartungswert. Ein Kramstand am Wochenmarkt bringt mit Tipp-Preisen 111,64 € am Tag. Freelancing bleibt damit Nebenverdienst.
+
+Konflikt Fokus: 4 Aufträge verbrauchen den ganzen Fokus, dann kann niemand mehr selbst im Betrieb arbeiten (75 % Kapazität). 3 Aufträge + eigene Schicht bringt am Markt 141,64 €, 4 Aufträge + unbesetzter Betrieb 133,73 €. Die eigene Schicht ist also mehr wert als der vierte Auftrag.
+
+## 5. Betrieb und Kundenarten (A1, A2)
+
+### 5.1 Nachfrage
+
+```
+Besucher = footTraffic * (1 - 0.1 * competition) / (1 + 0.5 * weitere eigene Betriebe)
+Anziehung (appeal) = 1 + 0.07 * Aufmachung + Service der Belegschaft - 0.05 (unbesetzt) + 0.06 (eigene Schicht)
+Kapazität = (Basis + Personal * Bonus) * 1.1 (Logistik) * 0.75 (unbesetzt, ohne Schicht) * 1.1 (eigene Schicht)
+```
+
+Kundenmix je Standort (Summe = 1):
+
+| Standort | Eilig | Genießer | Schnäppchenjäger |
+|---|---|---|---|
+| Wochenmarkt | 25 % | 30 % | 45 % |
+| Gewerbehof | 35 % | 20 % | 45 % |
+| Wohnviertel Süd | 25 % | 45 % | 30 % |
+| Parkwiese | 20 % | 55 % | 25 % |
+| Uni-Campus | 35 % | 20 % | 45 % |
+| Altstadtgasse | 30 % | 50 % | 20 % |
+| Büroviertel | 60 % | 25 % | 15 % |
+| Hafenpromenade | 35 % | 40 % | 25 % |
+| Bahnhofsvorplatz | 60 % | 15 % | 25 % |
+| Einkaufsmeile | 35 % | 35 % | 30 % |
+
+Produkt-Affinität (0 bis 1):
+
+| Produkt | Eilig | Genießer | Schnäppchenjäger | Beliebtheit |
+|---|---|---|---|---|
+| Kaffee | 0.9 | 1.0 | 0.6 | 1.2 |
+| Gebäck | 0.6 | 1.0 | 0.9 | 1.0 |
+| Sandwich | 1.0 | 0.5 | 0.7 | 0.8 |
+| Limonade | 0.7 | 0.8 | 0.8 | 0.9 |
+
+Anteil eines Produkts: `popularity * Σ(mix * affinität)`, normalisiert auf Summe 1.
+
+Preisfaktor je Kundenart: `clamp(2.1 - (Preis / Referenzpreis) * Sensitivität, 0.2, 1.6)` mit Sensitivität Eilig 1.0, Genießer 0.9, Schnäppchenjäger 1.3. Der wirksame Preisfaktor ist mit `mix * affinität` gewichtet.
+
+```
+Nachfrage Produkt = Besucher * Anziehung * Produktanteil * Preisfaktor
+Verkäufe = Nachfrage * min(1, Kapazität / Summe Nachfrage)
+Gewinn = Umsatz - Wareneinsatz - Miete - Löhne - Aufmachungskosten (Aufmachung: 3 €/Stufe Kramstand, 6 €/Stufe Laden)
+```
+
+### 5.2 Zufriedenheit und Kundenstimmen
+
+```
+Zufriedenheit = clamp(68 + (Anziehung - 1) * 100
+  - Anteil verlorener Verkäufe * 45
+  - max(0, gewichtetes Preisverhältnis - 1.15) * 100
+  - 8 (unbesetzt), 0, 100)
+```
+
+Sprechblasen (höchstens 3):
+- verlorene Verkäufe > 0.5: Eilig „Alles weg!“ (wenn > 25 % verloren) oder „Zu langsam!“
+- Preisverhältnis > 1.25 bei einem Produkt: Schnäppchenjäger „Zu teuer!“
+- Aufmachung 0 und Genießeranteil ≥ 30 %: Genießer „Kein Platz!“
+- unbesetzt: Eilig „Zu langsam!“
+- sonst: Genießer „Genau richtig!“, Eilig „Schnell bedient.“
+
+Hauptbremse (Kundenblick): zu wenig Kapazität, unbesetzt, zu wenig Nachfrage (< 80 % der Kapazität) oder rund.
+
+### 5.3 Live-Vorschau (A1)
+
+Drei Regler: Preisniveau 70–130 % (5-%-Schritte, Preise auf 5 Cent gerundet), Aufmachung 0 bis Maximalstufe, eigene Schicht an/aus. Vor dem Übernehmen siehst du Kundenstrom, Zufriedenheit und Gewinn pro Tag inklusive Differenz zum Ist-Zustand. Aufmachung kostet beim Erhöhen Geld (mit Handwerk 15 % weniger), Zurückbauen bringt nichts zurück. Preise, Aufmachung und Schicht sind ohne Strafe umkehrbar.
+
+### 5.4 Startpreise
+
+Tipp-Preis = `Referenzpreis + Einkaufspreis / 2`, gerundet auf 5 Cent. Referenzpreis = `basePrice * priceIndex` des Standorts. Neue Betriebe starten mit Tipp-Preisen.
+
+## 6. Betriebstypen, Personal, Umbau, Umzug
+
+| | Kramstand | Laden |
+|---|---|---|
+| Eröffnung | 320 € | 1.400 € (ab Level 3) |
+| Umbau | 1.150 € (mit Handwerk 977,50 €) | – |
+| Kapazität | 55 | 110 |
+| Regalplätze | 2 (mit Logistik 3) | 4 (mit Logistik 5) |
+| Aufmachung | max. 3, Kosten 35 / 60 / 90 € | max. 5, Kosten 80 / 130 / 190 / 260 / 340 € |
+| Personal | max. 1 | max. 3 |
+| Umzug | 80 € | 250 € |
+
+Personal: Aushilfe 45 € Einstellung, 22 €/Tag, +16 Kapazität, +5 % Service. Verkäufer:in 100 €, 32 €/Tag, +24, +8 %. Profi 200 €, 46 €/Tag, +34, +12 %.
+
+Aufmachung: +7 % Anziehung pro Stufe, 5 XP für die erste Verbesserung (jede Verbesserung). Betrieb eröffnen: 10 XP. Umbau zum Laden: 20 XP.
+
+Umzug: Kosten laut Tabelle, Preise werden am neuen Standort auf den Tipp gesetzt, Standardname wird mit umbenannt. Belegte Standorte und derselbe Standort sind gesperrt.
+
+## 7. Feierabendbericht (A4)
+
+Beim Abschluss: „Gelaufen“ (Gewinn, Umsatz, Aufträge, bediente Kunden, meistverkauftes Produkt, XP, Tagesziel-Ergebnis), „Bremse“ (größter Engpass, mit Kassenblick in Euro und mit Knopf: Aushilfe einstellen, selbst arbeiten, Preise auf Tipp, Umbau) und „Morgen“ (Tagesziel wählen). Genau eine Entscheidung: das Tagesziel. Die Schicht kostet 1 Fokus am Tagesende, erst danach wird abgerechnet.
+
+XP: 10 pro Betrieb mit Umsatz, 8 pro eigener Schicht, 15 für das Tagesziel, 5 pro Aufmachung, 10 pro Eröffnung, 20 pro Umbau. Aufträge 10–18 XP.
+
+Offline: max. 7 Tage, kein XP, niemand arbeitet selbst, Fokus füllt sich auf, Tagesziel wird nicht gewertet.
+
+## 8. Onboarding
+
+Fünf Schritte: Auftrag erledigen → Kramstand eröffnen → Preis/Aufmachung mit der Live-Vorschau einstellen → ersten Tag abschließen → erstes Werkzeug freischalten. Die Liste lässt sich ausblenden.
+
+## 9. Balance-Messwerte (v0.2)
+
+| Situation | Gewinn/Tag |
 |---|---|
-| Krieg, Raub, PvP-Überfälle | Erzeugt Frust bei Neuen und Dogpiling; Wirtschaftsdruck über Preise und Standorte reicht. |
-| Politik/Allianzen als Pflicht | Ohne Allianz chancenlos zu sein ist die häufigste Kritik an Politics & War. |
-| Echtgeld für Fortschritt | Zeit, Skills, Preise, Personal – alles nur durch Spielen. |
-| Pflicht zu Discord | Kommunikation und Hilfe sollen im Spiel funktionieren. |
-| Echte Weltkarte (noch) | Teuer in Daten und Rechenlast. Erst eine Stadt mit 10 festen Standorten, später erweiterbar. |
+| Kramstand Wochenmarkt, Tipp-Preise, eigene Schicht | 111,64 € |
+| Kramstand Wochenmarkt, Referenzpreise | 77,79 € |
+| Kramstand Wochenmarkt, 4 Aufträge, unbesetzt | 71,33 € |
+| Kramstand Parkwiese | 88,61 € |
+| Kramstand Uni-Campus | 69,59 € |
+| Kramstand Einkaufsmeile | −40,61 € (zu teuer) |
+| Laden Altstadtgasse, eigene Schicht | 308,27 € |
+| Laden Altstadtgasse, eine Aushilfe | 282,47 € |
+| Laden Altstadtgasse, unbesetzt | 194,67 € |
+| Laden Altstadtgasse, Aufmachung 2 | 315,28 € |
 
-## 3. Kern-Loop
+Umbau-Payback: 1.150 € / (308,27 − 111,64) ≈ 5,9 Tage.
 
-```
-Aufträge (aktiv, Energie) ──► Startkapital + XP
-        │
-        ▼
-Betrieb eröffnen ──► tägliche Einnahmen (auch offline)
-        │
-        ▼
-Optimieren: Preis · Sortiment · Aufmachung · Personal · eigene Schicht
-        │
-        ▼
-Mehr Gewinn ──► größerer Betrieb / zweiter Betrieb / Skills
-```
+30-Tage-Simulation mit 4 sicheren Aufträgen pro Tag: Kramstand Tag 1, Level 5 Tag 5, Laden Tag 12, zweiter Laden Tag 23, Kasse an Tag 30 ca. 3.021 €, Level 13, 2 Betriebe.
 
-Alles hängt zusammen:
-- **Aufträge** sind Starthilfe und Überbrückung. Sie skalieren mit Skills und sind aktiv.
-- **Betriebe** sind das passive Einkommen. Sie laufen weiter, wenn der Spieler weg ist.
-- **Skills** verstärken beide Wege leicht (10–25 %), schalten aber nichts hart frei, was ohne sie unspielbar wäre.
-- **Investitionen** (Umbau, Deko, Personal, zweiter Betrieb) machen das Geld wieder knapp und geben dem nächsten Tag ein Ziel.
+## 10. Entscheidungen und Abweichungen zu IDEEN.md
 
-## 4. Zeitsystem
-
-- Ein **Spieltag** entspricht 24 Stunden Echtzeit. Der Spieler kann Tage aber auch manuell abschließen („Tag abschließen“), z. B. für eine schnelle Demo.
-- **Energie:** 6 Punkte pro Tag, füllt sich zu Beginn jedes Tages auf. Aufträge kosten 1–2 Punkte, eine eigene Schicht im Betrieb 1 Punkt.
-- **Offline:** Beim Zurückkommen werden `floor((jetzt − lastSimAt) / 24 h)` Tage nachsimuliert, höchstens **7**. In dieser Zeit arbeitet der Spieler nicht selbst in den Läden. Ein Betrieb ohne Personal läuft dann mit 75 % Kapazität und ohne Servicebonus.
-- Nach 14 Tagen werden nur die letzten Tagesberichte behalten.
-
-## 5. Wirtschaft und Formeln
-
-Alle Zahlen stehen zentral in [`src/game/data.ts`](../src/game/data.ts).
-
-### 5.1 Produkte
-
-| Produkt | Einkauf | Referenzpreis | Beliebtheit | Gewinn am Tipp-Preis |
-|---|---|---|---|---|
-| ☕ Kaffee | 1,55 € | 3,80 € | 1,2 | 2,65 € |
-| 🥐 Gebäck | 1,05 € | 2,80 € | 1,0 | 2,00 € |
-| 🥪 Sandwich | 2,55 € | 5,60 € | 0,8 | 3,75 € |
-| 🍋 Limonade | 1,25 € | 3,20 € | 0,9 | 2,25 € |
-
-- Jeder Kunde kauft **ein** Stück.
-- Der Anteil eines Produkts an der Nachfrage entspricht seiner Beliebtheit geteilt durch die Summe der Beliebtheiten im Sortiment.
-- Der **Referenzpreis** am Standort ist `basePrice × priceIndex`.
-- **Tipp-Preis** (Gewinnmaximum bei freier Nachfrage): `Referenzpreis + Einkaufspreis / 2`, gerundet auf 5 Cent. Herleitung: Gewinn pro Kunde = `(2 − p/ref) × (p − c)`; Ableitung null setzen ergibt `p = ref + c/2`.
-
-### 5.2 Standorte
-
-| Standort | Laufkundschaft | Miete/Tag | Preisniveau | NPC-Konkurrenz |
-|---|---|---|---|---|
-| Wochenmarkt | 72 | 25 € | 90 % | 0,2 |
-| Gewerbehof | 60 | 30 € | 85 % | 0,2 |
-| Wohnviertel Süd | 96 | 45 € | 100 % | 0,4 |
-| Parkwiese | 110 | 55 € | 90 % | 0,3 |
-| Uni-Campus | 150 | 85 € | 95 % | 0,8 |
-| Altstadtgasse | 130 | 95 € | 115 % | 0,9 |
-| Büroviertel | 160 | 125 € | 125 % | 0,9 |
-| Hafenpromenade | 195 | 160 € | 105 % | 1,0 |
-| Bahnhofsvorplatz | 180 | 150 € | 110 % | 1,2 |
-| Einkaufsmeile | 240 | 225 € | 110 % | 1,5 |
-
-- **Wirksame Besucher:** `footTraffic × (1 − 0,1 × Konkurrenz) ÷ (1 + 0,5 × weitere eigene Betriebe am Standort)`. In der Einzelspieler-Demo gibt es keine weiteren Spieler; die Formel ist für den späteren Spielermarkt vorbereitet.
-- Pro Standort darf der Spieler nur einen Betrieb haben.
-- Beobachtung: Ein Kramstand lohnt sich nur an günstigen Lagen (Wochenmarkt, Gewerbehof, Wohnviertel, Parkwiese). Ein Laden braucht Laufkundschaft, damit sich seine Kapazität füllt. Die Standortwahl ist damit eine echte Entscheidung mit unterschiedlichen Antworten je Betriebsgröße.
-
-### 5.3 Betriebstypen
-
-| | 🛒 Kramstand | 🏪 Laden |
-|---|---|---|
-| Einrichtung | 320 € | 1.400 € |
-| Umbau Kramstand → Laden | 1.150 € | – |
-| Nötiges Level | 1 | 3 |
-| Basis-Kapazität | 55 | 110 |
-| Regalplätze | 2 | 4 |
-| Max. Deko-Stufe | 3 | 5 |
-| Max. Personal | 1 | 3 |
-| Deko-Kosten je Stufe | 35 / 60 / 90 € | 80 / 130 / 190 / 260 / 340 € |
-| Deko-Unterhalt je Stufe | 3 €/Tag | 6 €/Tag |
-| Start-Sortiment | Kaffee, Gebäck | alle vier Produkte |
-
-Erlaubte Betriebe: 1 (Level 1–4), 2 (Level 5–7), 3 (ab Level 8).
-
-### 5.4 Nachfrage und Kapazität
-
-```
-Appeal   = 1 + 0,07 × Deko + 0,06 × Verkauf
-           + Σ Servicebonus Personal
-           + 0,06 (wenn der Spieler selbst arbeitet)
-           − 0,05 (wenn weder Personal noch Spieler da sind)
-
-Nachfrage Produkt i = Besucher × (Beliebtheit_i / Σ Beliebtheiten)
-                      × Appeal × Preisfaktor_i
-
-Preisfaktor_i = clamp(2 − Preis_i / Referenzpreis_i, 0,2 .. 1,6)
-
-Kapazität = round( Basis × (1 + 0,10 × Logistik)
-            + Σ Kapazitätsbonus Personal
-            ) ; × 0,75 ohne Personal und ohne Spieler ; × 1,10 bei eigener Schicht
-
-Verkaufte Stück = Nachfrage × min(1, Kapazität / Gesamt-Nachfrage)
-Umsatz = Σ verkaufte Stück × Preis
-Wareneinsatz = Σ verkaufte Stück × Einkauf × (1 − 0,08 × Handwerk)
-Fixkosten = (Miete + Löhne + Deko-Unterhalt) × (1 − 0,06 × Finanzen)
-Gewinn = Umsatz − Wareneinsatz − Fixkosten
-```
-
-- Bei Bedarf über Kapazität erscheinen **verlorene Verkäufe**. Sie sind der Hinweis, in Personal, Logistik oder Ausbau zu investieren – oder den Preis zu erhöhen.
-- Zu hohe Preise senken die Nachfrage überproportional: Bei doppeltem Referenzpreis ist der Preisfaktor 0.
-- Ist die Nachfrage deutlich kleiner als die Kapazität, zeigt die App einen Hinweis (z. B. zu schwacher Standort für einen Laden).
-
-### 5.5 Personal
-
-| Stufe | Einstellung | Lohn/Tag | Kapazität | Service |
-|---|---|---|---|---|
-| Aushilfe | 45 € | 22 € | +16 | +5 % |
-| Verkäufer:in | 100 € | 32 € | +24 | +8 % |
-| Profi | 200 € | 46 € | +34 | +12 % |
-
-Personal läuft jeden Tag automatisch und ohne Energie. Entlassen ist kostenlos, die Einstellung wird nicht erstattet.
-
-### 5.6 Deine Schicht
-
-- Kostet **1 Energie** pro Tag und Betrieb.
-- Wirkung: **+6 % Appeal** und **+10 % Kapazität**.
-- Ohne Schicht und ohne Personal: 75 % Kapazität und −6 % Appeal (in der Formel −0,05 zusätzlich zum fehlenden Schichtbonus).
-- Vergleich bei einem gut laufenden Laden (Altstadtgasse, 4 Produkte, Tipp-Preise): Der Chef selbst erwirtschaftet **271,58 €** Gewinn. Mit einer Aushilfe für 22 €/Tag und ohne Chef sind es **246,12 €**, mit zusätzlich einer Deko-Stufe **264,33 €**. Die Schicht ist also stark, aber die Energie lässt sich ebenso in Aufträge stecken – es bleibt eine Abwägung.
-
-### 5.7 Skills
-
-| Skill | Wirkung pro Stufe | Stufe 3 gesamt |
-|---|---|---|
-| 🗣️ Verkauf | +6 % Appeal (Nachfrage) | +18 % Nachfrage |
-| 🥣 Handwerk | −8 % Einkaufskosten | −24 % Wareneinsatz |
-| 📦 Logistik | +10 % Kapazität | +30 % Kapazität, ab Stufe 2 ein Extra-Regalplatz |
-| 🧾 Finanzen | −6 % Fixkosten | −18 % Miete, Löhne, Deko |
-
-- Maximal Stufe 3 pro Skill, maximal 12 Skillpunkte insgesamt.
-- 1 Skillpunkt pro Levelaufstieg. **Keine Skillpunkte gegen Geld.**
-- Skills sind Vorteile, keine Pflicht: Ohne sie läuft jeder Betrieb genauso, nur mit etwas weniger Gewinn.
-
-### 5.8 Level
-
-Kumulierte XP-Schwellen: 0 (L1), 90 (L2), 230 (L3), 420 (L4), 660 (L5), 950 (L6), 1.300 (L7), 1.700 (L8), 2.200 (L9), 2.800 (L10), 3.500 (L11), 4.300 (L12), 5.200 (L13), 6.200 (L14), 7.300 (L15) … danach +2.000 XP plus 250 XP je weiteres Level.
-
-XP-Quellen:
-- Auftrag: 10–24 XP (siehe 5.9)
-- Betrieb mit mindestens einem Verkauf pro Tag: **+10 XP**
-- Eigene Schicht: **+8 XP**
-
-### 5.9 Aufträge (Freelancing)
-
-| Auftrag | Energie | Bezahlung | XP | Voraussetzung | Skill-Bonus |
-|---|---|---|---|---|---|
-| 🧹 Aushilfe im Café | 1 | 11 € | 10 | – | – |
-| 🚲 Kurierfahrt | 2 | 24 € | 22 | Level 2 | +10 %/Stufe Logistik |
-| 🥖 Bäckerei-Auftrag | 2 | 24 € | 22 | Handwerk 1 | +10 %/Stufe Handwerk |
-| 📣 Verkaufsaktion | 2 | 24 € | 22 | Verkauf 1 | +10 %/Stufe Verkauf |
-| 🧮 Buchhaltung | 2 | 24 € | 24 | Finanzen 1 | +10 %/Stufe Finanzen |
-
-- Maximales Einkommen ohne Betrieb: 6 × 11 € = **66 €/Tag** (6 Energie).
-- Mit allen Skills auf Stufe 3: höchstens **93 €/Tag** (3 × 31 € bzw. Kombinationen).
-- Jeder Auftrag zahlt ungefähr gleich viel pro Energie (11–15,50 €), damit kein Auftrag allein dominiert.
-
-### 5.10 Speichern
-
-- Spielstand unter `localStorage['ladenreich-save-v1']`, Version 1.
-- Beim Laden werden fehlende Felder ergänzt und kaputte Spielstände ignoriert (Neustart).
-- „Neu starten“ löscht den Spielstand nach Rückfrage.
-
-## 6. Balance-Ziele und Messwerte
-
-Die Balance ist automatisch getestet (`src/game/balance.test.ts`). Die wichtigsten Ziele:
-
-| Regel | Zielwert | Messung (Engine-Tests) |
-|---|---|---|
-| Freelancing schlägt keinen gut geführten Laden | max. 66 €/Tag ohne Skills, max. 93 €/Tag mit allen Skills | Aushilfe-Serie 66 €; mit allen Skills ≤ 93 €; optimierter Kramstand 112,15 € |
-| Preis-Optimierung wirkt deutlich | ≥ 25 € Unterschied pro Tag | Wochenmarkt, Kramstand: naiv 77,98 €, mit Tipp-Preisen 112,15 € (+44 %) |
-| Kramstand → Laden lohnt sich | Laden mind. 1,5 × Kramstand | Laden Altstadtgasse 271,58 € vs. Kramstand Wochenmarkt 112,15 € |
-| Umbau zahlt sich schnell aus | < 12 Tage | Uni-Campus: Kramstand 69,23 € → Laden 236,52 € (+167,29 €/Tag); Umbau für 1.150 € bezahlt sich in ca. 6,9 Tagen |
-| Personal lohnt sich bei Volllast | jede Aushilfe steigert Gewinn | Einkaufsmeile mit 0→3 Aushilfen: Gewinn steigt schrittweise (z. B. 3 Aushilfen: 239,88 € bei 158/158 verkauften Einheiten von 191 Nachfrage) |
-| Deko lohnt sich nur bei freier Nachfrage | Gewinn steigt bis zur Sättigung | Gewerbehof-Test: Stufe 1–3 steigern Gewinn; danach begrenzt die Kapazität |
-| Jeder Skill wirkt | Nachfrage/Kosten/Kapazität/Fixkosten ändern sich | Einzeltests je Skill |
-| Kein Standort ist eine Falle | mit richtiger Betriebsgröße Gewinn > 0 | Test über alle 10 Standorte |
-| Verluste sind überbrückbar | Kasse darf leicht negativ werden | Freelancing bringt immer 11 €/Energie |
-
-### 6.1 Vergleichsbeispiele (aus der Engine gerechnet)
-
-**Kramstand am Wochenmarkt, Chef arbeitet (1 Energie):**
-
-| Variante | Preis Kaffee / Gebäck | Verkäufe | Nachfrage | Kapazität | Gewinn/Tag |
-|---|---|---|---|---|---|
-| Naiv (Referenzpreis) | 3,42 € / 2,52 € | 61 | 74,8 | 61 | **77,98 €** |
-| Tipp-Preise | 4,20 € / 3,05 € | 58,3 | 58,3 | 61 | **112,15 €** |
-
-**Laden an der Altstadtgasse, 4 Produkte, Tipp-Preise:**
-
-| Variante | Verkäufe | Nachfrage | Kapazität | Gewinn/Tag |
-|---|---|---|---|---|
-| Chef arbeitet | 103,3 | 103,3 | 121 | **271,58 €** |
-| Aushilfe, Chef arbeitet nicht | 102,3 | 102,3 | 126 | **246,12 €** |
-| Aushilfe + 1 Deko-Stufe | 109,2 | 109,2 | 126 | **264,33 €** |
-
-**Laden an der Einkaufsmeile, 4 Produkte, Tipp-Preise, 3 Aushilfen, ohne Chef:** 158 von 158 möglichen Einheiten verkauft (191 Nachfrage) → **239,88 €/Tag**. Hohe Miete (225 €) frisst viel, aber Kapazität kann mit Personal wachsen.
-
-**Umbau am Uni-Campus (Chef arbeitet):** Kramstand mit 2 Produkten verkauft 61 Einheiten (Kapazität voll, Nachfrage 115) → **69,23 €/Tag**. Nach dem Umbau zum Laden mit 4 Produkten sind es 114,8 Verkäufe → **236,52 €/Tag**. Der Umbau kostet 1.150 € und bezahlt sich in rund 7 Tagen.
-
-### 6.2 30-Tage-Simulation
-
-Getestet mit einem einfachen, sinnvollen Spieler (Aufträge mit Reserve für die eigene Schicht, Startpreise = Tipp-Preise, Umbau sobald möglich, Personal und Deko nur wenn die Prognose steigt, zweiter Laden ab Level 5):
-
-| Tag | Kasse | Tagesgewinn | Aufträge | Level | Betriebe |
-|---|---|---|---|---|---|
-| 1 | 117 € | 71 € | 66 € | 1 | 1 |
-| 3 | 429 € | 115 € | 59 € | 2 | 1 |
-| 7 | 1.127 € | 115 € | 59 € | 4 | 1 |
-| 14 | 429 € | 146 € | 59 € | 6 | 1 (nach Investitionen) |
-| 30 | 5.797 € | 815 € | 35 € | 9 | 3 |
-
-Meilensteine: erster Kramstand **Tag 1**, erster Laden **Tag 9**, Level 5 **Tag 10**, zweiter Betrieb **Tag 21**, dritter Betrieb bis Tag 30.
-
-**Lesart:** Am Anfang trägt Freelancing den Großteil des Einkommens. Ab dem Laden dreht sich das Verhältnis. Der Sprung kommt nicht durch einen einzigen Trick, sondern durch mehrere kleine, sichtbare Verbesserungen. Die Sim ist bewusst nicht „optimal gespielt“; ein Spieler, der früher Personal einstellt und den Standort wechselt, kommt schneller voran.
-
-## 7. Entscheidungen und Begründungen
-
-| Entscheidung | Begründung | Verworfene Alternative |
-|---|---|---|
-| Preise als absoluter Euro-Betrag pro Produkt | Spieler verstehen „4,20 €“ sofort; Tipp-Knopf zeigt die Optimierung | Reiner Preisfaktor (%); zu abstrakt |
-| Ein Kunde = ein Stück | Einfach zu erklären und zu balancieren | Warenkörbe mit mehreren Produkten; zu schwer zu verstehen |
-| Eigene Schicht kostet Energie | Verbindet Freelancing und Laden zu einer echten Abwägung | Schicht kostenlos; dann wäre Personal nur Nachteil |
-| Personal senkt keine Fixkosten, sondern erhöht Kapazität und Service | Einfach messbar; Personal ist eine Investition in Wachstum | Personal als reiner Kostenblock |
-| Offline mit 75 % Kapazität ohne Personal | Bestraft Zurückkommen nicht hart, belohnt aber Personal | Offline = 0 %; zu frustrierend |
-| Planner-Berechnungen in der Engine (`previewShopToday`) | Anzeige und Test nutzen dieselbe Formel | Formeln in der UI duplizieren |
-| Standort ohne echte Karte im MVP | Schneller spielbarer Prototyp; Karte kann später als „Stadtteile“ kommen | OpenStreetMap sofort; zu viel Aufwand, Rechte, Last |
-
-## 8. Offene Punkte (siehe Roadmap)
-
-- **Lieferketten:** eigene Vorproduktion (Rösterei, Bäckerei) und Lagerhaltung mit Einkaufsvorteilen.
-- **Spielermarkt:** echte Preise zwischen Spielern (braucht Backend).
-- **Events und Nachfrageschwankungen:** Feiertage, Wetter, Uni-Ferien.
-- **Personal-Ausbildung:** Mitarbeiter leveln und übernehmen Aufgaben (Einkauf, Preisgestaltung).
-- **Filialleiter:** automatisiert Aufgaben gegen Gehalt, damit der Spieler wirklich „nebenbei“ verdient.
-- **Lange Reise:** Aufholmechanik für Spieler, die später einsteigen (Vorbild: Saison-Startplätze, keine unendliche Machtspirale).
-
-## 9. Technische Übersicht
-
-- **Stack:** React 19, TypeScript, Vite 8, Vitest 5. Kein Backend, kein Router.
-- **Reine Spiellogik:** `src/game/engine.ts` enthält alle Regeln als pure Funktionen. `App.tsx` hält nur den Zustand und ruft Aktionen auf.
-- **Fehlerbehandlung:** Aktionen werfen `Error` mit deutscher Meldung; die Oberfläche fängt sie in `act()` und zeigt sie als Hinweis (Toast) an.
-- **Tests:** 61 Tests in 3 Dateien (Engine, Balance, Oberflächen-Durchlauf mit jsdom).
-- **Voraussetzung für Erweiterungen:** Neue Zahlen kommen in `data.ts`, neue Regeln in `engine.ts`, dazu Tests in `engine.test.ts` und ggf. `balance.test.ts`.
+- Tag bleibt 24 Stunden Echtzeit; Offline bleibt bei max. 7 Tagen statt 8 Stunden, weil das Spiel tagesbasiert ist. Dafür gibt es offline kein XP, und der Fokus füllt sich auf.
+- Aus „Startgeld 60–65 €“ wurde nichts: Start bleibt 300 €, weil ein Kramstand 320 € kostet und die erste Sitzung sonst nur aus Sparen besteht. Der erste Stand ist mit 2 sicheren Aufträgen oder 1 riskanten Erfolg erreichbar.
+- Skillpunkte heißen jetzt Werkzeugpunkte; vier Startwerkzeuge ersetzen den Prozentbaum. Alte v1-Spielstände werden übernommen.
+- A3 (sichtbarer Umbau mit Projekten), D3 Stadtpuls, D4 Wochenprojekt und D2 Rösterei bleiben für die nächsten Runden.
