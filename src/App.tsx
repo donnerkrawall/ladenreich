@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import './styles.css';
 import { FOCUS_MAX, ONBOARDING_STEPS, TOOLS } from './game/data';
-import { clearSave, loadGame, saveState } from './game/save';
+import { clearSave, exportState, importState, loadGame, saveState } from './game/save';
 import {
   applyBrakeAction,
   createInitialState,
@@ -35,6 +35,8 @@ export default function App() {
   );
   const [toast, setToast] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [transfer, setTransfer] = useState<'export' | 'import' | null>(null);
+  const [importText, setImportText] = useState('');
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -89,6 +91,33 @@ export default function App() {
     }
   };
 
+  const handleCopy = () => {
+    const text = exportState(state);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(text)
+        .then(() => setToast('Spielstand kopiert.'))
+        .catch(() => setToast('Kopieren hat nicht geklappt. Markiere den Text bitte selbst.'));
+    } else {
+      setToast('Kopieren geht in diesem Browser nicht. Markiere den Text bitte selbst.');
+    }
+  };
+
+  const handleImport = () => {
+    try {
+      const imported = importState(importText, Date.now());
+      setState(imported);
+      setTransfer(null);
+      setImportText('');
+      setReport(null);
+      setOffline(null);
+      setTab('overview');
+      setToast('Spielstand geladen.');
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Der Text passt nicht zu Ladenreich.');
+    }
+  };
+
   const handleReset = () => {
     if (!window.confirm('Wirklich neu starten? Dein Spielstand wird gelöscht.')) return;
     clearSave();
@@ -120,7 +149,7 @@ export default function App() {
         <div className="topbar-inner">
           <div className="brand">
             <span className="brand-name">Ladenreich</span>
-            <span className="brand-sub">Prototyp 0.2</span>
+            <span className="brand-sub">Prototyp 0.3</span>
           </div>
           <div className="topbar-actions">
             <button className="btn btn-ghost" onClick={() => setHelpOpen((v) => !v)} aria-expanded={helpOpen}>
@@ -146,6 +175,47 @@ export default function App() {
               <li><strong>Feierabend:</strong> Jeder Tag endet mit einem Bericht. Dort wählst du ein Tagesziel für morgen.</li>
               <li>Deine Betriebe laufen weiter, wenn du nicht da bist. Maximal 7 Tage werden nachgeholt, ohne XP. Der Fokus füllt sich dabei auf.</li>
             </ul>
+          </section>
+        )}
+
+        {transfer && (
+          <section className="panel help-box">
+            <div className="panel-head">
+              <h2>{transfer === 'export' ? 'Spielstand exportieren' : 'Spielstand importieren'}</h2>
+              <button className="link-btn" onClick={() => setTransfer(null)}>Schließen</button>
+            </div>
+            {transfer === 'export' ? (
+              <>
+                <p className="muted small">
+                  Kopiere diesen Text und bewahre ihn auf. Mit „Importieren“ kannst du ihn in einem anderen Browser wieder laden.
+                </p>
+                <textarea
+                  readOnly
+                  value={exportState(state)}
+                  rows={6}
+                  aria-label="Spielstand als Text"
+                  style={{ width: '100%', fontFamily: 'inherit', fontSize: '0.85rem' }}
+                />
+                <div className="actions">
+                  <button className="btn btn-secondary btn-mini" onClick={handleCopy}>Text kopieren</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="muted small">Füge einen exportierten Spielstand ein. Dein aktueller Spielstand wird ersetzt.</p>
+                <textarea
+                  value={importText}
+                  onChange={(e) => setImportText(e.target.value)}
+                  rows={6}
+                  aria-label="Spielstand als Text"
+                  placeholder="Spielstand hier einfügen"
+                  style={{ width: '100%', fontFamily: 'inherit', fontSize: '0.85rem' }}
+                />
+                <div className="actions">
+                  <button className="btn btn-primary btn-mini" onClick={handleImport}>Importieren</button>
+                </div>
+              </>
+            )}
           </section>
         )}
 
@@ -216,8 +286,14 @@ export default function App() {
         {tab === 'character' && <SkillsPanel state={state} act={act} tools={TOOLS} />}
 
         <footer className="footer">
-          <span>Ladenreich · Prototyp 0.2 · Spielstand nur in diesem Browser gespeichert.</span>
-          <button className="link-btn" onClick={handleReset}>Neu starten</button>
+          <span>Ladenreich · Prototyp 0.3 · Spielstand nur in diesem Browser gespeichert.</span>
+          <span>
+            <button className="link-btn" onClick={() => { setImportText(''); setTransfer('export'); }}>Exportieren</button>
+            {' '}
+            <button className="link-btn" onClick={() => { setImportText(''); setTransfer('import'); }}>Importieren</button>
+            {' '}
+            <button className="link-btn" onClick={handleReset}>Neu starten</button>
+          </span>
         </footer>
       </main>
 

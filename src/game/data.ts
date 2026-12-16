@@ -1,12 +1,15 @@
 import type {
+  CityEvent,
   CustomerTypeId,
   JobType,
   Location,
   Product,
+  ProjectInfo,
   ShopTypeConfig,
   SkillId,
   StaffTier,
   ToolInfo,
+  WeeklyProjectInfo,
 } from './types';
 
 /** Ein Spieltag entspricht 24 Stunden Echtzeit. */
@@ -346,3 +349,131 @@ export const STARTER_PRODUCTS: Record<'cart' | 'shop', string[]> = {
   cart: ['coffee', 'pastry'],
   shop: ['coffee', 'pastry', 'sandwich', 'lemonade'],
 };
+
+/** A3: Sichtbarer Umbau. Jede Stufe der Aufmachung ist ein konkretes Projekt. */
+export const PROJECTS: Record<'cart' | 'shop', ProjectInfo[]> = {
+  cart: [
+    { name: 'Kreidetafel', description: 'Das heutige Angebot steht groß vor dem Stand.' },
+    { name: 'Sitzbank', description: 'Kunden können kurz Platz nehmen und bleiben länger.' },
+    { name: 'Sonnenschirm', description: 'Schutz vor Sonne und Regen macht den Stand gemütlich.' },
+  ],
+  shop: [
+    { name: 'Kreidetafel', description: 'Das heutige Angebot steht groß an der Tür.' },
+    { name: 'Sitzbank', description: 'Ein Platz zum Verweilen vor dem Laden.' },
+    { name: 'Pflanzenkübel', description: 'Grün vor der Tür und am Fenster.' },
+    { name: 'Glasaufsatz an der Theke', description: 'Die Auslage wirkt sauber und wertig.' },
+    { name: 'Warme Beleuchtung', description: 'Licht, das den Laden abends einladend macht.' },
+  ],
+};
+
+/** Jede Stufe Aufmachung gibt so viel Anziehung (7 %). */
+export const CARD_VISITOR_BONUS = 0.25;
+export const CARD_APPEAL_BONUS = 0.1;
+export const CARD_CAPACITY_BONUS = 0.2;
+export const CARD_RENT_DISCOUNT = 0.2;
+/** So viele erfolgreiche Aufträge je Zweig bringen eine Kontaktkarte. */
+export const CARDS_PER_SKILL = 2;
+
+export const CONTACT_CARDS: Record<SkillId, { title: string; description: string }> = {
+  sales: { title: 'Stammkunden-Tipp', description: 'Ein Tag: 25 % mehr Kundenstrom in einem Betrieb.' },
+  craft: { title: 'Bauhilfe', description: 'Ein Tag: 10 % mehr Anziehung in einem Betrieb.' },
+  logistics: { title: 'Extra-Lieferung', description: 'Ein Tag: 20 % mehr Kapazität in einem Betrieb.' },
+  finance: { title: 'Mietnachlass', description: 'Ein Tag: 20 % weniger Miete in einem Betrieb.' },
+};
+
+/** D3: Stadtpuls. Die Events wechseln im Wochenrhythmus. */
+export const CITY_EVENTS: CityEvent[] = [
+  {
+    id: 'wochenmarkt-fest',
+    name: 'Wochenmarkt-Fest',
+    description: 'Der Markt füllt sich. Eilige und Schnäppchenjäger kommen zahlreicher.',
+    dayOffset: 4,
+    locationIds: ['markt', 'parkwiese'],
+    mixShift: { eilig: 0.1, schnaeppchen: 0.1, geniesser: -0.2 },
+    trafficFactor: 1.3,
+    jobBonusPay: 6,
+    jobBonusXp: 4,
+  },
+  {
+    id: 'buerofruehstueck',
+    name: 'Bürofrühstück',
+    description: 'Die Büros bestellen früh. Eilige Kunden drängen sich im Büroviertel und am Bahnhof.',
+    dayOffset: 4,
+    locationIds: ['buero', 'bahnhof'],
+    mixShift: { eilig: 0.2, geniesser: -0.1, schnaeppchen: -0.1 },
+    trafficFactor: 1.3,
+    jobBonusPay: 6,
+    jobBonusXp: 4,
+  },
+  {
+    id: 'campusfest',
+    name: 'Campusfest',
+    description: 'Studierende feiern. Am Campus und in der Altstadt wird es voll und preisbewusst.',
+    dayOffset: 4,
+    locationIds: ['campus', 'altstadt'],
+    mixShift: { eilig: 0.05, schnaeppchen: 0.15, geniesser: -0.2 },
+    trafficFactor: 1.3,
+    jobBonusPay: 6,
+    jobBonusXp: 4,
+  },
+  {
+    id: 'hafenfest',
+    name: 'Hafenfest',
+    description: 'Musik am Wasser. Genießer kommen an die Hafenpromenade und in die Altstadt.',
+    dayOffset: 4,
+    locationIds: ['hafen', 'altstadt'],
+    mixShift: { geniesser: 0.2, eilig: -0.1, schnaeppchen: -0.1 },
+    trafficFactor: 1.3,
+    jobBonusPay: 6,
+    jobBonusXp: 4,
+  },
+];
+
+/** D4: Wochenprojekt. Ein Projekt pro Woche, wechselt im Wochenrhythmus. */
+export const WEEKLY_PROJECTS: WeeklyProjectInfo[] = [
+  {
+    id: 'stadtfest',
+    title: 'Stadtfest am Markt',
+    description: 'Für das Stadtfest braucht der Markt Gebäck aus deiner Stadt.',
+    productId: 'pastry',
+    units: 40,
+    rewardCash: 96,
+    rewardXp: 25,
+    partnerCost: 52,
+    partnerXp: 10,
+  },
+  {
+    id: 'buero-woche',
+    title: 'Bürowoche',
+    description: 'Die Büros im Viertel wollen eine Woche lang guten Kaffee.',
+    productId: 'coffee',
+    units: 30,
+    rewardCash: 130,
+    rewardXp: 25,
+    partnerCost: 76,
+    partnerXp: 10,
+  },
+  {
+    id: 'schulfest',
+    title: 'Schulfest',
+    description: 'Zum Schulfest werden kalte Getränke für die Klassen gebraucht.',
+    productId: 'lemonade',
+    units: 45,
+    rewardCash: 140,
+    rewardXp: 25,
+    partnerCost: 82,
+    partnerXp: 10,
+  },
+  {
+    id: 'stadtlauf',
+    title: 'Stadtlauf',
+    description: 'Nach dem Lauf hungern die Teilnehmer. Die Stadt bestellt Sandwiches.',
+    productId: 'sandwich',
+    units: 25,
+    rewardCash: 150,
+    rewardXp: 25,
+    partnerCost: 88,
+    partnerXp: 10,
+  },
+];
+

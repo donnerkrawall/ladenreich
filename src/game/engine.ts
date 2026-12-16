@@ -1,6 +1,13 @@
 import {
   APPEAL_OWNER_SHIFT,
   APPEAL_PER_DECOR_LEVEL,
+  CARDS_PER_SKILL,
+  CARD_APPEAL_BONUS,
+  CARD_CAPACITY_BONUS,
+  CARD_RENT_DISCOUNT,
+  CARD_VISITOR_BONUS,
+  CITY_EVENTS,
+  CONTACT_CARDS,
   CRAFT_COST_DISCOUNT,
   CUSTOMER_TYPES,
   DAY_MS,
@@ -18,6 +25,7 @@ import {
   PRICE_FACTOR_MIN,
   PRICE_SENSITIVITY,
   PRODUCTS,
+  PROJECTS,
   SHOP_TYPES,
   STAFF_NAMES,
   STAFF_TIERS,
@@ -25,6 +33,7 @@ import {
   START_CASH,
   START_DAY,
   UNSTAFFED_CAPACITY_FACTOR,
+  WEEKLY_PROJECTS,
   XP_GOAL,
   XP_PER_DECOR,
   XP_PER_OPEN_SHOP,
@@ -34,6 +43,8 @@ import {
 } from './data';
 import type {
   BrakeAction,
+  CityEvent,
+  ContactCard,
   CustomerTypeId,
   CustomerVoice,
   DailyGoal,
@@ -44,11 +55,13 @@ import type {
   JobType,
   Location,
   Product,
+  ProjectInfo,
   Shop,
   ShopDayResult,
   ShopType,
   SkillId,
   Staff,
+  WeeklyProjectInfo,
 } from './types';
 
 /* ------------------------------------------------------------------ */
@@ -184,6 +197,9 @@ export function createInitialState(now: number, playerName = 'Chef'): GameState 
     dailyGoal: null,
     onboardingStep: 0,
     lastJobResult: null,
+    cards: [],
+    jobStreak: { sales: 0, craft: 0, logistics: 0, finance: 0 },
+    weeklyProject: null,
   };
 }
 
@@ -249,6 +265,7 @@ export function shopCapacity(shop: Shop, tools: Record<SkillId, boolean>, ownerW
   let cap = cfg.baseCapacity * (tools.logistics ? 1 + LOGISTICS_CAPACITY_BONUS : 1) + staffCapacity;
   if (shop.staff.length === 0 && !ownerWorked) cap *= UNSTAFFED_CAPACITY_FACTOR;
   if (ownerWorked) cap *= 1 + OWNER_SHIFT_CAPACITY_BONUS;
+  if (shop.dayBoost === 'logistics') cap *= 1 + CARD_CAPACITY_BONUS;
   return Math.round(cap);
 }
 
@@ -257,6 +274,7 @@ export function shopAppeal(shop: Shop, ownerWorked: boolean): number {
   appeal += shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).serviceBonus, 0);
   if (shop.staff.length === 0 && !ownerWorked) appeal -= 0.05;
   if (ownerWorked) appeal += APPEAL_OWNER_SHIFT;
+  if (shop.dayBoost === 'craft') appeal += CARD_APPEAL_BONUS;
   return Math.max(0.5, appeal);
 }
 
@@ -266,22 +284,82 @@ export function getStaffTier(tier: 1 | 2 | 3) {
   return t;
 }
 
-/** Wirksame Fußgängerzahl am Standort inkl. NPC- und Spielerkonkurrenz. */
+/* ------------------------------------------------------------------ */
+/* Stadtpuls (D3)                                                      */
+/* ------------------------------------------------------------------ */
+
+export function weekIndexOfDay(day: number): number {
+  return Math.max(0, Math.floor((day - 1) / 7));
+}
+
+export interface CityPulseInfo {
+  event: CityEvent;
+  weekIndex: number;
+  eventDay: number;
+  activeToday: boolean;
+  daysUntil: number;
+}
+
+/** Das Stadtpuls-Event der laufenden Woche und wie viele Tage es noch hin ist. */
+export function cityPulseForDay(day: number): CityPulseInfo {
+  const weekIndex = weekIndexOfDay(day);
+  const event = CITY_EVENTS[weekIndex % CITY_EVENTS.length];
+  const eventDay = weekIndex * 7 + event.dayOffset;
+  const activeToday = day === eventDay;
+  let daysUntil: number;
+  if (activeToday) {
+    daysUntil = 0;
+  } else if (day < eventDay) {
+    daysUntil = eventDay - day;
+  } else {
+    const nextWeek = weekIndex + 1;
+    const nextEvent = CITY_EVENTS[nextWeek % CITY_EVENTS.length];
+    daysUntil = nextWeek * 7 + nextEvent.dayOffset - day;
+  }
+  return { event, weekIndex, eventDay, activeToday, daysUntil };
+}
+
+/** Das Event, das heute an diesem Standort läuft (oder null). */
+export function eventForLocationOnDay(day: number, locationId: string): CityEvent | null {
+  const pulse = cityPulseForDay(day);
+  if (!pulse.activeToday) return null;
+  return pulse.event.locationIds.includes(locationId) ? pulse.event : null;
+}
+
+/** Kundenmix am Standort für einen Tag inkl. Event-Verschiebung. */
+export function locationMixForDay(loc: Location, day: number): Record<CustomerTypeId, number> {
+  const event = eventForLocationOnDay(day, loc.id);
+  if (!event) return loc.mix;
+  const mix = { ...loc.mix };
+  for (const t of CUSTOMER_TYPES) {
+    mix[t.id] = clamp(mix[t.id] + (event.mixShift[t.id] ?? 0), 0, 1);
+  }
+  return mix;
+}
+
+/** Wirksame Fußgängerzahl am Standort inkl. NPC-, Spielerkonkurrenz und Stadtpuls. */
 export function effectiveVisitors(state: GameState, loc: Location): number {
   const otherPlayerShops = state.shops.filter((s) => s.locationId === loc.id).length - 1;
   const npcFactor = 1 - 0.1 * loc.competition;
   const playerFactor = 1 / (1 + 0.5 * Math.max(0, otherPlayerShops));
-  return loc.footTraffic * npcFactor * playerFactor;
+  const event = eventForLocationOnDay(state.day, loc.id);
+  const eventFactor = event ? event.trafficFactor : 1;
+  return loc.footTraffic * npcFactor * playerFactor * eventFactor;
 }
 
 /** Gewichteter Preisfaktor für ein Produkt an einem Standort. */
-export function priceFactorFor(product: Product, loc: Location, price: number): number {
+export function priceFactorFor(
+  product: Product,
+  loc: Location,
+  price: number,
+  mix: Record<CustomerTypeId, number> = loc.mix,
+): number {
   const ref = referencePrice(product, loc);
   const ratio = price / ref;
   let num = 0;
   let den = 0;
   for (const t of CUSTOMER_TYPES) {
-    const weight = loc.mix[t.id] * product.affinity[t.id];
+    const weight = mix[t.id] * product.affinity[t.id];
     const pf = clamp(PRICE_FACTOR_INTERCEPT - ratio * PRICE_SENSITIVITY[t.id], PRICE_FACTOR_MIN, PRICE_FACTOR_MAX);
     num += weight * pf;
     den += weight;
@@ -294,7 +372,9 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
   const cfg = SHOP_TYPES[shop.type];
   const { ownerWorked } = opts;
 
-  const visitors = effectiveVisitors(state, loc);
+  const mix = locationMixForDay(loc, state.day);
+  let visitors = effectiveVisitors(state, loc);
+  if (shop.dayBoost === 'sales') visitors *= 1 + CARD_VISITOR_BONUS;
   const appeal = shopAppeal(shop, ownerWorked);
   const capacity = shopCapacity(shop, state.tools, ownerWorked);
 
@@ -304,7 +384,7 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
 
   const weighted = listed.map((product) => {
     const affinity = CUSTOMER_TYPES.reduce(
-      (sum, t) => sum + loc.mix[t.id] * product.affinity[t.id],
+      (sum, t) => sum + mix[t.id] * product.affinity[t.id],
       0,
     );
     return { product, weight: product.popularity * affinity };
@@ -322,7 +402,7 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
     for (const { product, weight } of weighted) {
       const price = shop.prices[product.id];
       const share = weight / sumWeight;
-      const priceFactor = priceFactorFor(product, loc, price);
+      const priceFactor = priceFactorFor(product, loc, price, mix);
       const demand = visitors * appeal * share * priceFactor;
       raw.push({ product, price, ratio: price / referencePrice(product, loc), demand });
     }
@@ -346,7 +426,7 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
   const units = lines.reduce((sum, l) => sum + l.units, 0);
   const revenue = round2(lines.reduce((sum, l) => sum + l.revenue, 0));
   const cogs = round2(lines.reduce((sum, l) => sum + l.units * getProduct(l.productId).cost, 0));
-  const rent = round2(loc.rent);
+  const rent = round2(loc.rent * (shop.dayBoost === 'finance' ? 1 - CARD_RENT_DISCOUNT : 1));
   const wages = round2(shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).wage, 0));
   const upkeep = round2(shop.decor * cfg.upkeepPerDecorLevel);
   const profit = round2(revenue - cogs - rent - wages - upkeep);
@@ -448,7 +528,7 @@ export function customerVoices(state: GameState, shop: Shop, res?: ShopDayResult
 
   if (r.lostUnits > 0.5) add('eilig', lostShare > 0.25 ? 'Alles weg!' : 'Zu langsam!');
   if (maxRatio > 1.25) add('schnaeppchen', 'Zu teuer!');
-  if (shop.decor === 0 && loc.mix.geniesser >= 0.3) add('geniesser', 'Kein Platz!');
+  if (shop.decor === 0 && locationMixForDay(loc, state.day).geniesser >= 0.3) add('geniesser', 'Kein Platz!');
   if (r.unstaffed) add('eilig', 'Zu langsam!');
   if (voices.length === 0) {
     add('geniesser', 'Genau richtig!');
@@ -535,6 +615,12 @@ export function doJob(
     xp = success ? job.riskyXp : job.riskyFailXp;
   }
 
+  const pulse = cityPulseForDay(state.day);
+  if (pulse.activeToday) {
+    pay += pulse.event.jobBonusPay;
+    xp += pulse.event.jobBonusXp;
+  }
+
   const result: JobResult = { jobId: job.id, title: job.title, mode, success, pay, xp };
   let next: GameState = {
     ...refreshed,
@@ -546,9 +632,45 @@ export function doJob(
     jobIncomeToday: round2(refreshed.jobIncomeToday + pay),
     lastJobResult: result,
   };
+  // B2: Zwei erfolgreiche Aufträge derselben Art bringen eine Kontaktkarte.
+  if (mode === 'safe' || success) {
+    const streak = (next.jobStreak[job.id] ?? 0) + 1;
+    if (streak >= CARDS_PER_SKILL) {
+      const card: ContactCard = { id: makeId('card'), skill: job.id, earnedOnDay: state.day, used: false };
+      next = {
+        ...next,
+        cards: [...next.cards, card],
+        jobStreak: { ...next.jobStreak, [job.id]: 0 },
+      };
+    } else {
+      next = { ...next, jobStreak: { ...next.jobStreak, [job.id]: streak } };
+    }
+  }
   next = addXp(next, xp);
   next = advanceOnboarding(next, 0);
   return next;
+}
+
+/* ------------------------------------------------------------------ */
+/* Kontaktkarten (B2)                                                  */
+/* ------------------------------------------------------------------ */
+
+export function cardInfo(skill: SkillId): { title: string; description: string } {
+  return CONTACT_CARDS[skill];
+}
+
+/** Setzt eine Kontaktkarte in einem Betrieb ein. Sie gilt für den nächsten Tagesabschluss. */
+export function useContactCard(state: GameState, shopId: string, cardId: string): GameState {
+  const shop = state.shops.find((s) => s.id === shopId);
+  if (!shop) throw new Error('Betrieb nicht gefunden.');
+  const card = state.cards.find((c) => c.id === cardId);
+  if (!card || card.used) throw new Error('Kontaktkarte nicht gefunden.');
+  if (shop.dayBoost) throw new Error('In diesem Betrieb ist schon eine Kontaktkarte aktiv.');
+  return {
+    ...state,
+    cards: state.cards.map((c) => (c.id === cardId ? { ...c, used: true } : c)),
+    shops: state.shops.map((s) => (s.id === shopId ? { ...s, dayBoost: card.skill } : s)),
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -592,6 +714,7 @@ export function openShop(state: GameState, type: ShopType, locationId: string, n
     type,
     locationId,
     decor: 0,
+    dayBoost: null,
     prices: starterPrices(type, loc),
     staff: [],
     ownerWorks: true,
@@ -733,6 +856,65 @@ export function upgradeDecor(state: GameState, shopId: string): GameState {
   return next;
 }
 
+export interface ProjectStep {
+  index: number;
+  info: ProjectInfo;
+  status: 'built' | 'next' | 'later';
+  cost: number | null;
+  profitBefore: number;
+  profitAfter: number;
+  paybackDays: number | null;
+  canAfford: boolean;
+}
+
+/** A3: Sichtbarer Umbau. Liste der Projekte mit Vorher/Nachher und Payback. */
+export function projectPlan(state: GameState, shop: Shop): ProjectStep[] {
+  const list = PROJECTS[shop.type];
+  const base = simulateShopDay(state, shop, { ownerWorked: shop.ownerWorks && state.focus > 0 });
+  return list.map((info, index) => {
+    if (index < shop.decor) {
+      return {
+        index,
+        info,
+        status: 'built' as const,
+        cost: null,
+        profitBefore: base.profit,
+        profitAfter: base.profit,
+        paybackDays: null,
+        canAfford: true,
+      };
+    }
+    if (index === shop.decor) {
+      const cost = decorUpgradeCost(shop, state.tools) ?? 0;
+      const afterShop = applyShopPatch(shop, { decor: index + 1 });
+      const after = simulateShopDay(state, afterShop, {
+        ownerWorked: afterShop.ownerWorks && state.focus > 0,
+      });
+      const delta = round2(after.profit - base.profit);
+      return {
+        index,
+        info,
+        status: 'next' as const,
+        cost,
+        profitBefore: base.profit,
+        profitAfter: after.profit,
+        paybackDays: delta > 0 ? Math.round((cost / delta) * 10) / 10 : null,
+        canAfford: state.cash >= cost,
+      };
+    }
+    return {
+      index,
+      info,
+      status: 'later' as const,
+      cost: null,
+      profitBefore: base.profit,
+      profitAfter: base.profit,
+      paybackDays: null,
+      canAfford: false,
+    };
+  });
+}
+
 export function downgradeDecor(state: GameState, shopId: string): GameState {
   const shop = state.shops.find((s) => s.id === shopId);
   if (!shop) throw new Error('Betrieb nicht gefunden.');
@@ -819,6 +1001,64 @@ export function applyBrakeAction(state: GameState, action: BrakeAction): GameSta
     default:
       throw new Error('Unbekannte Aktion.');
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Wochenprojekt (D4)                                                  */
+/* ------------------------------------------------------------------ */
+
+export function weeklyProjectForDay(day: number): {
+  weekIndex: number;
+  project: WeeklyProjectInfo;
+  deadlineDay: number;
+} {
+  const weekIndex = weekIndexOfDay(day);
+  return {
+    weekIndex,
+    project: WEEKLY_PROJECTS[weekIndex % WEEKLY_PROJECTS.length],
+    deadlineDay: weekIndex * 7 + 7,
+  };
+}
+
+export function weeklyProjectDone(state: GameState): boolean {
+  return state.weeklyProject?.weekIndex === weekIndexOfDay(state.day);
+}
+
+export function selfDeliveryCost(project: WeeklyProjectInfo): number {
+  return round2(project.units * getProduct(project.productId).cost);
+}
+
+export function hasProductInShop(state: GameState, productId: string): boolean {
+  return state.shops.some((s) => productId in s.prices);
+}
+
+/** Liefert das Wochenprojekt selbst (aus eigenem Sortiment) oder über einen Partner. */
+export function deliverWeeklyProject(state: GameState, mode: 'self' | 'partner'): GameState {
+  const { weekIndex, project } = weeklyProjectForDay(state.day);
+  if (state.weeklyProject?.weekIndex === weekIndex) {
+    throw new Error('Das Wochenprojekt dieser Woche ist schon erledigt.');
+  }
+  let net: number;
+  let xp: number;
+  if (mode === 'self') {
+    if (!hasProductInShop(state, project.productId)) {
+      throw new Error(
+        `${getProduct(project.productId).name} muss in einem deiner Betriebe im Sortiment sein.`,
+      );
+    }
+    net = round2(project.rewardCash - selfDeliveryCost(project));
+    xp = project.rewardXp;
+  } else {
+    net = round2(project.rewardCash - project.partnerCost);
+    xp = project.partnerXp;
+  }
+  let next: GameState = {
+    ...state,
+    cash: round2(state.cash + net),
+    weeklyProject: { weekIndex, mode },
+  };
+  next = addXp(next, xp);
+  return next;
 }
 
 /* ------------------------------------------------------------------ */
@@ -910,8 +1150,11 @@ export function endDayWithReport(
     goalXp,
   };
 
+  // Kontaktkarten gelten für genau einen Tagesabschluss.
+  const shopsAfter = refreshed.shops.map((s) => (s.dayBoost ? { ...s, dayBoost: null } : s));
   let next: GameState = {
     ...refreshed,
+    shops: shopsAfter,
     day: refreshed.day + 1,
     cash: report.cashAfter,
     focus,

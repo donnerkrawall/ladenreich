@@ -87,12 +87,57 @@ export interface ToolInfo {
   effect: string;
 }
 
+export interface ProjectInfo {
+  name: string;
+  description: string;
+}
+
+export interface CityEvent {
+  id: string;
+  name: string;
+  description: string;
+  /** Tag im 7-Tage-Zyklus, an dem das Event läuft (1 bis 7) */
+  dayOffset: number;
+  locationIds: string[];
+  /** Verschiebung des Kundenmix an den Event-Standorten (Summe 0) */
+  mixShift: Partial<Record<CustomerTypeId, number>>;
+  trafficFactor: number;
+  jobBonusPay: number;
+  jobBonusXp: number;
+}
+
+export interface WeeklyProjectInfo {
+  id: string;
+  title: string;
+  description: string;
+  productId: string;
+  units: number;
+  rewardCash: number;
+  rewardXp: number;
+  partnerCost: number;
+  partnerXp: number;
+}
+
+export interface ContactCard {
+  id: string;
+  skill: SkillId;
+  earnedOnDay: number;
+  used: boolean;
+}
+
+export interface WeeklyProjectStatus {
+  weekIndex: number;
+  mode: 'self' | 'partner';
+}
+
 export interface Shop {
   id: string;
   name: string;
   type: ShopType;
   locationId: string;
   decor: number;
+  /** Kontaktkarte, die für den nächsten Tagesabschluss in diesem Betrieb gilt */
+  dayBoost: SkillId | null;
   /** productId -> Preis in €; nicht enthalten = nicht im Sortiment */
   prices: Record<string, number>;
   staff: Staff[];
@@ -201,4 +246,10 @@ export interface GameState {
   /** 0 bis 5; 5 = Onboarding abgeschlossen */
   onboardingStep: number;
   lastJobResult: JobResult | null;
+  /** Kontaktkarten aus Aufträgen (B2) */
+  cards: ContactCard[];
+  /** Erfolgreiche Aufträge in Folge je Zweig, bis zur nächsten Karte */
+  jobStreak: Record<SkillId, number>;
+  /** Wochenprojekt der laufenden Woche (D4) */
+  weeklyProject: WeeklyProjectStatus | null;
 }

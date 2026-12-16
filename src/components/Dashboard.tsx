@@ -1,5 +1,19 @@
 import { ONBOARDING_STEPS, SHOP_TYPES } from '../game/data';
-import { formatMoney, levelFromXp, maxShops, previewShopToday, xpProgress } from '../game/engine';
+import {
+  cityPulseForDay,
+  deliverWeeklyProject,
+  formatMoney,
+  getLocation,
+  getProduct,
+  hasProductInShop,
+  levelFromXp,
+  maxShops,
+  previewShopToday,
+  selfDeliveryCost,
+  weeklyProjectDone,
+  weeklyProjectForDay,
+  xpProgress,
+} from '../game/engine';
 import type { GameState } from '../game/types';
 import type { Tab } from '../App';
 
@@ -12,7 +26,15 @@ interface Props {
   onSkipOnboarding: () => void;
 }
 
-export function Dashboard({ state, hint, onGo, onboarding, onSkipOnboarding }: Props) {
+export function Dashboard({ state, hint, onGo, act, onboarding, onSkipOnboarding }: Props) {
+  const pulse = cityPulseForDay(state.day);
+  const weekly = weeklyProjectForDay(state.day);
+  const weeklyDone = weeklyProjectDone(state);
+  const projectProduct = getProduct(weekly.project.productId);
+  const selfCost = selfDeliveryCost(weekly.project);
+  const selfNet = Math.round((weekly.project.rewardCash - selfCost) * 100) / 100;
+  const partnerNet = Math.round((weekly.project.rewardCash - weekly.project.partnerCost) * 100) / 100;
+  const canSelf = hasProductInShop(state, projectProduct.id);
   const previews = state.shops.map((shop) => ({ shop, res: previewShopToday(state, shop) }));
   const forecastProfit = previews.reduce((sum, p) => sum + p.res.profit, 0);
   const lastReport = state.history[0];
@@ -123,6 +145,77 @@ export function Dashboard({ state, hint, onGo, onboarding, onSkipOnboarding }: P
           </div>
         </section>
       )}
+
+      <div className="two-col">
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Stadtpuls</h2>
+            <span className="muted small">
+              {pulse.activeToday ? 'Heute' : `Tag ${pulse.eventDay}, in ${pulse.daysUntil} ${pulse.daysUntil === 1 ? 'Tag' : 'Tagen'}`}
+            </span>
+          </div>
+          <div className="row">
+            <div>
+              <div className="row-title">{pulse.event.name}</div>
+              <div className="muted small">{pulse.event.description}</div>
+              <div className="muted small">
+                Standorte: {pulse.event.locationIds.map((id) => getLocation(id).name).join(', ')}. Dort: 30 % mehr Kundenstrom,
+                anderer Kundenmix, Aufträge +{formatMoney(pulse.event.jobBonusPay)} und +{pulse.event.jobBonusXp} XP.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Wochenprojekt</h2>
+            <span className="muted small">Frist: Tag {weekly.deadlineDay}</span>
+          </div>
+          {weeklyDone ? (
+            <div className="row">
+              <div>
+                <div className="row-title">{weekly.project.title}: erledigt</div>
+                <div className="muted small">
+                  {state.weeklyProject?.mode === 'self' ? 'Selbst geliefert.' : 'Über einen Partner geliefert.'} Nächste Woche kommt ein neues Projekt.
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="row">
+                <div>
+                  <div className="row-title">{weekly.project.title}</div>
+                  <div className="muted small">{weekly.project.description}</div>
+                  <div className="muted small">
+                    Bedarf: {weekly.project.units} × {projectProduct.name} ({formatMoney(projectProduct.cost)} Einkauf pro Stück).
+                    Die Stadt zahlt {formatMoney(weekly.project.rewardCash)}.
+                  </div>
+                </div>
+              </div>
+              <div className="actions">
+                <button
+                  className="btn btn-secondary btn-mini"
+                  disabled={!canSelf}
+                  onClick={() => act((s) => deliverWeeklyProject(s, 'self'))}
+                >
+                  Selbst liefern: +{formatMoney(selfNet)} (Einkauf {formatMoney(selfCost)}), +{weekly.project.rewardXp} XP
+                </button>
+                <button
+                  className="btn btn-secondary btn-mini"
+                  onClick={() => act((s) => deliverWeeklyProject(s, 'partner'))}
+                >
+                  Partner beauftragen: +{formatMoney(partnerNet)} (kostet {formatMoney(weekly.project.partnerCost)}), +{weekly.project.partnerXp} XP
+                </button>
+              </div>
+              <div className="muted small">
+                {canSelf
+                  ? 'Du hast die Ware selbst im Sortiment. Das bringt mehr Gewinn und mehr XP als ein Partner.'
+                  : `Selbst liefern geht erst, wenn ${projectProduct.name} in einem deiner Betriebe im Regal liegt.`}
+              </div>
+            </>
+          )}
+        </section>
+      </div>
 
       <div className="two-col">
         <section className="panel">

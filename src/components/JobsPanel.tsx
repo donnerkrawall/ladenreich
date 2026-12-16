@@ -1,5 +1,6 @@
-import { FOCUS_MAX, TOOLS } from '../game/data';
+import { CARDS_PER_SKILL, FOCUS_MAX, TOOLS } from '../game/data';
 import {
+  cityPulseForDay,
   doJob,
   focusRegenRemainingMs,
   formatMoney,
@@ -26,6 +27,7 @@ export function JobsPanel({ state, act, onGo, now }: Props) {
   const regenMin = Math.ceil(focusRegenRemainingMs(state, now) / 60000);
   const last = state.lastJobResult;
   const noFocus = state.focus < 1;
+  const pulse = cityPulseForDay(state.day);
 
   return (
     <div className="stack">
@@ -40,6 +42,11 @@ export function JobsPanel({ state, act, onGo, now }: Props) {
         <p className="muted">
           Drei Aufträge stehen heute zur Wahl. Jeder kostet 1 Fokus. Wähle sicher oder riskant.
         </p>
+        {pulse.activeToday && (
+          <div className="warn-line">
+            Stadtpuls heute: {pulse.event.name}. Jeder Auftrag bringt +{formatMoney(pulse.event.jobBonusPay)} und +{pulse.event.jobBonusXp} XP extra.
+          </div>
+        )}
 
         {last && (
           <div className={`job-result ${last.mode === 'risky' && !last.success ? 'job-result-fail' : ''}`} role="status">
@@ -58,6 +65,12 @@ export function JobsPanel({ state, act, onGo, now }: Props) {
               <div className="job-branch">{branchLabel(job)}</div>
               <h3>{job.title}</h3>
               <p className="muted small">{job.description}</p>
+              <p className="muted small">
+                Kontaktstand: {state.jobStreak[job.id] ?? 0} von {CARDS_PER_SKILL}
+                {state.cards.filter((c) => !c.used && c.skill === job.id).length > 0
+                  ? `, ${state.cards.filter((c) => !c.used && c.skill === job.id).length} Kontaktkarte einsatzbereit`
+                  : `, noch ${CARDS_PER_SKILL - (state.jobStreak[job.id] ?? 0)} erfolgreicher Auftrag bis zur Kontaktkarte`}
+              </p>
               <div className="job-options">
                 <button
                   className="btn btn-secondary job-btn"

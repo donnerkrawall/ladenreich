@@ -9,10 +9,12 @@ import {
 } from '../game/data';
 import {
   applyPriceMultiplier,
+  cardInfo,
   closeShop,
   customerVoices,
   decorUpgradeCost,
   downgradeDecor,
+  eventForLocationOnDay,
   fireStaff,
   formatMoney,
   formatPrice,
@@ -27,6 +29,7 @@ import {
   openShop,
   previewShopToday,
   previewShopWith,
+  projectPlan,
   roundTo5Cents,
   setOwnerWorks,
   setPrice,
@@ -36,6 +39,7 @@ import {
   upgradeCostFor,
   upgradeDecor,
   upgradeShopToLaden,
+  useContactCard,
 } from '../game/engine';
 import type { GameState, Location, Shop, ShopDayResult, ShopType } from '../game/types';
 import type { Tab } from '../App';
@@ -258,7 +262,7 @@ function LivePreview({ state, shop, act, current }: LivePreviewProps) {
       </div>
 
       <div className="slider-row">
-        <label htmlFor={`decor-${shop.id}`}>Aufmachung</label>
+        <label htmlFor={`decor-${shop.id}`}>Umbau-Stufe</label>
         <input
           id={`decor-${shop.id}`}
           type="range"
@@ -305,7 +309,7 @@ function LivePreview({ state, shop, act, current }: LivePreviewProps) {
 
       {decor > shop.decor && (
         <div className="muted small">
-          Aufmachung Stufe {decor} kostet {formatMoney(decorCost)}.
+          Umbau auf Stufe {decor} kostet {formatMoney(decorCost)}.
           {!canAfford && <span className="bad"> Nicht genug Geld in der Kasse.</span>}
         </div>
       )}
@@ -352,7 +356,9 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
   const totalSlots = slotsForShop(shop, state.tools);
   const [confirmClose, setConfirmClose] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
-  const nextDecor = decorUpgradeCost(shop, state.tools);
+  const eventToday = eventForLocationOnDay(state.day, shop.locationId);
+  const projects = projectPlan(state, shop);
+  const openCards = state.cards.filter((c) => !c.used);
   const upgradeCost = upgradeCostFor(state, shop);
   const upgradeBlocked =
     level < SHOP_TYPES.shop.requiredLevel
@@ -392,6 +398,11 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
       {preview.unstaffed && (
         <div className="warn-line">Niemand ist eingeteilt. Der Betrieb läuft nur mit 75 % Kapazität.</div>
       )}
+      {eventToday && (
+        <div className="warn-line">
+          Stadtpuls heute: {eventToday.name}. {eventToday.description}
+        </div>
+      )}
 
       <div className="voices" aria-label="Kundenstimmen">
         {voices.map((voice) => (
@@ -425,6 +436,45 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
 
       <div className="subsection">
         <div className="subsection-head">
+          <h3>Kontaktkarten</h3>
+          <span className="muted small">Zwei erfolgreiche Aufträge derselben Art bringen eine Karte.</span>
+        </div>
+        {shop.dayBoost && (
+          <div className="row">
+            <div>
+              <div className="row-title">Aktiv: {cardInfo(shop.dayBoost).title}</div>
+              <div className="muted small">
+                {cardInfo(shop.dayBoost).description} Gilt für den nächsten Tagesabschluss.
+              </div>
+            </div>
+          </div>
+        )}
+        {openCards.map((card) => (
+          <div key={card.id} className="row">
+            <div>
+              <div className="row-title">{cardInfo(card.skill).title}</div>
+              <div className="muted small">
+                {cardInfo(card.skill).description} Erhalten an Tag {card.earnedOnDay}.
+              </div>
+            </div>
+            <button
+              className="btn btn-secondary btn-mini"
+              disabled={shop.dayBoost !== null}
+              onClick={() => act((s) => useContactCard(s, shop.id, card.id))}
+            >
+              Einsetzen
+            </button>
+          </div>
+        ))}
+        {!shop.dayBoost && openCards.length === 0 && (
+          <div className="muted small">
+            Keine Karte übrig. Erfolgreiche Aufträge im Tab Aufträge füllen deinen Kontaktstand.
+          </div>
+        )}
+      </div>
+
+      <div className="subsection">
+        <div className="subsection-head">
           <h3>Preise und Sortiment</h3>
           <span className="muted small">Regalplätze: {usedSlots} von {totalSlots}</span>
         </div>
@@ -435,24 +485,35 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
 
       <div className="subsection">
         <div className="subsection-head">
-          <h3>Aufmachung und Personal</h3>
-          <span className="muted small">Belegschaft: {shop.staff.length} von {cfg.maxStaff}</span>
+          <h3>Umbau-Projekte und Personal</h3>
+          <span className="muted small">Gebaut: {shop.decor} von {cfg.maxDecor}, Belegschaft: {shop.staff.length} von {cfg.maxStaff}</span>
         </div>
-        <div className="row">
-          <div>
-            <div className="row-title">Aufmachung Stufe {shop.decor} von {cfg.maxDecor}</div>
-            <div className="muted small">Mehr Aufmachung zieht mehr Kunden an und hebt die Zufriedenheit.</div>
-          </div>
-          <div className="actions">
-            {nextDecor !== null && (
+        {projects.map((step) => (
+          <div key={step.index} className="row">
+            <div>
+              <div className="row-title">
+                {step.info.name}
+                {step.status === 'built' ? ' (gebaut)' : step.status === 'next' ? ' (als Nächstes)' : ''}
+              </div>
+              <div className="muted small">{step.info.description}</div>
+              {step.status === 'next' && step.cost !== null && (
+                <div className="muted small">
+                  Gewinn pro Tag: {formatMoney(step.profitBefore)} → {formatMoney(step.profitAfter)}
+                  {step.paybackDays !== null ? `, bezahlt sich in ${step.paybackDays} Tagen` : ''}.
+                  {!step.canAfford ? ` Nicht genug Geld (${formatMoney(step.cost)} nötig).` : ''}
+                </div>
+              )}
+            </div>
+            {step.status === 'next' && step.cost !== null && (
               <button
                 className="btn btn-secondary btn-mini"
+                disabled={!step.canAfford}
                 onClick={() => act((s) => upgradeDecor(s, shop.id))}
               >
-                Verbessern ({formatMoney(nextDecor)})
+                Bauen ({formatMoney(step.cost)})
               </button>
             )}
-            {shop.decor > 0 && (
+            {step.status === 'built' && step.index === shop.decor - 1 && (
               <button
                 className="btn btn-ghost btn-mini"
                 onClick={() => act((s) => downgradeDecor(s, shop.id))}
@@ -461,7 +522,7 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
               </button>
             )}
           </div>
-        </div>
+        ))}
 
         {shop.staff.map((member) => (
           <div key={member.id} className="row">
@@ -600,6 +661,7 @@ function forecastFor(state: GameState, type: ShopType, loc: Location): ShopDayRe
     type,
     locationId: loc.id,
     decor: 0,
+    dayBoost: null,
     prices,
     staff: [],
     ownerWorks: true,

@@ -1,6 +1,6 @@
 import { FOCUS_MAX, SKILL_IDS } from './data';
 import { advanceOffline, createInitialState, refreshFocus } from './engine';
-import type { DayReport, GameState, SkillId } from './types';
+import type { ContactCard, DayReport, GameState, Shop, SkillId, WeeklyProjectStatus } from './types';
 
 export const SAVE_KEY = 'ladenreich-save-v2';
 const LEGACY_KEY = 'ladenreich-save-v1';
@@ -49,6 +49,41 @@ export function normalizeState(raw: unknown, now: number = Date.now()): GameStat
   const focusUpdatedAt =
     typeof data.focusUpdatedAt === 'number' ? data.focusUpdatedAt : now;
 
+  const jobStreak: Record<SkillId, number> = { sales: 0, craft: 0, logistics: 0, finance: 0 };
+  if (data.jobStreak && typeof data.jobStreak === 'object') {
+    const rawStreak = data.jobStreak as Partial<Record<SkillId, unknown>>;
+    for (const id of SKILL_IDS) {
+      jobStreak[id] = typeof rawStreak[id] === 'number' && rawStreak[id] > 0 ? Math.min(1, Math.floor(rawStreak[id])) : 0;
+    }
+  }
+
+  const cards: ContactCard[] = Array.isArray(data.cards)
+    ? (data.cards as Partial<ContactCard>[])
+        .filter((c) => c && typeof c.id === 'string' && typeof c.skill === 'string' && SKILL_IDS.includes(c.skill as SkillId))
+        .map((c) => ({
+          id: c.id as string,
+          skill: c.skill as SkillId,
+          earnedOnDay: typeof c.earnedOnDay === 'number' ? c.earnedOnDay : 1,
+          used: c.used === true,
+        }))
+    : [];
+
+  let weeklyProject: WeeklyProjectStatus | null = null;
+  if (data.weeklyProject && typeof data.weeklyProject === 'object') {
+    const wp = data.weeklyProject as Partial<WeeklyProjectStatus>;
+    if (typeof wp.weekIndex === 'number' && (wp.mode === 'self' || wp.mode === 'partner')) {
+      weeklyProject = { weekIndex: wp.weekIndex, mode: wp.mode };
+    }
+  }
+
+  const shops = (data.shops as Shop[]).map((s) => ({
+    ...s,
+    dayBoost:
+      s.dayBoost === 'sales' || s.dayBoost === 'craft' || s.dayBoost === 'logistics' || s.dayBoost === 'finance'
+        ? s.dayBoost
+        : null,
+  }));
+
   const state: GameState = {
     ...base,
     ...(data as Partial<GameState>),
@@ -61,10 +96,31 @@ export function normalizeState(raw: unknown, now: number = Date.now()): GameStat
     onboardingStep: typeof data.onboardingStep === 'number' ? data.onboardingStep : 5,
     dailyGoal: data.dailyGoal && typeof data.dailyGoal === 'object' ? (data.dailyGoal as GameState['dailyGoal']) : null,
     lastJobResult: null,
-    shops: data.shops as GameState['shops'],
+    shops,
     history: Array.isArray(data.history) ? (data.history as DayReport[]) : [],
+    cards,
+    jobStreak,
+    weeklyProject,
   };
   return state;
+}
+
+/** Exportiert den Spielstand als Text. */
+export function exportState(state: GameState): string {
+  return JSON.stringify(state);
+}
+
+/** Liest einen exportierten Spielstand ein. Wirft einen deutschen Fehler, wenn der Text nicht passt. */
+export function importState(text: string, now: number = Date.now()): GameState {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.trim());
+  } catch {
+    throw new Error('Der Text ist kein gültiger Spielstand.');
+  }
+  const state = normalizeState(raw, now);
+  if (!state) throw new Error('Der Text passt nicht zu Ladenreich.');
+  return { ...state, lastSimAt: now };
 }
 
 export function serializeState(state: GameState): string {
