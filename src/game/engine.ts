@@ -1,23 +1,22 @@
 import {
   APPEAL_OWNER_SHIFT,
   APPEAL_PER_DECOR_LEVEL,
-  APPEAL_PER_SALES_LEVEL,
-  CAPACITY_BONUS_PER_LOGISTICS_LEVEL,
-  COST_REDUCTION_PER_CRAFT_LEVEL,
+  CRAFT_COST_DISCOUNT,
+  CUSTOMER_TYPES,
   DAY_MS,
-  ENERGY_PER_DAY,
-  EXTRA_SLOT_AT_LOGISTICS_LEVEL,
-  FIXED_COST_REDUCTION_PER_FINANCE_LEVEL,
+  FOCUS_MAX,
+  FOCUS_REGEN_MS,
   JOBS,
   LEVEL_XP,
   LOCATIONS,
+  LOGISTICS_CAPACITY_BONUS,
   MAX_HISTORY,
   MAX_OFFLINE_DAYS,
-  MAX_SKILL_LEVEL,
   OWNER_SHIFT_CAPACITY_BONUS,
   PRICE_FACTOR_INTERCEPT,
   PRICE_FACTOR_MAX,
   PRICE_FACTOR_MIN,
+  PRICE_SENSITIVITY,
   PRODUCTS,
   SHOP_TYPES,
   STAFF_NAMES,
@@ -26,13 +25,23 @@ import {
   START_CASH,
   START_DAY,
   UNSTAFFED_CAPACITY_FACTOR,
+  XP_GOAL,
+  XP_PER_DECOR,
+  XP_PER_OPEN_SHOP,
   XP_PER_OWNER_SHIFT,
   XP_PER_SHOP_DAY,
+  XP_PER_UPGRADE,
 } from './data';
 import type {
+  BrakeAction,
+  CustomerTypeId,
+  CustomerVoice,
+  DailyGoal,
   DayReport,
-  FreelanceJob,
   GameState,
+  JobMode,
+  JobResult,
+  JobType,
   Location,
   Product,
   Shop,
@@ -66,6 +75,10 @@ export function formatMoney(n: number): string {
   return `${sign}${abs.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 }
 
+export function formatPrice(n: number): string {
+  return `${n.toFixed(2).replace('.', ',')} €`;
+}
+
 export function getProduct(id: string): Product {
   const p = PRODUCTS.find((x) => x.id === id);
   if (!p) throw new Error(`Unbekanntes Produkt: ${id}`);
@@ -78,14 +91,18 @@ export function getLocation(id: string): Location {
   return l;
 }
 
-export function getJob(id: string): FreelanceJob {
+export function getJob(id: string): JobType {
   const j = JOBS.find((x) => x.id === id);
   if (!j) throw new Error(`Unbekannter Auftrag: ${id}`);
   return j;
 }
 
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
 /* ------------------------------------------------------------------ */
-/* Level & Skills                                                      */
+/* Level & Werkzeuge                                                   */
 /* ------------------------------------------------------------------ */
 
 export function xpThresholdForLevel(level: number): number {
@@ -119,9 +136,9 @@ export function maxShopsForLevel(level: number): number {
   return 1;
 }
 
-export function slotsForShop(shop: Shop, skills: Record<SkillId, number>): number {
+export function slotsForShop(shop: Shop, tools: Record<SkillId, boolean>): number {
   const base = SHOP_TYPES[shop.type].baseSlots;
-  return base + (skills.logistics >= EXTRA_SLOT_AT_LOGISTICS_LEVEL ? 1 : 0);
+  return base + (tools.logistics ? 1 : 0);
 }
 
 export function listedProductIds(shop: Shop): string[] {
@@ -141,31 +158,58 @@ export function suggestedPrice(product: Product, loc: Location): number {
 }
 
 /* ------------------------------------------------------------------ */
-/* Startzustand                                                        */
+/* Startzustand & Fokus                                                */
 /* ------------------------------------------------------------------ */
 
 export function createInitialState(now: number, playerName = 'Chef'): GameState {
   return {
-    version: 1,
+    version: 2,
     playerName,
     day: START_DAY,
     cash: START_CASH,
-    energy: ENERGY_PER_DAY,
+    focus: FOCUS_MAX,
+    focusUpdatedAt: now,
     xp: 0,
     skillPoints: 0,
-    skills: { sales: 0, craft: 0, logistics: 0, finance: 0 },
+    tools: { sales: false, craft: false, logistics: false, finance: false },
     shops: [],
     history: [],
     jobsDone: 0,
+    jobsDoneToday: 0,
     totalRevenue: 0,
     totalProfit: 0,
     lastSimAt: now,
     jobIncomeToday: 0,
     xpToday: 0,
+    dailyGoal: null,
+    onboardingStep: 0,
+    lastJobResult: null,
   };
 }
 
-/** XP hinzufügen und Levelaufstiege in Skillpunkte umwandeln. */
+/** Füllt Fokuspunkte nach, die durch Zeit vergangen sind (1 pro 30 Minuten). */
+export function refreshFocus(state: GameState, now: number): GameState {
+  if (state.focus >= FOCUS_MAX) {
+    return state.focusUpdatedAt === now ? state : { ...state, focusUpdatedAt: now };
+  }
+  const elapsed = Math.max(0, now - state.focusUpdatedAt);
+  const gained = Math.floor(elapsed / FOCUS_REGEN_MS);
+  if (gained <= 0) return state;
+  const focus = Math.min(FOCUS_MAX, state.focus + gained);
+  if (focus >= FOCUS_MAX) {
+    return { ...state, focus, focusUpdatedAt: now };
+  }
+  return { ...state, focus, focusUpdatedAt: state.focusUpdatedAt + gained * FOCUS_REGEN_MS };
+}
+
+/** Restzeit bis zum nächsten Fokuspunkt in Millisekunden (0, wenn voll). */
+export function focusRegenRemainingMs(state: GameState, now: number): number {
+  if (state.focus >= FOCUS_MAX) return 0;
+  const elapsed = Math.max(0, now - state.focusUpdatedAt);
+  return Math.max(0, FOCUS_REGEN_MS - (elapsed % FOCUS_REGEN_MS));
+}
+
+/** XP hinzufügen und Levelaufstiege in Werkzeugpunkte umwandeln. */
 export function addXp(state: GameState, amount: number): GameState {
   const before = levelFromXp(state.xp);
   const xp = state.xp + amount;
@@ -179,28 +223,37 @@ export function addXp(state: GameState, amount: number): GameState {
 }
 
 /* ------------------------------------------------------------------ */
-/* Tages-Simulation eines Ladens                                       */
+/* Onboarding                                                          */
 /* ------------------------------------------------------------------ */
 
-function clamp(v: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, v));
+export function advanceOnboarding(state: GameState, step: number): GameState {
+  if (state.onboardingStep <= step) return { ...state, onboardingStep: step + 1 };
+  return state;
 }
+
+export function skipOnboarding(state: GameState): GameState {
+  return { ...state, onboardingStep: 5 };
+}
+
+/* ------------------------------------------------------------------ */
+/* Tages-Simulation eines Ladens                                       */
+/* ------------------------------------------------------------------ */
 
 export interface SimulateOptions {
   ownerWorked: boolean;
 }
 
-export function shopCapacity(shop: Shop, skills: Record<SkillId, number>, ownerWorked: boolean): number {
+export function shopCapacity(shop: Shop, tools: Record<SkillId, boolean>, ownerWorked: boolean): number {
   const cfg = SHOP_TYPES[shop.type];
   const staffCapacity = shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).capacityBonus, 0);
-  let cap = cfg.baseCapacity * (1 + CAPACITY_BONUS_PER_LOGISTICS_LEVEL * skills.logistics) + staffCapacity;
+  let cap = cfg.baseCapacity * (tools.logistics ? 1 + LOGISTICS_CAPACITY_BONUS : 1) + staffCapacity;
   if (shop.staff.length === 0 && !ownerWorked) cap *= UNSTAFFED_CAPACITY_FACTOR;
   if (ownerWorked) cap *= 1 + OWNER_SHIFT_CAPACITY_BONUS;
   return Math.round(cap);
 }
 
-export function shopAppeal(shop: Shop, skills: Record<SkillId, number>, ownerWorked: boolean): number {
-  let appeal = 1 + APPEAL_PER_DECOR_LEVEL * shop.decor + APPEAL_PER_SALES_LEVEL * skills.sales;
+export function shopAppeal(shop: Shop, ownerWorked: boolean): number {
+  let appeal = 1 + APPEAL_PER_DECOR_LEVEL * shop.decor;
   appeal += shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).serviceBonus, 0);
   if (shop.staff.length === 0 && !ownerWorked) appeal -= 0.05;
   if (ownerWorked) appeal += APPEAL_OWNER_SHIFT;
@@ -221,68 +274,98 @@ export function effectiveVisitors(state: GameState, loc: Location): number {
   return loc.footTraffic * npcFactor * playerFactor;
 }
 
+/** Gewichteter Preisfaktor für ein Produkt an einem Standort. */
+export function priceFactorFor(product: Product, loc: Location, price: number): number {
+  const ref = referencePrice(product, loc);
+  const ratio = price / ref;
+  let num = 0;
+  let den = 0;
+  for (const t of CUSTOMER_TYPES) {
+    const weight = loc.mix[t.id] * product.affinity[t.id];
+    const pf = clamp(PRICE_FACTOR_INTERCEPT - ratio * PRICE_SENSITIVITY[t.id], PRICE_FACTOR_MIN, PRICE_FACTOR_MAX);
+    num += weight * pf;
+    den += weight;
+  }
+  return den > 0 ? num / den : clamp(PRICE_FACTOR_INTERCEPT - ratio, PRICE_FACTOR_MIN, PRICE_FACTOR_MAX);
+}
+
 export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOptions): ShopDayResult {
   const loc = getLocation(shop.locationId);
   const cfg = SHOP_TYPES[shop.type];
   const { ownerWorked } = opts;
-  const skills = state.skills;
 
   const visitors = effectiveVisitors(state, loc);
-  const appeal = shopAppeal(shop, skills, ownerWorked);
-  const capacity = shopCapacity(shop, skills, ownerWorked);
+  const appeal = shopAppeal(shop, ownerWorked);
+  const capacity = shopCapacity(shop, state.tools, ownerWorked);
 
   const listed = listedProductIds(shop)
     .map((id) => getProduct(id))
     .filter((p) => typeof shop.prices[p.id] === 'number' && shop.prices[p.id] > 0);
 
-  const sumPop = listed.reduce((sum, p) => sum + p.popularity, 0);
+  const weighted = listed.map((product) => {
+    const affinity = CUSTOMER_TYPES.reduce(
+      (sum, t) => sum + loc.mix[t.id] * product.affinity[t.id],
+      0,
+    );
+    return { product, weight: product.popularity * affinity };
+  });
+  const sumWeight = weighted.reduce((sum, w) => sum + w.weight, 0);
 
   interface Raw {
     product: Product;
     price: number;
+    ratio: number;
     demand: number;
   }
   const raw: Raw[] = [];
-  if (listed.length > 0 && sumPop > 0) {
-    for (const product of listed) {
+  if (listed.length > 0 && sumWeight > 0) {
+    for (const { product, weight } of weighted) {
       const price = shop.prices[product.id];
-      const ref = referencePrice(product, loc);
-      const ratio = price / ref;
-      const priceFactor = clamp(PRICE_FACTOR_INTERCEPT - ratio, PRICE_FACTOR_MIN, PRICE_FACTOR_MAX);
-      const share = product.popularity / sumPop;
-      const demand = visitors * share * appeal * priceFactor;
-      raw.push({ product, price, demand });
+      const share = weight / sumWeight;
+      const priceFactor = priceFactorFor(product, loc, price);
+      const demand = visitors * appeal * share * priceFactor;
+      raw.push({ product, price, ratio: price / referencePrice(product, loc), demand });
     }
   }
 
   const rawDemand = raw.reduce((sum, r) => sum + r.demand, 0);
   const scale = rawDemand > 0 ? Math.min(1, capacity / rawDemand) : 0;
-  const costFactor = 1 - COST_REDUCTION_PER_CRAFT_LEVEL * skills.craft;
 
   const lines = raw.map((r) => {
     const units = r.demand * scale;
-    const unitCost = r.product.cost * costFactor;
     return {
       productId: r.product.id,
       name: r.product.name,
       price: r.price,
       units,
       revenue: units * r.price,
-      margin: units * (r.price - unitCost),
+      margin: units * (r.price - r.product.cost),
     };
   });
 
   const units = lines.reduce((sum, l) => sum + l.units, 0);
   const revenue = round2(lines.reduce((sum, l) => sum + l.revenue, 0));
-  const cogs = round2(lines.reduce((sum, l) => sum + (l.revenue - l.margin), 0));
+  const cogs = round2(lines.reduce((sum, l) => sum + l.units * getProduct(l.productId).cost, 0));
   const rent = round2(loc.rent);
   const wages = round2(shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).wage, 0));
   const upkeep = round2(shop.decor * cfg.upkeepPerDecorLevel);
-  const fixedFactor = 1 - FIXED_COST_REDUCTION_PER_FINANCE_LEVEL * skills.finance;
-  const fixed = round2((rent + wages + upkeep) * fixedFactor);
-  const profit = round2(revenue - cogs - fixed);
+  const profit = round2(revenue - cogs - rent - wages - upkeep);
   const demand = round2(rawDemand);
-  const lostUnits = Math.max(0, demand - capacity);
+  const lostUnits = Math.max(0, rawDemand - capacity);
+
+  const unstaffed = shop.staff.length === 0 && !ownerWorked;
+  const lostShare = rawDemand > 0 ? Math.max(0, rawDemand - capacity) / rawDemand : 0;
+  const avgRatio =
+    units > 0
+      ? raw.reduce((sum, r) => sum + r.ratio * r.demand * scale, 0) / units
+      : raw.length > 0
+        ? raw.reduce((sum, r) => sum + r.ratio, 0) / raw.length
+        : 1;
+  const satisfaction = clamp(
+    Math.round(68 + (appeal - 1) * 100 - lostShare * 45 - Math.max(0, avgRatio - 1.15) * 100 - (unstaffed ? 8 : 0)),
+    0,
+    100,
+  );
 
   return {
     shopId: shop.id,
@@ -291,17 +374,18 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
     locationName: loc.name,
     revenue,
     cogs,
-    rent: round2(rent * fixedFactor),
-    wages: round2(wages * fixedFactor),
-    upkeep: round2(upkeep * fixedFactor),
+    rent,
+    wages,
+    upkeep,
     profit,
     units: Math.round(units * 10) / 10,
     demand,
     capacity,
     lostUnits: Math.round(lostUnits * 10) / 10,
     visitors: Math.round(visitors * 10) / 10,
-    unstaffed: shop.staff.length === 0 && !ownerWorked,
+    unstaffed,
     ownerWorked,
+    satisfaction,
     lines: lines.map((l) => ({
       ...l,
       units: Math.round(l.units * 10) / 10,
@@ -311,62 +395,159 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
   };
 }
 
-/** Vorschau für heute: rechnet mit dem aktuellen Energievorrat, ohne etwas zu verändern. */
+/** Vorschau für heute: rechnet mit dem aktuellen Fokusvorrat, ohne etwas zu verändern. */
 export function previewShopToday(state: GameState, shop: Shop): ShopDayResult {
-  return simulateShopDay(state, shop, { ownerWorked: shop.ownerWorks && state.energy > 0 });
+  return simulateShopDay(state, shop, { ownerWorked: shop.ownerWorks && state.focus > 0 });
 }
 
-/* ------------------------------------------------------------------ */
-/* Freelance-Aufträge                                                  */
-/* ------------------------------------------------------------------ */
-
-export interface JobView {
-  job: FreelanceJob;
-  pay: number;
-  locked: boolean;
-  reason: string;
-  affordable: boolean;
+export interface ShopPatch {
+  priceMultiplier?: number;
+  decor?: number;
+  ownerWorks?: boolean;
 }
 
-export function jobPay(state: GameState, job: FreelanceJob): number {
-  if (!job.paySkill) return job.basePay;
-  return Math.round(job.basePay * (1 + 0.1 * state.skills[job.paySkill]));
-}
-
-export function jobViews(state: GameState): JobView[] {
-  const level = levelFromXp(state.xp);
-  return JOBS.map((job) => {
-    let reason = '';
-    if (job.minLevel && level < job.minLevel) reason = `Braucht Level ${job.minLevel}`;
-    if (job.requiredSkill && state.skills[job.requiredSkill.skill] < job.requiredSkill.level) {
-      reason = `Braucht Skill ${job.requiredSkill.skill} Stufe ${job.requiredSkill.level}`;
+/** Wendet einen Änderungsvorschlag nur für die Vorschau an (Live-Vorschau A1). */
+export function applyShopPatch(shop: Shop, patch: ShopPatch): Shop {
+  let prices = shop.prices;
+  if (patch.priceMultiplier && patch.priceMultiplier !== 1) {
+    prices = {};
+    for (const id of listedProductIds(shop)) {
+      prices[id] = Math.max(0.05, roundTo5Cents(shop.prices[id] * patch.priceMultiplier));
     }
-    return {
-      job,
-      pay: jobPay(state, job),
-      locked: reason !== '',
-      reason,
-      affordable: state.energy >= job.energy,
-    };
-  });
+  }
+  return {
+    ...shop,
+    prices,
+    decor: patch.decor ?? shop.decor,
+    ownerWorks: patch.ownerWorks ?? shop.ownerWorks,
+  };
 }
 
-export function doJob(state: GameState, jobId: string): GameState {
-  const job = getJob(jobId);
-  const view = jobViews(state).find((v) => v.job.id === jobId);
-  if (!view) throw new Error('Auftrag nicht gefunden.');
-  if (view.locked) throw new Error(view.reason);
-  if (state.energy < job.energy) throw new Error('Nicht genug Energie für heute. Schließe den Tag ab.');
+export function previewShopWith(state: GameState, shop: Shop, patch: ShopPatch): ShopDayResult {
+  const nextShop = applyShopPatch(shop, patch);
+  return simulateShopDay(state, nextShop, { ownerWorked: nextShop.ownerWorks && state.focus > 0 });
+}
 
-  const pay = view.pay;
-  let next: GameState = {
-    ...state,
-    energy: state.energy - job.energy,
-    cash: round2(state.cash + pay),
-    jobsDone: state.jobsDone + 1,
-    jobIncomeToday: round2(state.jobIncomeToday + pay),
+/* ------------------------------------------------------------------ */
+/* Kundenstimmen & Bremse                                              */
+/* ------------------------------------------------------------------ */
+
+export function customerVoices(state: GameState, shop: Shop, res?: ShopDayResult): CustomerVoice[] {
+  const r = res ?? previewShopToday(state, shop);
+  const loc = getLocation(shop.locationId);
+  const listed = listedProductIds(shop);
+  const ratios = listed.map((id) => shop.prices[id] / referencePrice(getProduct(id), loc));
+  const maxRatio = ratios.length > 0 ? Math.max(...ratios) : 0;
+  const lostShare = r.demand > 0 ? r.lostUnits / r.demand : 0;
+  const voices: CustomerVoice[] = [];
+  const add = (type: CustomerTypeId, text: string) => {
+    if (voices.some((v) => v.type === type && v.text === text)) return;
+    const info = CUSTOMER_TYPES.find((c) => c.id === type)!;
+    voices.push({ type, label: info.label, text });
   };
-  next = addXp(next, job.xp);
+
+  if (r.lostUnits > 0.5) add('eilig', lostShare > 0.25 ? 'Alles weg!' : 'Zu langsam!');
+  if (maxRatio > 1.25) add('schnaeppchen', 'Zu teuer!');
+  if (shop.decor === 0 && loc.mix.geniesser >= 0.3) add('geniesser', 'Kein Platz!');
+  if (r.unstaffed) add('eilig', 'Zu langsam!');
+  if (voices.length === 0) {
+    add('geniesser', 'Genau richtig!');
+    add('eilig', 'Schnell bedient.');
+  }
+  return voices.slice(0, 3);
+}
+
+export interface BrakeInfo {
+  text: string;
+  /** Geschätzter Gewinnverlust in € pro Tag (0, wenn unbekannt) */
+  loss: number;
+  kind: 'soldout' | 'unstaffed' | 'lowDemand' | 'empty' | 'ok';
+}
+
+export function mainBrake(state: GameState, shop: Shop, res?: ShopDayResult): BrakeInfo {
+  const r = res ?? previewShopToday(state, shop);
+  if (listedProductIds(shop).length === 0) {
+    return { kind: 'empty', text: 'Kein Produkt im Sortiment. Der Betrieb macht nur Verluste.', loss: 0 };
+  }
+  const avgMargin = r.units > 0 ? (r.revenue - r.cogs) / r.units : 0;
+  if (r.lostUnits > 0.5) {
+    const loss = round2(r.lostUnits * Math.max(0.5, avgMargin));
+    return {
+      kind: 'soldout',
+      text: `${Math.round(r.lostUnits)} Verkäufe blieben liegen, weil die Kapazität nicht reichte.`,
+      loss,
+    };
+  }
+  if (r.unstaffed) {
+    const loss = round2(r.capacity * 0.25 * Math.max(0.5, avgMargin));
+    return {
+      kind: 'unstaffed',
+      text: 'Niemand war da. Der Betrieb lief nur mit 75 % Kapazität.',
+      loss,
+    };
+  }
+  if (r.demand < r.capacity * 0.8) {
+    return {
+      kind: 'lowDemand',
+      text: 'Zu wenig Nachfrage. Preis oder Aufmachung bremsen.',
+      loss: 0,
+    };
+  }
+  return { kind: 'ok', text: 'Nichts bremst. Der Betrieb läuft rund.', loss: 0 };
+}
+
+/* ------------------------------------------------------------------ */
+/* Fokus-Auftragsbrett                                                 */
+/* ------------------------------------------------------------------ */
+
+/** Drei Auftragskarten pro Tag, rotierend aus den vier Zweigen. */
+export function jobBoardForDay(day: number): JobType[] {
+  const start = ((day - 1) % JOBS.length + JOBS.length) % JOBS.length;
+  return [JOBS[start], JOBS[(start + 1) % JOBS.length], JOBS[(start + 2) % JOBS.length]];
+}
+
+export function doJob(
+  state: GameState,
+  jobId: string,
+  mode: JobMode,
+  now: number,
+  rng: () => number = Math.random,
+): GameState {
+  const job = getJob(jobId);
+  if (!jobBoardForDay(state.day).some((j) => j.id === jobId)) {
+    throw new Error('Dieser Auftrag steht heute nicht auf dem Brett.');
+  }
+  const refreshed = refreshFocus(state, now);
+  if (refreshed.focus < 1) {
+    throw new Error('Kein Fokus übrig. Warte 30 Minuten auf den nächsten Punkt oder schließe den Tag ab.');
+  }
+  const start = refreshed.focus >= FOCUS_MAX ? now : refreshed.focusUpdatedAt;
+
+  let success = true;
+  let pay: number;
+  let xp: number;
+  if (mode === 'safe') {
+    pay = job.safePay;
+    xp = job.safeXp;
+  } else {
+    success = rng() < job.chance;
+    pay = success ? job.riskyPay : job.riskyFailPay;
+    xp = success ? job.riskyXp : job.riskyFailXp;
+  }
+
+  const result: JobResult = { jobId: job.id, title: job.title, mode, success, pay, xp };
+  let next: GameState = {
+    ...refreshed,
+    focus: refreshed.focus - 1,
+    focusUpdatedAt: start,
+    cash: round2(refreshed.cash + pay),
+    jobsDone: refreshed.jobsDone + 1,
+    jobsDoneToday: refreshed.jobsDoneToday + 1,
+    jobIncomeToday: round2(refreshed.jobIncomeToday + pay),
+    lastJobResult: result,
+  };
+  next = addXp(next, xp);
+  next = advanceOnboarding(next, 0);
   return next;
 }
 
@@ -375,7 +556,7 @@ export function doJob(state: GameState, jobId: string): GameState {
 /* ------------------------------------------------------------------ */
 
 export function shopNameFor(type: ShopType, loc: Location): string {
-  return type === 'cart' ? `Stand ${loc.name}` : `${loc.name} ${type === 'shop' ? 'Laden' : 'Stand'}`;
+  return type === 'cart' ? `Stand ${loc.name}` : `${loc.name} Laden`;
 }
 
 function starterPrices(type: ShopType, loc: Location): Record<string, number> {
@@ -417,11 +598,19 @@ export function openShop(state: GameState, type: ShopType, locationId: string, n
     openedOnDay: state.day,
   };
 
-  return {
+  let next: GameState = {
     ...state,
     cash: round2(state.cash - cfg.setupCost),
     shops: [...state.shops, shop],
   };
+  next = addXp(next, XP_PER_OPEN_SHOP);
+  next = advanceOnboarding(next, 1);
+  return next;
+}
+
+export function upgradeCostFor(state: GameState, shop: Shop): number {
+  const base = SHOP_TYPES[shop.type].upgradeCost;
+  return state.tools.craft ? round2(base * (1 - CRAFT_COST_DISCOUNT)) : base;
 }
 
 export function upgradeShopToLaden(state: GameState, shopId: string): GameState {
@@ -431,19 +620,49 @@ export function upgradeShopToLaden(state: GameState, shopId: string): GameState 
   const cfg = SHOP_TYPES.shop;
   const level = levelFromXp(state.xp);
   if (level < cfg.requiredLevel) throw new Error(`Umbau zum Laden braucht Charakterlevel ${cfg.requiredLevel}.`);
-  if (state.cash < SHOP_TYPES.cart.upgradeCost) {
-    throw new Error(`Nicht genug Geld. Der Umbau kostet ${formatMoney(SHOP_TYPES.cart.upgradeCost)}.`);
+  const cost = upgradeCostFor(state, shop);
+  if (state.cash < cost) {
+    throw new Error(`Nicht genug Geld. Der Umbau kostet ${formatMoney(cost)}.`);
   }
-  return {
+  let next: GameState = {
     ...state,
-    cash: round2(state.cash - SHOP_TYPES.cart.upgradeCost),
+    cash: round2(state.cash - cost),
     shops: state.shops.map((s) => (s.id === shopId ? { ...s, type: 'shop' } : s)),
   };
+  next = addXp(next, XP_PER_UPGRADE);
+  return next;
 }
 
 export function closeShop(state: GameState, shopId: string): GameState {
   if (!state.shops.some((s) => s.id === shopId)) throw new Error('Betrieb nicht gefunden.');
   return { ...state, shops: state.shops.filter((s) => s.id !== shopId) };
+}
+
+export function moveShop(state: GameState, shopId: string, newLocationId: string): GameState {
+  const shop = state.shops.find((s) => s.id === shopId);
+  if (!shop) throw new Error('Betrieb nicht gefunden.');
+  const newLoc = getLocation(newLocationId);
+  const oldLoc = getLocation(shop.locationId);
+  if (shop.locationId === newLocationId) throw new Error('Der Betrieb steht bereits an diesem Standort.');
+  if (state.shops.some((s) => s.locationId === newLocationId)) {
+    throw new Error(`Am Standort ${newLoc.name} hast du schon einen Betrieb.`);
+  }
+  const cost = SHOP_TYPES[shop.type].moveCost;
+  if (state.cash < cost) {
+    throw new Error(`Nicht genug Geld. Der Umzug kostet ${formatMoney(cost)}.`);
+  }
+  const prices: Record<string, number> = {};
+  for (const id of listedProductIds(shop)) {
+    prices[id] = suggestedPrice(getProduct(id), newLoc);
+  }
+  const renamed = shop.name === shopNameFor(shop.type, oldLoc) ? shopNameFor(shop.type, newLoc) : shop.name;
+  return {
+    ...state,
+    cash: round2(state.cash - cost),
+    shops: state.shops.map((s) =>
+      s.id === shopId ? { ...s, locationId: newLocationId, prices, name: renamed } : s,
+    ),
+  };
 }
 
 export function setPrice(state: GameState, shopId: string, productId: string, price: number | null): GameState {
@@ -458,50 +677,71 @@ export function setPrice(state: GameState, shopId: string, productId: string, pr
     if (!Number.isFinite(price) || price <= 0) throw new Error('Der Preis muss größer als 0 sein.');
     if (price > 999) throw new Error('Der Preis ist zu hoch (maximal 999 €).');
     if (!(productId in prices)) {
-      if (listedProductIds(shop).length >= slotsForShop(shop, state.skills)) {
+      if (listedProductIds(shop).length >= slotsForShop(shop, state.tools)) {
         throw new Error('Alle Regalplätze sind belegt. Nimm erst ein Produkt heraus.');
       }
     }
     prices[productId] = round2(price);
   }
-  return { ...state, shops: state.shops.map((s) => (s.id === shopId ? { ...s, prices } : s)) };
+  const next = { ...state, shops: state.shops.map((s) => (s.id === shopId ? { ...s, prices } : s)) };
+  return advanceOnboarding(next, 2);
+}
+
+export function applyPriceMultiplier(state: GameState, shopId: string, multiplier: number): GameState {
+  const shop = state.shops.find((s) => s.id === shopId);
+  if (!shop) throw new Error('Betrieb nicht gefunden.');
+  if (!Number.isFinite(multiplier) || multiplier < 0.5 || multiplier > 1.5) {
+    throw new Error('Der Preisregler geht von 50 % bis 150 %.');
+  }
+  const prices: Record<string, number> = {};
+  for (const id of listedProductIds(shop)) {
+    prices[id] = Math.max(0.05, roundTo5Cents(shop.prices[id] * multiplier));
+  }
+  const next = { ...state, shops: state.shops.map((s) => (s.id === shopId ? { ...s, prices } : s)) };
+  return advanceOnboarding(next, 2);
 }
 
 export function setOwnerWorks(state: GameState, shopId: string, works: boolean): GameState {
   if (!state.shops.some((s) => s.id === shopId)) throw new Error('Betrieb nicht gefunden.');
-  return {
+  const next = {
     ...state,
     shops: state.shops.map((s) => (s.id === shopId ? { ...s, ownerWorks: works } : s)),
   };
+  return advanceOnboarding(next, 2);
 }
 
-export function decorUpgradeCost(shop: Shop): number | null {
+export function decorUpgradeCost(shop: Shop, tools: Record<SkillId, boolean>): number | null {
   const cfg = SHOP_TYPES[shop.type];
   if (shop.decor >= cfg.maxDecor) return null;
-  return cfg.decorCosts[shop.decor];
+  const base = cfg.decorCosts[shop.decor];
+  return tools.craft ? round2(base * (1 - CRAFT_COST_DISCOUNT)) : base;
 }
 
 export function upgradeDecor(state: GameState, shopId: string): GameState {
   const shop = state.shops.find((s) => s.id === shopId);
   if (!shop) throw new Error('Betrieb nicht gefunden.');
-  const cost = decorUpgradeCost(shop);
+  const cost = decorUpgradeCost(shop, state.tools);
   if (cost === null) throw new Error('Die Aufmachung ist auf der höchsten Stufe.');
   if (state.cash < cost) throw new Error(`Nicht genug Geld. Die nächste Stufe kostet ${formatMoney(cost)}.`);
-  return {
+  let next: GameState = {
     ...state,
     cash: round2(state.cash - cost),
     shops: state.shops.map((s) => (s.id === shopId ? { ...s, decor: s.decor + 1 } : s)),
   };
+  next = addXp(next, XP_PER_DECOR);
+  next = advanceOnboarding(next, 2);
+  return next;
 }
 
 export function downgradeDecor(state: GameState, shopId: string): GameState {
   const shop = state.shops.find((s) => s.id === shopId);
   if (!shop) throw new Error('Betrieb nicht gefunden.');
   if (shop.decor <= 0) throw new Error('Die Aufmachung ist bereits auf Stufe 0.');
-  return {
+  const next = {
     ...state,
     shops: state.shops.map((s) => (s.id === shopId ? { ...s, decor: s.decor - 1 } : s)),
   };
+  return advanceOnboarding(next, 2);
 }
 
 export function hireStaff(state: GameState, shopId: string, tier: 1 | 2 | 3): GameState {
@@ -545,15 +785,58 @@ export function fireStaff(state: GameState, shopId: string, staffId: string): Ga
   };
 }
 
-export function upgradeSkill(state: GameState, skill: SkillId): GameState {
-  const current = state.skills[skill] ?? 0;
-  if (current >= MAX_SKILL_LEVEL) throw new Error('Dieser Skill ist bereits auf der höchsten Stufe.');
-  if (state.skillPoints < 1) throw new Error('Keine Skillpunkte übrig. Steige im Level auf.');
-  return {
+export function unlockTool(state: GameState, skill: SkillId): GameState {
+  if (state.tools[skill]) throw new Error('Dieses Werkzeug hast du schon.');
+  if (state.skillPoints < 1) throw new Error('Kein Werkzeugpunkt übrig. Steige im Level auf.');
+  let next: GameState = {
     ...state,
     skillPoints: state.skillPoints - 1,
-    skills: { ...state.skills, [skill]: current + 1 },
+    tools: { ...state.tools, [skill]: true },
   };
+  next = advanceOnboarding(next, 4);
+  return next;
+}
+
+/** Führt die Ein-Klick-Aktion aus dem Feierabendbericht aus. */
+export function applyBrakeAction(state: GameState, action: BrakeAction): GameState {
+  const shop = state.shops.find((s) => s.id === action.shopId);
+  if (!shop) throw new Error('Betrieb nicht gefunden.');
+  switch (action.type) {
+    case 'hire':
+      return hireStaff(state, shop.id, 1);
+    case 'owner':
+      return setOwnerWorks(state, shop.id, true);
+    case 'tip': {
+      const loc = getLocation(shop.locationId);
+      let next = state;
+      for (const id of listedProductIds(shop)) {
+        next = setPrice(next, shop.id, id, suggestedPrice(getProduct(id), loc));
+      }
+      return next;
+    }
+    case 'upgrade':
+      return upgradeShopToLaden(state, shop.id);
+    default:
+      throw new Error('Unbekannte Aktion.');
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Tagesziele                                                          */
+/* ------------------------------------------------------------------ */
+
+export function goalOptions(state: GameState): DailyGoal[] {
+  const lastRevenue = state.history[0]?.totalRevenue ?? 0;
+  const base = lastRevenue > 0 ? lastRevenue * 1.05 : 80;
+  const revenueTarget = Math.max(60, Math.round(base / 5) * 5);
+  return [
+    { id: 'revenue', label: `Umsatz: ${revenueTarget} €`, target: revenueTarget, rewardXp: XP_GOAL },
+    { id: 'jobs', label: 'Aufträge: 2 erledigen', target: 2, rewardXp: XP_GOAL },
+  ];
+}
+
+export function setDailyGoal(state: GameState, goal: DailyGoal): GameState {
+  return { ...state, dailyGoal: { ...goal } };
 }
 
 /* ------------------------------------------------------------------ */
@@ -562,6 +845,7 @@ export function upgradeSkill(state: GameState, skill: SkillId): GameState {
 
 export interface EndDayOptions {
   ignoreOwnerWorks?: boolean;
+  offline?: boolean;
 }
 
 /** Schließt den aktuellen Tag ab und liefert den neuen Zustand plus Tagesbericht. */
@@ -570,50 +854,82 @@ export function endDayWithReport(
   now: number,
   opts: EndDayOptions = {},
 ): { state: GameState; report: DayReport } {
-  let energy = state.energy;
+  const refreshed = refreshFocus(state, now);
+  const wasFull = refreshed.focus >= FOCUS_MAX;
+  let focus = refreshed.focus;
+  let focusUpdatedAt = refreshed.focusUpdatedAt;
   let ownerShifts = 0;
   const shopResults: ShopDayResult[] = [];
 
-  for (const shop of state.shops) {
+  for (const shop of refreshed.shops) {
     let ownerWorked = false;
-    if (!opts.ignoreOwnerWorks && shop.ownerWorks && energy >= 1) {
+    if (!opts.ignoreOwnerWorks && shop.ownerWorks && focus >= 1) {
       ownerWorked = true;
-      energy -= 1;
+      focus -= 1;
       ownerShifts += 1;
     }
-    shopResults.push(simulateShopDay(state, shop, { ownerWorked }));
+    shopResults.push(simulateShopDay(refreshed, shop, { ownerWorked }));
   }
+  if (ownerShifts > 0 && wasFull) focusUpdatedAt = now;
 
   const totalRevenue = round2(shopResults.reduce((sum, r) => sum + r.revenue, 0));
   const totalProfit = round2(shopResults.reduce((sum, r) => sum + r.profit, 0));
-  const xpGained =
-    shopResults.reduce((sum, r) => sum + (r.units > 0 ? XP_PER_SHOP_DAY : 0), 0) +
-    ownerShifts * XP_PER_OWNER_SHIFT;
+
+  let goalLabel: string | null = null;
+  let goalMet: boolean | null = null;
+  let goalXp = 0;
+  let xpGained = 0;
+
+  if (!opts.offline) {
+    xpGained =
+      shopResults.reduce((sum, r) => sum + (r.units > 0 ? XP_PER_SHOP_DAY : 0), 0) +
+      ownerShifts * XP_PER_OWNER_SHIFT;
+    if (refreshed.dailyGoal) {
+      goalLabel = refreshed.dailyGoal.label;
+      if (refreshed.dailyGoal.id === 'revenue') {
+        goalMet = round2(totalRevenue + refreshed.jobIncomeToday) >= refreshed.dailyGoal.target;
+      } else {
+        goalMet = refreshed.jobsDoneToday >= refreshed.dailyGoal.target;
+      }
+      goalXp = goalMet ? refreshed.dailyGoal.rewardXp : 0;
+      xpGained += goalXp;
+    }
+  }
 
   const report: DayReport = {
-    day: state.day,
+    day: refreshed.day,
     shopResults,
     totalRevenue,
     totalProfit,
-    cashAfter: round2(state.cash + totalProfit),
-    jobIncome: state.jobIncomeToday,
+    cashAfter: round2(refreshed.cash + totalProfit),
+    jobIncome: refreshed.jobIncomeToday,
     xpGained,
     ownerShifts,
+    goalLabel,
+    goalMet,
+    goalXp,
   };
 
   let next: GameState = {
-    ...state,
-    day: state.day + 1,
+    ...refreshed,
+    day: refreshed.day + 1,
     cash: report.cashAfter,
-    energy: ENERGY_PER_DAY,
+    focus,
+    focusUpdatedAt,
     jobIncomeToday: 0,
+    jobsDoneToday: 0,
     xpToday: 0,
-    history: [report, ...state.history].slice(0, MAX_HISTORY),
-    totalRevenue: round2(state.totalRevenue + totalRevenue),
-    totalProfit: round2(state.totalProfit + totalProfit),
+    dailyGoal: null,
+    lastJobResult: null,
+    history: [report, ...refreshed.history].slice(0, MAX_HISTORY),
+    totalRevenue: round2(refreshed.totalRevenue + totalRevenue),
+    totalProfit: round2(refreshed.totalProfit + totalProfit),
     lastSimAt: now,
   };
-  next = addXp(next, xpGained);
+  if (!opts.offline) {
+    next = addXp(next, xpGained);
+    next = advanceOnboarding(next, 3);
+  }
   return { state: next, report };
 }
 
@@ -623,31 +939,32 @@ export function endDay(state: GameState, now: number): { state: GameState; repor
 
 /**
  * Simuliert volle Tage, die der Spieler nicht da war (max. MAX_OFFLINE_DAYS).
- * Der Spieler arbeitet in dieser Zeit nicht selbst in den Läden.
+ * Offline gibt es kein XP; der Fokus füllt sich in dieser Zeit auf.
  */
 export function advanceOffline(
   state: GameState,
   now: number,
 ): { state: GameState; reports: DayReport[] } {
-  const elapsed = Math.floor((now - state.lastSimAt) / DAY_MS);
+  const refreshed = refreshFocus(state, now);
+  const elapsed = Math.floor((now - refreshed.lastSimAt) / DAY_MS);
   const days = Math.max(0, Math.min(MAX_OFFLINE_DAYS, elapsed));
-  if (days === 0) return { state, reports: [] };
+  if (days === 0) return { state: refreshed, reports: [] };
 
-  let current = state;
+  let current = refreshed;
   const reports: DayReport[] = [];
   for (let i = 0; i < days; i++) {
-    const res = endDayWithReport(current, now, { ignoreOwnerWorks: true });
+    const res = endDayWithReport(current, now, { ignoreOwnerWorks: true, offline: true });
     current = res.state;
     reports.push(res.report);
   }
-  return { state: current, reports };
+  return { state: refreshFocus(current, now), reports };
 }
 
-/** Nächster sinnvoller Schritt für das Dashboard. */
+/** Nächster sinnvoller Schritt für die Übersicht. */
 export function nextStepHint(state: GameState): string {
   const level = levelFromXp(state.xp);
   if (state.shops.length === 0) {
-    if (state.energy === 0) return 'Erledige heute keine Aufträge mehr. Schließe den Tag ab und kaufe morgen deinen ersten Stand.';
+    if (state.focus === 0) return 'Kein Fokus mehr. Schließe den Tag ab oder warte 30 Minuten auf den nächsten Punkt.';
     if (state.cash >= SHOP_TYPES.cart.setupCost) return 'Du hast genug Geld für deinen ersten Kramstand. Öffne einen Betrieb und wähle einen Standort.';
     return 'Verdiene Startkapital mit Aufträgen. Ein Kramstand kostet 320 €.';
   }
@@ -655,20 +972,16 @@ export function nextStepHint(state: GameState): string {
   if (anyUnlisted) return 'Ein Betrieb hat kein Produkt im Sortiment und macht nur Verluste. Lege Preise fest.';
   const anyUnstaffed = state.shops.some((s) => s.staff.length === 0 && !s.ownerWorks);
   if (anyUnstaffed) return 'Ein Betrieb ist weder von dir noch von Personal besetzt. Stelle Personal ein oder arbeite selbst.';
-  if (state.shops.some((s) => s.type === 'cart') && level >= SHOP_TYPES.shop.requiredLevel && state.cash < SHOP_TYPES.cart.upgradeCost) {
-    return 'Spare 1.150 €, um deinen Kramstand zu einem Laden auszubauen.';
-  }
+  if (state.skillPoints > 0) return 'Du hast einen Werkzeugpunkt übrig. Schalte im Charakter-Tab ein Werkzeug frei.';
   if (state.shops.some((s) => s.type === 'cart') && level >= SHOP_TYPES.shop.requiredLevel) {
+    const cost = upgradeCostFor(state, state.shops.find((s) => s.type === 'cart')!);
+    if (state.cash < cost) return `Spare ${formatMoney(cost)}, um deinen Kramstand zu einem Laden auszubauen.`;
     return 'Du kannst deinen Kramstand zu einem Laden ausbauen. Das verdoppelt etwa die Kapazität.';
-  }
-  if (state.skillPoints > 0) return 'Du hast Skillpunkte übrig. Investiere sie im Charakter-Tab.';
-  if (state.shops.every((s) => s.staff.length === 0) && state.cash >= STAFF_TIERS[0].hireCost) {
-    return 'Stelle eine Aushilfe ein. Dann läuft dein Laden auch ohne deine Schicht besser.';
   }
   if (level >= 5 && state.shops.length < maxShopsForLevel(level)) {
     return 'Du darfst einen zweiten Betrieb eröffnen. Ein zweiter Laden bringt mehr als das letzte Dekostück.';
   }
-  return 'Feile an Preisen und Sortiment. Prüfe die Vorschau: Bringt eine Preiserhöhung mehr Gewinn?';
+  return 'Feile an Preisen und Aufmachung. Die Live-Vorschau zeigt dir vorher, was sich ändert.';
 }
 
 export function maxShops(state: GameState): number {
