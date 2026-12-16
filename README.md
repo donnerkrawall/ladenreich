@@ -8,12 +8,12 @@ Browser-Wirtschaftssimulation als React-Web-App. Du startest mit einem kleinen K
 
 - **Aufträge (Freelancing):** Fokus-Auftragsbrett mit drei Karten pro Tag. Jeder Auftrag kostet 1 Fokus (max. 4, +1 alle 30 Minuten). Du wählst **sicher** (10 €, 12 XP) oder **riskant** (60 % für 24 € und 18 XP, 40 % für 3 € und 10 XP). Zwei erfolgreiche Aufträge derselben Art geben eine **Kontaktkarte**, die in einem Betrieb einen Tag lang eine konkrete Aktion auslöst.
 - **Betriebe:** Kramstand (320 €) und Laden (1.400 €, Umbau 1.150 €) an 10 Standorten. Drei Kundenarten (Eilig, Genießer, Schnäppchenjäger) reagieren verschieden auf Preis, Aufmachung und Tempo. Die Live-Vorschau zeigt vor dem Übernehmen, was Preisniveau, Aufmachung und deine Schicht ändern. Der Umbau besteht aus konkreten Projekten mit Vorher/Nachher, Payback und einem Hinweis, wenn sich ein Projekt nicht lohnt. Ab Level 4 kommt die **Rösterei** als Nebenbetrieb dazu: eigener Kaffee für die eigenen Betriebe.
-- **Charakter:** Ein Levelaufstieg gibt 1 Werkzeugpunkt. Vier Startwerkzeuge ändern eine Regel oder Anzeige, sie geben keinen Prozentbonus auf den Umsatz: Kundenblick, Sauberer Aufbau, Lieferfenster, Kassenblick. Unter „Weitere Werkzeuge“ kommt der **Preisblick** (Verkauf) dazu: Marge pro Stück in jeder Preiszeile.
+- **Charakter:** Ein Levelaufstieg gibt 1 Werkzeugpunkt. Vier Startwerkzeuge ändern eine Regel oder Anzeige, sie geben keinen Prozentbonus auf den Umsatz: Kundenblick, Sauberer Aufbau, Lieferfenster, Kassenblick. Unter „Weitere Werkzeuge“ kommen **Preisblick** (Verkauf: Marge pro Stück) und **Werkzeugkiste** (Handwerk: 10 % Extra-Rabatt auf Projekte und Umbau, zusammen mit Sauberer Aufbau) dazu.
 
 ## Funktionen (v0.3)
 
 - **D2 Rösterei:** Nebenbetrieb ab Level 4 für 750 €. Regler: Menge (20/40/60 Tassen pro Tag), Qualität (Einfach, Fein, Premium), Röstung (Hell, Mittel, Dunkel). Eigener Kaffee kostet 0,62–1,27 € pro Tasse statt 1,55 €, wird auf alle Betriebe mit Kaffee aufgeteilt und erhöht je nach Qualität und Röstung die Anziehung.
-- **Preisblick:** Werkzeug im Zweig Verkauf (1 Werkzeugpunkt), zeigt bei jedem Produkt im Regal die Marge pro Stück.
+- **Weitere Werkzeuge:** Preisblick zeigt bei jedem Produkt im Regal die Marge pro Stück. Werkzeugkiste gibt zusammen mit Sauberer Aufbau 10 % Extra-Rabatt auf Umbau-Projekte und den Umbau zum Laden. Beide kosten 1 Werkzeugpunkt.
 - **A3 Sichtbarer Umbau:** Jede Aufmachungsstufe ist ein konkretes Projekt mit Beschreibung, Kosten, Gewinn vorher/nachher und Payback in Tagen. Lohnt sich das nächste Projekt am aktuellen Stand nicht, steht ein klarer Hinweis dabei.
 - **B2 Kontaktkarten:** Zwei erfolgreiche Aufträge derselben Art geben eine Karte. Karten wirken einen Tag in einem Betrieb: Stammkunden-Tipp (+25 % Kundenstrom), Bauhilfe (+10 % Anziehung), Extra-Lieferung (+20 % Kapazität), Mietnachlass (−20 % Miete).
 - **D3 Stadtpuls:** Ein angekündigtes Event pro Woche (Tag 4, 11, 18 …) mit wechselndem Motto, zwei Standorten, verschobenem Kundenmix, mehr Kundenstrom und Auftragszuschlag.
@@ -26,7 +26,7 @@ Browser-Wirtschaftssimulation als React-Web-App. Du startest mit einem kleinen K
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm test           # 90 Tests (Engine, Balance, Runde 3, Runde 4, Oberfläche)
+npm test           # 92 Tests (Engine, Balance, Runde 3, Runde 4, Oberfläche)
 npm run build      # Typprüfung und Produktions-Build
 npm run typecheck
 ```

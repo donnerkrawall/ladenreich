@@ -1,6 +1,6 @@
 # Ladenreich – Design-Dokument
 
-Stand: Runde 4 (v0.3 mit Rösterei, Preisblick und Umbau-Hinweis). Alle Zahlen stehen in `src/game/data.ts`.
+Stand: Runde 4 (v0.3 mit Rösterei, Preisblick, Werkzeugkiste und Umbau-Hinweis). Alle Zahlen stehen in `src/game/data.ts`.
 
 ## 1. Leitlinien
 
@@ -27,12 +27,13 @@ Levelschwellen (kumulierte XP): 0, 25, 60, 110, 200, 290, 400, 530, 680, 850, 10
 | Zweig | Werkzeug | Kosten | Wirkung |
 |---|---|---|---|
 | Verkauf | Kundenblick | 1 Punkt | Kundenmix des Standorts und Hauptbremse sichtbar |
-| Verkauf | Preisblick (neu, Runde 4) | 1 Punkt | Marge pro Stück in jeder Preiszeile eines Produkts im Regal |
+| Verkauf | Preisblick | 1 Punkt | Marge pro Stück in jeder Preiszeile eines Produkts im Regal |
 | Handwerk | Sauberer Aufbau | 1 Punkt | Aufmachung und Umbau kosten 15 % weniger |
+| Handwerk | Werkzeugkiste | 1 Punkt | Zusammen mit Sauberer Aufbau kosten Projekte und Umbau zum Laden weitere 10 % weniger (Faktor 0,85 × 0,90 = 0,765; ohne Sauberer Aufbau wirkungslos) |
 | Logistik | Lieferfenster | 1 Punkt | +1 Regalplatz, +10 % Kapazität |
 | Finanzen | Kassenblick | 1 Punkt | Feierabendbericht nennt Verlust in € und bietet einen Ein-Klick-Knopf |
 
-Kein Werkzeug erhöht den Umsatz direkt. `EXTRA_TOOLS` in `data.ts` hält die weiteren Werkzeuge; Freischaltung über `unlockExtraTool()`. Marge pro Stück = `marginFor()` = Preis − Einkaufspreis. Weitere Werkzeuge je Zweig und Meisterwege ab Level 4 sind offen.
+Kein Werkzeug erhöht den Umsatz direkt. `EXTRA_TOOLS` und `EXTRA_CRAFT_DISCOUNT` in `data.ts`; Freischaltung über `unlockExtraTool()`; Marge pro Stück = `marginFor()` = Preis − Einkaufspreis; `decorUpgradeCost(shop, tools, craftKit)` und `upgradeCostFor()` wenden den Extra-Rabatt an. Beispiele: Projekt 35 € → 29,75 € → 26,78 €; Umbau zum Laden 1.150 € → 977,50 € → 879,75 €. Weitere Werkzeuge (Logistik, Finanzen, drittes je Zweig) und Meisterwege ab Level 4 sind offen.
 
 ## 4. Fokus-Auftragsbrett (B1) und Kontaktkarten (B2)
 
@@ -106,7 +107,7 @@ Jede Aufmachungsstufe ist ein konkretes Projekt mit +7 % Anziehung. Das Panel ze
 | | Kramstand | Laden |
 |---|---|---|
 | Eröffnung | 320 € | 1.400 € (ab Level 3) |
-| Umbau zum Laden | 1.150 € (mit Handwerk 977,50 €) | – |
+| Umbau zum Laden | 1.150 € (mit Handwerk 977,50 €, mit Werkzeugkiste 879,75 €) | – |
 | Kapazität | 55 | 110 |
 | Regalplätze | 2 (mit Logistik 3) | 4 (mit Logistik 5) |
 | Projekte | Kreidetafel 35 €, Sitzbank 60 €, Sonnenschirm 90 € | Kreidetafel 80 €, Sitzbank 130 €, Pflanzenkübel 190 €, Glasaufsatz 260 €, warme Beleuchtung 340 € |
@@ -177,5 +178,5 @@ Umbau-Payback: ca. 5,9 Tage. Rösterei: 750 € bezahlen sich bei gut laufendem 
 - D3: Ein Event pro Woche an festen Tagen, angekündigt ab Tag 1.
 - D4: „Selbst liefern“ braucht die Ware im Sortiment, Einkauf wird abgezogen; kein Lager in der Demo.
 - D2: Tassen statt Kilogramm, kein Lager; Qualität/Röstung tauschen Ersparnis gegen Anziehung.
-- Preisblick ist eine reine Anzeige (Marge pro Stück), wie alle Werkzeuge kein Umsatzmultiplikator.
-- Offen: restliche Werkzeuge und Meisterwege, D1 Filialleitung, E1 NPC-Konkurrenz, Lieferketten.
+- Preisblick ist eine reine Anzeige (Marge pro Stück). Werkzeugkiste ist ein zweiter, kleiner Rabatt (10 %) und wirkt nur mit Sauberer Aufbau.
+- Offen: weitere Werkzeuge für Logistik und Finanzen, drittes Werkzeug je Zweig, Meisterwege, D1 Filialleitung, E1 NPC-Konkurrenz, Lieferketten.
