@@ -1,105 +1,101 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_MS, ENERGY_PER_DAY, MAX_OFFLINE_DAYS, PRODUCTS, SHOP_TYPES, STAFF_TIERS, START_CASH } from './data';
+import {
+  CRAFT_COST_DISCOUNT,
+  FOCUS_MAX,
+  FOCUS_REGEN_MS,
+  LEVEL_XP,
+  LOCATIONS,
+  SHOP_TYPES,
+  TOOLS,
+} from './data';
 import {
   addXp,
   advanceOffline,
+  applyBrakeAction,
+  applyPriceMultiplier,
   closeShop,
   createInitialState,
+  customerVoices,
   decorUpgradeCost,
   doJob,
   downgradeDecor,
-  effectiveVisitors,
   endDay,
   fireStaff,
+  focusRegenRemainingMs,
   formatMoney,
   getLocation,
   getProduct,
+  goalOptions,
   hireStaff,
-  jobPay,
-  jobViews,
+  jobBoardForDay,
   levelFromXp,
+  listedProductIds,
+  mainBrake,
   maxShopsForLevel,
+  moveShop,
   nextStepHint,
   openShop,
   previewShopToday,
-  referencePrice,
-  setOwnerWorks,
+  previewShopWith,
+  refreshFocus,
+  setDailyGoal,
   setPrice,
   simulateShopDay,
+  skipOnboarding,
   slotsForShop,
   suggestedPrice,
+  unlockTool,
+  upgradeCostFor,
   upgradeDecor,
   upgradeShopToLaden,
-  upgradeSkill,
   xpProgress,
-  xpThresholdForLevel,
 } from './engine';
-import type { GameState } from './types';
-import { clearSave, loadGame, normalizeState, saveState, SAVE_KEY, type StorageLike } from './save';
+import { clearSave, loadGame, normalizeState, saveState, SAVE_KEY } from './save';
+import type { GameState, Shop } from './types';
 
-const T0 = 1_700_000_000_000;
+const NOW = 1_700_000_000_000;
 
-function fresh(): GameState {
-  return createInitialState(T0);
+function base(now = NOW): GameState {
+  return createInitialState(now);
 }
 
-function rich(cash = 1000): GameState {
-  return { ...fresh(), cash };
+function withCart(state: GameState, locationId = 'markt'): GameState {
+  return openShop({ ...state, cash: Math.max(state.cash, 1000) }, 'cart', locationId);
 }
 
-function withLevel(state: GameState, level: number): GameState {
-  return { ...state, xp: xpThresholdForLevel(level), skillPoints: level - 1 };
-}
-
-function memStorage(): StorageLike & { data: Record<string, string> } {
-  const data: Record<string, string> = {};
-  return {
-    data,
-    getItem: (k) => (k in data ? data[k] : null),
-    setItem: (k, v) => {
-      data[k] = v;
-    },
-    removeItem: (k) => {
-      delete data[k];
-    },
-  };
+function withShop(state: GameState, locationId = 'altstadt'): GameState {
+  return openShop({ ...state, cash: 5000, xp: 200 }, 'shop', locationId);
 }
 
 describe('Level und XP', () => {
-  it('startet auf Level 1 mit 0 XP', () => {
+  it('Levelschwellen steigen und Level 1 startet bei 0 XP', () => {
+    expect(LEVEL_XP[0]).toBe(0);
     expect(levelFromXp(0)).toBe(1);
-    expect(levelFromXp(89)).toBe(1);
-    expect(levelFromXp(90)).toBe(2);
-    expect(levelFromXp(230)).toBe(3);
-    expect(levelFromXp(660)).toBe(5);
-    expect(xpThresholdForLevel(1)).toBe(0);
-    expect(xpThresholdForLevel(2)).toBe(90);
+    expect(levelFromXp(24)).toBe(1);
+    expect(levelFromXp(25)).toBe(2);
+    expect(levelFromXp(60)).toBe(3);
+    expect(levelFromXp(110)).toBe(4);
+    expect(levelFromXp(200)).toBe(5);
   });
 
-  it('wächst über die Tabelle hinaus weiter', () => {
-    const lvl30 = xpThresholdForLevel(30);
-    const lvl31 = xpThresholdForLevel(31);
-    expect(lvl31).toBeGreaterThan(lvl30);
-    expect(levelFromXp(lvl30)).toBe(30);
-  });
-
-  it('gibt pro Levelaufstieg genau einen Skillpunkt', () => {
-    const s = addXp(fresh(), 90);
+  it('addXp vergibt einen Werkzeugpunkt pro Levelaufstieg', () => {
+    const s = addXp(base(), 25);
+    expect(s.xp).toBe(25);
     expect(s.skillPoints).toBe(1);
-    expect(s.xpToday).toBe(90);
-    const s2 = addXp(s, 140);
-    expect(s2.skillPoints).toBe(2); // Level 3 nach 230 XP: ein Punkt pro Aufstieg
+    const s2 = addXp(s, 200);
+    expect(levelFromXp(s2.xp)).toBe(5);
+    expect(s2.skillPoints).toBe(4);
   });
 
-  it('zeigt Fortschritt zwischen zwei Leveln', () => {
-    const p = xpProgress(45);
-    expect(p.level).toBe(1);
-    expect(p.current).toBe(45);
-    expect(p.needed).toBe(90);
-    expect(p.percent).toBe(50);
+  it('xpProgress zeigt den Fortschritt bis zur nächsten Stufe', () => {
+    const p = xpProgress(30);
+    expect(p.level).toBe(2);
+    expect(p.current).toBe(5);
+    expect(p.needed).toBe(35);
+    expect(p.percent).toBe(14);
   });
 
-  it('erlaubt mehr Betriebe ab Level 5 und 8', () => {
+  it('maxShopsForLevel: 1 bis Level 4, 2 ab Level 5, 3 ab Level 8', () => {
     expect(maxShopsForLevel(1)).toBe(1);
     expect(maxShopsForLevel(4)).toBe(1);
     expect(maxShopsForLevel(5)).toBe(2);
@@ -108,451 +104,487 @@ describe('Level und XP', () => {
   });
 });
 
-describe('Aufträge (Freelancing)', () => {
-  it('Aushilfe bringt Geld, XP und kostet Energie', () => {
-    const s = doJob(fresh(), 'helper');
-    expect(s.cash).toBe(START_CASH + 11);
-    expect(s.energy).toBe(ENERGY_PER_DAY - 1);
-    expect(s.xp).toBe(10);
-    expect(s.jobsDone).toBe(1);
-    expect(s.jobIncomeToday).toBe(11);
+describe('Fokus', () => {
+  it('startet mit 4 Fokus', () => {
+    expect(base().focus).toBe(FOCUS_MAX);
   });
 
-  it('sperrt Aufträge ohne Voraussetzung', () => {
-    const views = jobViews(fresh());
-    expect(views.find((v) => v.job.id === 'helper')?.locked).toBe(false);
-    expect(views.find((v) => v.job.id === 'courier')?.locked).toBe(true);
-    expect(views.find((v) => v.job.id === 'bake')?.locked).toBe(true);
-    expect(() => doJob(fresh(), 'courier')).toThrow(/Level 2/);
-    expect(() => doJob(fresh(), 'bake')).toThrow();
+  it('füllt 1 Punkt pro 30 Minuten nach, höchstens bis 4', () => {
+    const s = { ...base(), focus: 1, focusUpdatedAt: NOW };
+    expect(refreshFocus(s, NOW + FOCUS_REGEN_MS - 1).focus).toBe(1);
+    expect(refreshFocus(s, NOW + FOCUS_REGEN_MS).focus).toBe(2);
+    expect(refreshFocus(s, NOW + FOCUS_REGEN_MS * 2).focus).toBe(3);
+    const full = refreshFocus(s, NOW + FOCUS_REGEN_MS * 10);
+    expect(full.focus).toBe(FOCUS_MAX);
+    expect(full.focusUpdatedAt).toBe(NOW + FOCUS_REGEN_MS * 10);
   });
 
-  it('schaltet Aufträge über Level und Skills frei', () => {
-    const s = withLevel(fresh(), 2);
-    expect(jobViews(s).find((v) => v.job.id === 'courier')?.locked).toBe(false);
-    const s2 = { ...s, skills: { ...s.skills, craft: 1 } };
-    expect(jobViews(s2).find((v) => v.job.id === 'bake')?.locked).toBe(false);
-  });
-
-  it('erhöht die Bezahlung mit dem passenden Skill', () => {
-    const job = { ...jobViews(fresh()).find((v) => v.job.id === 'helper')!.job };
-    expect(jobPay(fresh(), job)).toBe(11);
-    const s = { ...fresh(), skills: { ...fresh().skills, logistics: 3 } };
-    const courier = jobViews(s).find((v) => v.job.id === 'courier')!;
-    expect(jobPay(s, courier.job)).toBe(31);
-  });
-
-  it('verweigert Aufträge ohne Energie', () => {
-    const s = { ...fresh(), energy: 0 };
-    expect(() => doJob(s, 'helper')).toThrow(/Energie/);
+  it('focusRegenRemainingMs zeigt die Restzeit bis zum nächsten Punkt', () => {
+    const s = { ...base(), focus: 2, focusUpdatedAt: NOW };
+    expect(focusRegenRemainingMs(s, NOW)).toBe(FOCUS_REGEN_MS);
+    expect(focusRegenRemainingMs(s, NOW + 10 * 60 * 1000)).toBe(20 * 60 * 1000);
+    expect(focusRegenRemainingMs(base(), NOW)).toBe(0);
   });
 });
 
-describe('Betrieb eröffnen und verwalten', () => {
-  it('zieht die Einrichtungskosten ab und legt Startpreise an', () => {
-    const s = openShop(rich(), 'cart', 'markt');
-    expect(s.cash).toBe(1000 - SHOP_TYPES.cart.setupCost);
-    expect(s.shops).toHaveLength(1);
+describe('Fokus-Auftragsbrett', () => {
+  it('zeigt drei Aufträge pro Tag, rotierend aus vier Zweigen', () => {
+    const day1 = jobBoardForDay(1);
+    expect(day1).toHaveLength(3);
+    expect(new Set(day1.map((j) => j.id)).size).toBe(3);
+    const day2 = jobBoardForDay(2);
+    expect(day2[0].id).not.toBe(day1[0].id);
+  });
+
+  it('sicherer Auftrag bringt 10 €, 12 XP und kostet 1 Fokus', () => {
+    const job = jobBoardForDay(1)[0];
+    const next = doJob(base(), job.id, 'safe', NOW);
+    expect(next.cash).toBe(310);
+    expect(next.xp).toBe(12);
+    expect(next.focus).toBe(3);
+    expect(next.jobsDoneToday).toBe(1);
+    expect(next.jobIncomeToday).toBe(10);
+    expect(next.lastJobResult?.success).toBe(true);
+    expect(next.onboardingStep).toBe(1);
+  });
+
+  it('riskanter Auftrag: Erfolg mit 24 € und 18 XP, Fehlschlag mit 3 € und 10 XP', () => {
+    const job = jobBoardForDay(1)[0];
+    const win = doJob(base(), job.id, 'risky', NOW, () => 0.1);
+    expect(win.cash).toBe(324);
+    expect(win.xp).toBe(18);
+    expect(win.lastJobResult?.success).toBe(true);
+    const lose = doJob(base(), job.id, 'risky', NOW, () => 0.9);
+    expect(lose.cash).toBe(303);
+    expect(lose.xp).toBe(10);
+    expect(lose.lastJobResult?.success).toBe(false);
+  });
+
+  it('ohne Fokus gibt es eine klare Fehlermeldung', () => {
+    const job = jobBoardForDay(1)[0];
+    const s = { ...base(), focus: 0, focusUpdatedAt: NOW };
+    expect(() => doJob(s, job.id, 'safe', NOW)).toThrow(/Kein Fokus/);
+  });
+
+  it('ein Auftrag, der nicht auf dem Brett steht, wird abgelehnt', () => {
+    const board = jobBoardForDay(1).map((j) => j.id);
+    const missing = (['sales', 'craft', 'logistics', 'finance'] as const).find((id) => !board.includes(id))!;
+    expect(() => doJob(base(), missing, 'safe', NOW)).toThrow(/nicht auf dem Brett/);
+  });
+
+  it('Fokus regeneriert vor dem Auftrag automatisch', () => {
+    const job = jobBoardForDay(1)[0];
+    const s = { ...base(), focus: 0, focusUpdatedAt: NOW };
+    const next = doJob(s, job.id, 'safe', NOW + FOCUS_REGEN_MS);
+    expect(next.focus).toBe(0);
+    expect(next.cash).toBe(310);
+  });
+});
+
+describe('Betriebe eröffnen und verwalten', () => {
+  it('openShop prüft Geld, Standort und Level', () => {
+    expect(() => openShop(base(), 'cart', 'markt')).toThrow(/Nicht genug Geld/);
+    const rich = { ...base(), cash: 5000 };
+    expect(() => openShop(rich, 'shop', 'markt')).toThrow(/Charakterlevel 3/);
+    const opened = openShop(rich, 'cart', 'markt');
+    expect(() => openShop(opened, 'cart', 'markt')).toThrow(/schon einen Betrieb/);
+    expect(() => openShop(opened, 'cart', 'parkwiese')).toThrow(/maximale Zahl/);
+  });
+
+  it('openShop setzt Tipp-Preise, gibt 10 XP und schaltet das Onboarding weiter', () => {
+    const s = withCart(base());
     const shop = s.shops[0];
-    const loc = getLocation('markt');
-    expect(shop.prices['coffee']).toBe(suggestedPrice(getProduct('coffee'), loc));
-    expect(shop.prices['pastry']).toBe(suggestedPrice(getProduct('pastry'), loc));
-    expect(Object.keys(shop.prices)).toHaveLength(2);
-    expect(shop.ownerWorks).toBe(true);
+    expect(shop.name).toBe('Stand Wochenmarkt');
+    expect(shop.prices.coffee).toBe(suggestedPrice(getProduct('coffee'), getLocation('markt')));
+    expect(s.xp).toBe(10);
+    expect(s.cash).toBe(680);
+    expect(s.onboardingStep).toBe(2);
   });
 
-  it('prüft Geld, Standort, Level und maximale Betriebszahl', () => {
-    expect(() => openShop(fresh(), 'shop', 'markt')).toThrow(/level 3/i);
-    expect(() => openShop({ ...fresh(), cash: 100 }, 'cart', 'markt')).toThrow(/Nicht genug Geld/);
-    const s1 = openShop(rich(), 'cart', 'markt');
-    expect(() => openShop({ ...s1, cash: 1000 }, 'cart', 'markt')).toThrow(/Standort/);
-    expect(() => openShop({ ...s1, cash: 1000 }, 'cart', 'campus')).toThrow(/maximale Zahl/);
-    const s5 = withLevel({ ...fresh(), cash: 5000 }, 5);
-    const a = openShop(s5, 'shop', 'markt');
-    const b = openShop(a, 'shop', 'campus');
-    expect(b.shops).toHaveLength(2);
+  it('setPrice prüft Preis, Regalplätze und gibt es nur für gelistete Produkte', () => {
+    const s = withCart(base());
+    const shop = s.shops[0];
+    expect(() => setPrice(s, shop.id, 'coffee', 0)).toThrow(/größer als 0/);
+    expect(() => setPrice(s, shop.id, 'coffee', 1000)).toThrow(/zu hoch/);
+    expect(() => setPrice(s, shop.id, 'sandwich', 5)).toThrow(/Regalplätze/);
+    const next = setPrice(s, shop.id, 'coffee', 4.4);
+    expect(next.shops[0].prices.coffee).toBe(4.4);
+    expect(next.onboardingStep).toBe(3);
+    const removed = setPrice(next, shop.id, 'coffee', null);
+    expect(listedProductIds(removed.shops[0])).toEqual(['pastry']);
   });
 
-  it('baut einen Kramstand zum Laden aus', () => {
-    const s = openShop(withLevel({ ...fresh(), cash: 3000 }, 3), 'cart', 'markt');
-    const up = upgradeShopToLaden(s, s.shops[0].id);
-    expect(up.shops[0].type).toBe('shop');
-    expect(up.cash).toBe(s.cash - SHOP_TYPES.cart.upgradeCost);
-    expect(() => upgradeShopToLaden(up, s.shops[0].id)).toThrow(/bereits ein Laden/);
-    const low = openShop(rich(), 'cart', 'markt');
-    expect(() => upgradeShopToLaden(low, low.shops[0].id)).toThrow(/level 3/i);
+  it('Logistik-Werkzeug gibt einen Regalplatz und 10 % Kapazität', () => {
+    const s = withCart(base());
+    const shop = s.shops[0];
+    expect(slotsForShop(shop, s.tools)).toBe(2);
+    const withTool = { ...s, tools: { ...s.tools, logistics: true } };
+    expect(slotsForShop(shop, withTool.tools)).toBe(3);
+    const before = simulateShopDay(s, shop, { ownerWorked: true });
+    const after = simulateShopDay(withTool, shop, { ownerWorked: true });
+    expect(after.capacity).toBe(Math.round(before.capacity * 1.1));
   });
 
-  it('schließt einen Betrieb', () => {
-    const s = openShop(rich(), 'cart', 'markt');
+  it('Aufmachung kostet Geld, gibt 5 XP und wird mit Handwerk 15 % günstiger', () => {
+    const s = withCart(base());
+    const shop = s.shops[0];
+    expect(decorUpgradeCost(shop, s.tools)).toBe(35);
+    const next = upgradeDecor(s, shop.id);
+    expect(next.shops[0].decor).toBe(1);
+    expect(next.cash).toBe(1000 - 320 - 35);
+    expect(next.xp).toBe(15);
+    const craft = { ...s, tools: { ...s.tools, craft: true } };
+    expect(decorUpgradeCost(shop, craft.tools)).toBe(Math.round(35 * (1 - CRAFT_COST_DISCOUNT) * 100) / 100);
+    const down = downgradeDecor(next, shop.id);
+    expect(down.shops[0].decor).toBe(0);
+    expect(down.cash).toBe(next.cash);
+  });
+
+  it('Personal einstellen und entlassen', () => {
+    const s = withCart(base());
+    const shop = s.shops[0];
+    const hired = hireStaff(s, shop.id, 1);
+    expect(hired.shops[0].staff).toHaveLength(1);
+    expect(hired.cash).toBe(s.cash - 45);
+    expect(() => hireStaff(hired, shop.id, 1)).toThrow(/Belegschaft ist voll/);
+    const fired = fireStaff(hired, shop.id, hired.shops[0].staff[0].id);
+    expect(fired.shops[0].staff).toHaveLength(0);
+  });
+
+  it('Umbau zum Laden braucht Level 3 und kostet 1.150 € (mit Handwerk 15 % weniger)', () => {
+    const s = withCart({ ...base(), xp: 60, cash: 2000 });
+    const shop = s.shops[0];
+    expect(upgradeCostFor(s, shop)).toBe(1150);
+    const next = upgradeShopToLaden(s, shop.id);
+    expect(next.shops[0].type).toBe('shop');
+    expect(next.cash).toBe(2000 - 320 - 1150);
+    expect(next.xp).toBe(60 + 10 + 20);
+    const craft = { ...s, tools: { ...s.tools, craft: true } };
+    expect(upgradeCostFor(craft, shop)).toBe(977.5);
+    const low = withCart({ ...base(), xp: 0, cash: 2000 });
+    expect(() => upgradeShopToLaden(low, low.shops[0].id)).toThrow(/Charakterlevel 3/);
+  });
+
+  it('Standortwechsel kostet Umzugsgebühr, setzt Preise neu und benennt den Standardnamen um', () => {
+    const s = withCart(base());
+    const shop = s.shops[0];
+    const moved = moveShop(s, shop.id, 'parkwiese');
+    expect(moved.shops[0].locationId).toBe('parkwiese');
+    expect(moved.shops[0].name).toBe('Stand Parkwiese');
+    expect(moved.cash).toBe(s.cash - SHOP_TYPES.cart.moveCost);
+    expect(moved.shops[0].prices.coffee).toBe(suggestedPrice(getProduct('coffee'), getLocation('parkwiese')));
+    expect(() => moveShop(s, shop.id, 'markt')).toThrow(/bereits/);
+    const poor = { ...s, cash: 10 };
+    expect(() => moveShop(poor, shop.id, 'parkwiese')).toThrow(/Nicht genug Geld/);
+  });
+
+  it('Standortwechsel lehnt belegte Standorte ab', () => {
+    const s = withShop({ ...base(), xp: 200, cash: 5000 });
+    const second = openShop(s, 'cart', 'markt');
+    expect(() => moveShop(second, second.shops[1].id, 'altstadt')).toThrow(/schon einen Betrieb/);
+  });
+
+  it('Betrieb schließen entfernt ihn', () => {
+    const s = withCart(base());
     const closed = closeShop(s, s.shops[0].id);
     expect(closed.shops).toHaveLength(0);
   });
-
-  it('verwaltet Preise und Regalplätze', () => {
-    const s = openShop(rich(), 'cart', 'markt');
-    const id = s.shops[0].id;
-    // Ein Kramstand hat 2 Regalplätze, beide sind am Start belegt.
-    expect(() => setPrice(s, id, 'sandwich', 5)).toThrow(/Regalplätze/);
-    const freed = setPrice(s, id, 'pastry', null);
-    const withSandwich = setPrice(freed, id, 'sandwich', 5);
-    expect(withSandwich.shops[0].prices['sandwich']).toBe(5);
-    expect(withSandwich.shops[0].prices['pastry']).toBeUndefined();
-    expect(() => setPrice(withSandwich, id, 'lemonade', 3)).toThrow(/Regalplätze/);
-    const removed = setPrice(withSandwich, id, 'sandwich', null);
-    expect(removed.shops[0].prices['sandwich']).toBeUndefined();
-    expect(() => setPrice(s, id, 'coffee', 0)).toThrow();
-    expect(() => setPrice(s, id, 'coffee', 5000)).toThrow();
-    expect(() => setPrice(s, id, 'gibtsnicht', 3)).toThrow(/Unbekanntes Produkt/);
-  });
-
-  it('gibt mit Logistik ab Stufe 2 einen extra Regalplatz', () => {
-    const s = openShop(rich(), 'cart', 'markt');
-    const shop = s.shops[0];
-    expect(slotsForShop(shop, s.skills)).toBe(2);
-    expect(slotsForShop(shop, { ...s.skills, logistics: 2 })).toBe(3);
-    expect(slotsForShop({ ...shop, type: 'shop' }, { ...s.skills, logistics: 3 })).toBe(5);
-  });
-
-  it('hebt und senkt die Aufmachung', () => {
-    const s = { ...openShop(rich(), 'cart', 'markt'), cash: 500 };
-    const id = s.shops[0].id;
-    const up1 = upgradeDecor(s, id);
-    expect(up1.shops[0].decor).toBe(1);
-    expect(up1.cash).toBe(500 - SHOP_TYPES.cart.decorCosts[0]);
-    expect(decorUpgradeCost(up1.shops[0])).toBe(SHOP_TYPES.cart.decorCosts[1]);
-    const down = downgradeDecor(up1, id);
-    expect(down.shops[0].decor).toBe(0);
-    expect(down.cash).toBe(up1.cash);
-    expect(() => downgradeDecor(down, id)).toThrow();
-    const poor = openShop({ ...fresh(), cash: 330 }, 'cart', 'markt');
-    expect(() => upgradeDecor(poor, poor.shops[0].id)).toThrow(/Nicht genug Geld/);
-  });
-
-  it('stellt Personal ein und entlässt es', () => {
-    const s = { ...openShop(withLevel({ ...fresh(), cash: 500 }, 1), 'cart', 'markt'), cash: 500 };
-    const id = s.shops[0].id;
-    const hired = hireStaff(s, id, 1);
-    expect(hired.shops[0].staff).toHaveLength(1);
-    expect(hired.cash).toBe(500 - STAFF_TIERS[0].hireCost);
-    expect(hired.shops[0].staff[0].name.length).toBeGreaterThan(1);
-    expect(() => hireStaff(hired, id, 1)).toThrow(/Belegschaft/);
-    const fired = fireStaff(hired, id, hired.shops[0].staff[0].id);
-    expect(fired.shops[0].staff).toHaveLength(0);
-    expect(() => fireStaff(fired, id, 'x')).toThrow();
-    expect(() => hireStaff({ ...s, cash: 10 }, id, 3)).toThrow(/Nicht genug Geld/);
-  });
-
-  it('gibt für einen Laden bis zu drei Mitarbeiter frei', () => {
-    const s = openShop(withLevel({ ...fresh(), cash: 5000 }, 3), 'shop', 'markt');
-    const id = s.shops[0].id;
-    let cur = hireStaff(s, id, 1);
-    cur = hireStaff(cur, id, 1);
-    cur = hireStaff(cur, id, 1);
-    expect(cur.shops[0].staff).toHaveLength(3);
-    expect(() => hireStaff(cur, id, 1)).toThrow(/Belegschaft/);
-  });
-
-  it('erhöht Skills mit Skillpunkten', () => {
-    const s = { ...fresh(), skillPoints: 1 };
-    const up = upgradeSkill(s, 'sales');
-    expect(up.skills.sales).toBe(1);
-    expect(up.skillPoints).toBe(0);
-    expect(() => upgradeSkill(up, 'craft')).toThrow(/Keine Skillpunkte/);
-    const maxed = { ...fresh(), skillPoints: 5, skills: { sales: 3, craft: 0, logistics: 0, finance: 0 } };
-    expect(() => upgradeSkill(maxed, 'sales')).toThrow(/höchsten Stufe/);
-  });
 });
 
-describe('Tages-Simulation eines Betriebs', () => {
-  function cartState(prices: Record<string, number>, skills?: Partial<GameState['skills']>): GameState {
-    const s = openShop(withLevel({ ...fresh(), cash: 1000 }, 3), 'cart', 'markt');
+describe('Werkzeuge', () => {
+  it('kosten 1 Punkt und schalten das Onboarding weiter', () => {
+    const s = { ...base(), skillPoints: 1, onboardingStep: 4 };
+    const next = unlockTool(s, 'sales');
+    expect(next.tools.sales).toBe(true);
+    expect(next.skillPoints).toBe(0);
+    expect(next.onboardingStep).toBe(5);
+    expect(() => unlockTool(next, 'sales')).toThrow(/schon/);
+    expect(() => unlockTool(base(), 'craft')).toThrow(/Kein Werkzeugpunkt/);
+  });
+
+  it('es gibt vier Werkzeuge, kein Werkzeug erhöht den Umsatz direkt', () => {
+    expect(TOOLS).toHaveLength(4);
+    const s = withShop({ ...base(), xp: 200, cash: 5000 });
     const shop = s.shops[0];
-    return {
-      ...s,
-      skills: { ...s.skills, ...(skills ?? {}) },
-      shops: [{ ...shop, prices }],
-    };
-  }
-
-  it('macht ohne Sortiment nur Verluste in Höhe der Fixkosten', () => {
-    const s = openShop(rich(), 'cart', 'markt');
-    const empty = { ...s, shops: [{ ...s.shops[0], prices: {} }] };
-    const res = simulateShopDay(empty, empty.shops[0], { ownerWorked: false });
-    expect(res.units).toBe(0);
-    expect(res.revenue).toBe(0);
-    expect(res.profit).toBe(-getLocation('markt').rent);
-  });
-
-  it('verkauft nicht mehr als die Kapazität', () => {
-    const loc = getLocation('markt');
-    const s = cartState({
-      coffee: referencePrice(getProduct('coffee'), loc),
-      pastry: referencePrice(getProduct('pastry'), loc),
-    });
-    const res = simulateShopDay(s, s.shops[0], { ownerWorked: true });
-    expect(res.units).toBeLessThanOrEqual(res.capacity);
-    expect(res.capacity).toBe(Math.round(SHOP_TYPES.cart.baseCapacity * 1.1));
-    // Bei günstigen Preisen ist die Nachfrage größer als die Kapazität.
-    expect(res.lostUnits).toBeGreaterThan(0);
-    expect(res.units).toBeCloseTo(res.capacity, 1);
-  });
-
-  it('bestraft unbesetzte Betriebe mit weniger Kapazität', () => {
-    const s = cartState({ coffee: 4.2, pastry: 3.05 });
-    const unstaffed = simulateShopDay(s, s.shops[0], { ownerWorked: false });
-    expect(unstaffed.unstaffed).toBe(true);
-    expect(unstaffed.capacity).toBe(Math.round(SHOP_TYPES.cart.baseCapacity * 0.75));
-    expect(unstaffed.profit).toBeLessThan(simulateShopDay(s, s.shops[0], { ownerWorked: true }).profit);
-  });
-
-  it('der vorgeschlagene Preis bringt mehr Gewinn als der Referenzpreis', () => {
-    const loc = getLocation('markt');
-    const coffee = getProduct('coffee');
-    const pastry = getProduct('pastry');
-    const base = cartState({
-      coffee: referencePrice(coffee, loc),
-      pastry: referencePrice(pastry, loc),
-    });
-    const optimized = cartState({
-      coffee: suggestedPrice(coffee, loc),
-      pastry: suggestedPrice(pastry, loc),
-    });
-    const naive = simulateShopDay(base, base.shops[0], { ownerWorked: true });
-    const opt = simulateShopDay(optimized, optimized.shops[0], { ownerWorked: true });
-    expect(opt.profit).toBeGreaterThan(naive.profit);
-    // Referenzpreis ist zu günstig: Gewinn steigt deutlich.
-    expect(opt.profit - naive.profit).toBeGreaterThan(20);
-  });
-
-  it('zu hohe Preise senken Nachfrage und Gewinn', () => {
-    const s = cartState({ coffee: 4.2, pastry: 3.05 });
-    const normal = simulateShopDay(s, s.shops[0], { ownerWorked: true });
-    const tooExpensive = { ...s, shops: [{ ...s.shops[0], prices: { coffee: 9, pastry: 8 } }] };
-    const res = simulateShopDay(tooExpensive, tooExpensive.shops[0], { ownerWorked: true });
-    expect(res.demand).toBeLessThan(normal.demand);
-    expect(res.profit).toBeLessThan(normal.profit);
-  });
-
-  it('Aufmachung lohnt sich, solange noch Nachfrage fehlt', () => {
-    const s = openShop(withLevel({ ...fresh(), cash: 1000 }, 3), 'cart', 'gewerbehof');
-    const loc = getLocation('gewerbehof');
-    const prices = {
-      coffee: suggestedPrice(getProduct('coffee'), loc),
-      pastry: suggestedPrice(getProduct('pastry'), loc),
-    };
-    let prev = simulateShopDay({ ...s, shops: [{ ...s.shops[0], prices }] }, s.shops[0], { ownerWorked: true });
-    for (let d = 1; d <= 3; d++) {
-      const cur = simulateShopDay(
-        { ...s, shops: [{ ...s.shops[0], prices, decor: d }] },
-        { ...s.shops[0], prices, decor: d },
-        { ownerWorked: true },
-      );
-      expect(cur.profit).toBeGreaterThan(prev.profit);
-      prev = cur;
+    const baseRes = simulateShopDay(s, shop, { ownerWorked: true });
+    for (const tool of TOOLS) {
+      const withTool = { ...s, tools: { ...s.tools, [tool.id]: true } };
+      const res = simulateShopDay(withTool, shop, { ownerWorked: true });
+      if (tool.id === 'logistics') {
+        expect(res.capacity).toBeGreaterThan(baseRes.capacity);
+      } else {
+        expect(res.revenue).toBe(baseRes.revenue);
+      }
     }
-    // Vierte Stufe gibt es für einen Kramstand nicht.
-    expect(SHOP_TYPES.cart.maxDecor).toBe(3);
   });
 
-  it('Personal erhöht Kapazität und Service', () => {
-    let s = openShop(withLevel({ ...fresh(), cash: 2000 }, 3), 'shop', 'campus');
-    const shopBefore = s.shops[0];
-    const before = simulateShopDay(s, shopBefore, { ownerWorked: false });
-    s = hireStaff(s, shopBefore.id, 1);
-    const after = simulateShopDay(s, s.shops[0], { ownerWorked: false });
-    expect(after.capacity).toBeGreaterThan(before.capacity);
-    expect(after.unstaffed).toBe(false);
-    expect(after.profit).toBeGreaterThan(before.profit + 5);
-  });
-
-  it('jeder Skill wirkt wie beschrieben', () => {
-    const loc = getLocation('altstadt');
-    const prices = {
-      coffee: suggestedPrice(getProduct('coffee'), loc),
-      pastry: suggestedPrice(getProduct('pastry'), loc),
-      sandwich: suggestedPrice(getProduct('sandwich'), loc),
-      lemonade: suggestedPrice(getProduct('lemonade'), loc),
-    };
-    let base = openShop(withLevel({ ...fresh(), cash: 2000 }, 3), 'cart', 'altstadt');
-    base = { ...base, shops: [{ ...base.shops[0], prices, ownerWorks: false }] };
-    const sim = (state: GameState) => simulateShopDay(state, state.shops[0], { ownerWorked: false });
-    const plain = sim(base);
-
-    const sales = { ...base, skills: { ...base.skills, sales: 3 } };
-    expect(sim(sales).demand).toBeGreaterThan(plain.demand);
-
-    const craft = { ...base, skills: { ...base.skills, craft: 3 } };
-    expect(sim(craft).cogs).toBeLessThan(plain.cogs);
-
-    const logistics = { ...base, skills: { ...base.skills, logistics: 3 } };
-    expect(sim(logistics).capacity).toBeGreaterThan(plain.capacity);
-
-    const finance = { ...base, skills: { ...base.skills, finance: 3 } };
-    expect(sim(finance).profit).toBeGreaterThan(plain.profit);
-    expect(sim(finance).rent).toBeLessThan(plain.rent);
-  });
-
-  it('Konkurrenz am Standort senkt die wirksamen Besucher', () => {
-    const hafen = getLocation('hafen');
-    const park = getLocation('parkwiese');
-    expect(effectiveVisitors(fresh(), hafen)).toBeCloseTo(hafen.footTraffic * 0.9, 5);
-    expect(effectiveVisitors(fresh(), park)).toBeCloseTo(park.footTraffic * 0.97, 5);
-    expect(effectiveVisitors(fresh(), hafen)).toBeLessThan(hafen.footTraffic);
-    expect(effectiveVisitors(fresh(), park)).toBeGreaterThan(park.footTraffic * 0.9);
-  });
-
-  it('formatiert Geldbeträge deutsch', () => {
-    expect(formatMoney(1234.5)).toBe('1.234,50 €');
-    expect(formatMoney(-25)).toBe('−25,00 €');
+  it('Kundenblick zeigt Kundenmix und Hauptbremse, Kassenblick ändert keine Zahlen', () => {
+    const s = withCart(base());
+    const shop = s.shops[0];
+    const res = previewShopToday(s, shop);
+    const brake = mainBrake(s, shop, res);
+    expect(['soldout', 'unstaffed', 'lowDemand', 'ok', 'empty']).toContain(brake.kind);
+    const finance = { ...s, tools: { ...s.tools, finance: true } };
+    expect(previewShopToday(finance, shop).profit).toBe(res.profit);
   });
 });
 
-describe('Tagesabschluss', () => {
-  it('zählt Einnahmen, XP und setzt Energie zurück', () => {
-    let s = openShop(withLevel({ ...fresh(), cash: 1000 }, 2), 'cart', 'markt');
-    s = doJob(s, 'helper');
-    s = doJob(s, 'courier');
-    expect(s.energy).toBe(ENERGY_PER_DAY - 3);
-    const before = s.cash;
-    const { state, report } = endDay(s, T0 + 1000);
-    expect(report.day).toBe(1);
-    expect(report.jobIncome).toBe(s.jobIncomeToday);
+describe('Simulation, Kundenstimmen und Live-Vorschau', () => {
+  it('Gewinn = Umsatz minus Wareneinsatz, Miete, Löhne und Aufmachung', () => {
+    const s = withShop({ ...base(), xp: 200, cash: 5000 });
+    const shop = s.shops[0];
+    const res = simulateShopDay(s, shop, { ownerWorked: true });
+    expect(res.profit).toBeCloseTo(res.revenue - res.cogs - res.rent - res.wages - res.upkeep, 2);
+    expect(res.satisfaction).toBeGreaterThanOrEqual(0);
+    expect(res.satisfaction).toBeLessThanOrEqual(100);
+    expect(res.units).toBeLessThanOrEqual(res.capacity);
+  });
+
+  it('Kapazitätsgrenze erzeugt verlorene Verkäufe und eine Warnung', () => {
+    const s = withShop({ ...base(), xp: 200, cash: 5000 });
+    const shop = s.shops[0];
+    const res = simulateShopDay(s, shop, { ownerWorked: false });
+    expect(res.unstaffed).toBe(true);
+    expect(res.lostUnits).toBeGreaterThan(0);
+    expect(res.demand).toBeGreaterThan(res.capacity);
+    const voices = customerVoices(s, shop, res);
+    expect(voices.some((v) => v.text === 'Alles weg!' || v.text === 'Zu langsam!')).toBe(true);
+  });
+
+  it('zu hohe Preise erzeugen die Stimme "Zu teuer!"', () => {
+    const s = withCart(base());
+    const shop = s.shops[0];
+    const pricey: Shop = { ...shop, prices: { coffee: 9, pastry: 7 } };
+    const res = simulateShopDay(s, pricey, { ownerWorked: true });
+    const voices = customerVoices(s, pricey, res);
+    expect(voices.some((v) => v.text === 'Zu teuer!')).toBe(true);
+  });
+
+  it('ohne Aufmachung an einem Genießer-Standort kommt "Kein Platz!"', () => {
+    const s = withCart(base(), 'parkwiese');
+    const shop = s.shops[0];
+    const res = simulateShopDay(s, shop, { ownerWorked: true });
+    const voices = customerVoices(s, shop, res);
+    expect(voices.some((v) => v.text === 'Kein Platz!')).toBe(true);
+  });
+
+  it('ein runder Betrieb erzeugt positive Kundenstimmen', () => {
+    const s = withShop({ ...base(), xp: 200, cash: 5000 }, 'parkwiese');
+    const shop = { ...s.shops[0], decor: 2 };
+    const res = simulateShopDay(s, shop, { ownerWorked: true });
+    const voices = customerVoices(s, shop, res);
+    expect(voices.length).toBeGreaterThan(0);
+    expect(voices.some((v) => v.text === 'Genau richtig!' || v.text === 'Schnell bedient.')).toBe(true);
+  });
+
+  it('Live-Vorschau: höherer Preis senkt Nachfrage und ändert den Gewinn', () => {
+    const s = withCart(base());
+    const shop = s.shops[0];
+    const current = previewShopToday(s, shop);
+    const higher = previewShopWith(s, shop, { priceMultiplier: 1.2 });
+    expect(higher.demand).toBeLessThan(current.demand);
+    expect(higher.profit).not.toBe(current.profit);
+    const cheaper = previewShopWith(s, shop, { priceMultiplier: 0.85 });
+    expect(cheaper.demand).toBeGreaterThan(current.demand);
+  });
+
+  it('Live-Vorschau: mehr Aufmachung erhöht Nachfrage und Zufriedenheit', () => {
+    const s = withCart(base());
+    const shop = s.shops[0];
+    const current = previewShopToday(s, shop);
+    const nicer = previewShopWith(s, shop, { decor: 2 });
+    expect(nicer.demand).toBeGreaterThan(current.demand);
+    expect(nicer.satisfaction).toBeGreaterThan(current.satisfaction);
+  });
+
+  it('Live-Vorschau: Schicht aus macht den Betrieb unbesetzt', () => {
+    const s = withCart(base());
+    const shop = s.shops[0];
+    const off = previewShopWith(s, shop, { ownerWorks: false });
+    expect(off.unstaffed).toBe(true);
+    expect(off.capacity).toBeLessThan(previewShopToday(s, shop).capacity);
+  });
+
+  it('applyPriceMultiplier setzt alle gelisteten Preise auf 5-Cent-Schritte', () => {
+    const s = withCart(base());
+    const shop = s.shops[0];
+    const next = applyPriceMultiplier(s, shop.id, 1.1);
+    for (const id of listedProductIds(shop)) {
+      expect(next.shops[0].prices[id]).toBe(Math.round(shop.prices[id] * 1.1 * 20) / 20);
+    }
+    expect(() => applyPriceMultiplier(s, shop.id, 2)).toThrow(/50 % bis 150 %/);
+  });
+});
+
+describe('Tagesabschluss, Tagesziel und Offline', () => {
+  it('endDay rechnet ab, zieht Fokus für die eigene Schicht und gibt XP', () => {
+    const s = withCart(base());
+    const { state: next, report } = endDay(s, NOW);
+    expect(next.day).toBe(2);
+    expect(next.focus).toBe(3);
     expect(report.ownerShifts).toBe(1);
-    expect(report.xpGained).toBe(10 + 8);
-    expect(report.cashAfter).toBeCloseTo(before + report.totalProfit, 2);
-    expect(state.day).toBe(2);
-    expect(state.energy).toBe(ENERGY_PER_DAY);
-    expect(state.jobIncomeToday).toBe(0);
-    expect(state.history).toHaveLength(1);
-    expect(state.history[0].shopResults[0].profit).toBe(report.totalProfit);
-    expect(state.lastSimAt).toBe(T0 + 1000);
+    expect(report.xpGained).toBe(18);
+    expect(next.xp).toBe(10 + 18);
+    expect(report.cashAfter).toBe(next.cash);
+    expect(next.onboardingStep).toBe(4);
+    expect(next.dailyGoal).toBeNull();
   });
 
-  it('lässt die Schicht aus, wenn keine Energie mehr da ist', () => {
-    let s = openShop(withLevel({ ...fresh(), cash: 1000 }, 2), 'cart', 'markt');
-    s = { ...s, energy: 0 };
-    const { report } = endDay(s, T0);
-    expect(report.ownerShifts).toBe(0);
-    expect(report.shopResults[0].unstaffed).toBe(true);
+  it('Tagesziel Umsatz wird bei Erreichen mit 15 XP belohnt', () => {
+    const s = withCart(base());
+    const goal = goalOptions(s)[0];
+    const withGoal = setDailyGoal(s, { ...goal, target: 10 });
+    const { state: next, report } = endDay(withGoal, NOW);
+    expect(report.goalMet).toBe(true);
+    expect(report.goalXp).toBe(15);
+    expect(report.xpGained).toBe(18 + 15);
+    expect(next.xp).toBe(10 + 18 + 15);
   });
 
-  it('respektiert die Einstellung ownerWorks', () => {
-    let s = openShop(withLevel({ ...fresh(), cash: 1000 }, 2), 'cart', 'markt');
-    s = setOwnerWorks(s, s.shops[0].id, false);
-    const { report } = endDay(s, T0);
-    expect(report.ownerShifts).toBe(0);
-    expect(report.shopResults[0].ownerWorked).toBe(false);
+  it('Tagesziel Aufträge zählt erledigte Aufträge des Tages', () => {
+    const job = jobBoardForDay(1)[0];
+    let s = base();
+    s = doJob(s, job.id, 'safe', NOW);
+    s = doJob(s, job.id, 'safe', NOW);
+    const goal = goalOptions(s).find((g) => g.id === 'jobs')!;
+    s = setDailyGoal(s, goal);
+    const { report } = endDay(s, NOW);
+    expect(report.goalMet).toBe(true);
+    expect(report.goalXp).toBe(15);
   });
 
-  it('daily preview verändert den Zustand nicht', () => {
-    const s = openShop(rich(), 'cart', 'markt');
-    const snapshot = JSON.stringify(s);
-    const preview = previewShopToday(s, s.shops[0]);
-    expect(JSON.stringify(s)).toBe(snapshot);
-    expect(preview.ownerWorked).toBe(true);
+  it('verpasstes Tagesziel gibt kein XP', () => {
+    const s = withCart(base());
+    const goal = goalOptions(s)[0];
+    const withGoal = setDailyGoal(s, { ...goal, target: 99999 });
+    const { report } = endDay(withGoal, NOW);
+    expect(report.goalMet).toBe(false);
+    expect(report.goalXp).toBe(0);
   });
 
-  it('schließt den Tag auch ohne Betriebe ab', () => {
-    const { state, report } = endDay(fresh(), T0 + 5);
-    expect(report.totalProfit).toBe(0);
-    expect(state.day).toBe(2);
-    expect(state.cash).toBe(START_CASH);
+  it('Offline: max. 7 Tage, kein XP, Fokus voll, niemand arbeitet selbst', () => {
+    const s = withCart(base());
+    const { state: next, reports } = advanceOffline(s, NOW + 3 * 24 * 60 * 60 * 1000);
+    expect(reports).toHaveLength(3);
+    expect(next.day).toBe(4);
+    expect(next.xp).toBe(s.xp);
+    expect(next.focus).toBe(FOCUS_MAX);
+    expect(reports.every((r) => r.xpGained === 0 && r.ownerShifts === 0)).toBe(true);
+    const capped = advanceOffline(s, NOW + 30 * 24 * 60 * 60 * 1000);
+    expect(capped.reports).toHaveLength(7);
   });
 
-  it('behält nur die letzten 14 Berichte', () => {
-    let s = fresh();
-    for (let i = 0; i < 20; i++) s = endDay(s, T0 + i * 1000).state;
-    expect(s.history).toHaveLength(14);
-    expect(s.history[0].day).toBe(20);
-  });
-});
-
-describe('Offline-Fortschritt', () => {
-  it('simuliert nichts vor Ablauf eines Tages', () => {
-    const s = openShop(withLevel({ ...fresh(), cash: 1000 }, 2), 'cart', 'markt');
-    const res = advanceOffline(s, T0 + DAY_MS - 1);
-    expect(res.reports).toHaveLength(0);
-    expect(res.state.day).toBe(s.day);
+  it('Offline unter einem Tag passiert nichts', () => {
+    const s = withCart(base());
+    const { state: next, reports } = advanceOffline(s, NOW + 60 * 60 * 1000);
+    expect(reports).toHaveLength(0);
+    expect(next.day).toBe(1);
   });
 
-  it('simuliert mehrere Tage ohne Owner-Schicht', () => {
-    const s = openShop(withLevel({ ...fresh(), cash: 1000 }, 2), 'cart', 'markt');
-    const res = advanceOffline(s, T0 + DAY_MS * 3 + 50);
-    expect(res.reports).toHaveLength(3);
-    expect(res.state.day).toBe(s.day + 3);
-    expect(res.reports.every((r) => r.ownerShifts === 0 && r.shopResults[0].unstaffed)).toBe(true);
-    expect(res.state.cash).toBeGreaterThan(s.cash);
-    expect(res.state.energy).toBe(ENERGY_PER_DAY);
+  it('applyBrakeAction: Aushilfe einstellen, Schicht übernehmen, Tipp-Preise, Umbau', () => {
+    const s = withCart({ ...base(), cash: 1000 });
+    const shop = s.shops[0];
+    const hired = applyBrakeAction(s, { type: 'hire', shopId: shop.id });
+    expect(hired.shops[0].staff).toHaveLength(1);
+    const owner = applyBrakeAction({ ...s, shops: [{ ...shop, ownerWorks: false }] }, { type: 'owner', shopId: shop.id });
+    expect(owner.shops[0].ownerWorks).toBe(true);
+    const tipped = applyBrakeAction(
+      { ...s, shops: [{ ...shop, prices: { coffee: 9, pastry: 7 } }] },
+      { type: 'tip', shopId: shop.id },
+    );
+    expect(tipped.shops[0].prices.coffee).toBe(suggestedPrice(getProduct('coffee'), getLocation('markt')));
+    const upgraded = applyBrakeAction({ ...s, xp: 60, cash: 2000 }, { type: 'upgrade', shopId: shop.id });
+    expect(upgraded.shops[0].type).toBe('shop');
   });
 
-  it('deckelt auf 7 Tage', () => {
-    const s = openShop(withLevel({ ...fresh(), cash: 1000 }, 2), 'cart', 'markt');
-    const res = advanceOffline(s, T0 + DAY_MS * 40);
-    expect(res.reports).toHaveLength(MAX_OFFLINE_DAYS);
-    expect(res.state.day).toBe(s.day + MAX_OFFLINE_DAYS);
+  it('nextStepHint führt durch die ersten Schritte', () => {
+    expect(nextStepHint(base())).toMatch(/Verdiene Startkapital/);
+    expect(nextStepHint({ ...base(), cash: 400 })).toMatch(/ersten Kramstand/);
+    expect(nextStepHint({ ...base(), cash: 400, focus: 0 })).toMatch(/Kein Fokus/);
+    const s = withCart({ ...base(), skillPoints: 1 });
+    expect(nextStepHint(s)).toMatch(/Werkzeugpunkt/);
+  });
+
+  it('skipOnboarding beendet die Erste-Schritte-Liste', () => {
+    expect(skipOnboarding(base()).onboardingStep).toBe(5);
   });
 });
 
 describe('Speichern und Laden', () => {
-  it('speichert und lädt denselben Zustand', () => {
-    const storage = memStorage();
-    const s = openShop(rich(), 'cart', 'markt');
+  function memoryStorage() {
+    const data = new Map<string, string>();
+    return {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+      data,
+    };
+  }
+
+  it('speichert und lädt einen v2-Spielstand', () => {
+    const storage = memoryStorage();
+    const s = withCart(base());
     expect(saveState(s, storage)).toBe(true);
-    expect(storage.data[SAVE_KEY]).toBeTruthy();
-    const res = loadGame(s.lastSimAt + 10, storage);
-    expect(res.loaded).toBe(true);
-    expect(res.state.shops).toHaveLength(1);
-    expect(res.state.cash).toBe(s.cash);
-    expect(res.offlineReports).toHaveLength(0);
+    const loaded = loadGame(NOW, storage);
+    expect(loaded.loaded).toBe(true);
+    expect(loaded.state.shops).toHaveLength(1);
+    expect(loaded.state.cash).toBe(s.cash);
+    expect(loaded.state.version).toBe(2);
   });
 
-  it('startet ohne Speicherstand ein neues Spiel', () => {
-    const res = loadGame(T0, memStorage());
-    expect(res.loaded).toBe(false);
-    expect(res.state.day).toBe(1);
-    expect(res.state.cash).toBe(START_CASH);
+  it('übernimmt alte v1-Spielstände: Skills werden Werkzeuge, Energie wird Fokus', () => {
+    const old = {
+      version: 1,
+      day: 3,
+      cash: 500,
+      energy: 2,
+      xp: 90,
+      skillPoints: 1,
+      skills: { sales: 1, craft: 0, logistics: 2, finance: 0 },
+      shops: [],
+      history: [],
+      jobsDone: 4,
+      totalRevenue: 0,
+      totalProfit: 0,
+      lastSimAt: NOW,
+      jobIncomeToday: 0,
+      xpToday: 0,
+    };
+    const state = normalizeState(old, NOW)!;
+    expect(state.version).toBe(2);
+    expect(state.tools).toEqual({ sales: true, craft: false, logistics: true, finance: false });
+    expect(state.focus).toBe(FOCUS_MAX);
+    expect(state.skillPoints).toBe(1);
   });
 
-  it('ignoriert kaputte Spielstände', () => {
-    const storage = memStorage();
-    storage.data[SAVE_KEY] = '{nicht json';
-    expect(loadGame(T0, storage).loaded).toBe(false);
-    expect(normalizeState({ version: 2 })).toBeNull();
-    storage.data[SAVE_KEY] = JSON.stringify({ version: 1, day: 3, cash: 100, shops: [] });
-    const res = loadGame(T0, storage);
-    expect(res.loaded).toBe(true);
-    expect(res.state.skills.sales).toBe(0);
-  });
-
-  it('simuliert verpasste Tage beim Laden', () => {
-    const storage = memStorage();
-    const s = openShop(withLevel({ ...fresh(), cash: 1000 }, 2), 'cart', 'markt');
-    saveState(s, storage);
-    const res = loadGame(T0 + DAY_MS * 2 + 100, storage);
-    expect(res.offlineReports).toHaveLength(2);
-    expect(res.state.day).toBe(3);
-  });
-
-  it('löscht den Speicherstand', () => {
-    const storage = memStorage();
-    saveState(fresh(), storage);
+  it('clearSave löscht den Spielstand', () => {
+    const storage = memoryStorage();
+    saveState(withCart(base()), storage);
     clearSave(storage);
-    expect(storage.data[SAVE_KEY]).toBeUndefined();
+    expect(storage.getItem(SAVE_KEY)).toBeNull();
+    expect(loadGame(NOW, storage).loaded).toBe(false);
+  });
+
+  it('formatMoney schreibt deutsche Beträge', () => {
+    expect(formatMoney(1234.5)).toBe('1.234,50 €');
+    expect(formatMoney(-3)).toBe('−3,00 €');
   });
 });
 
-describe('Nächster-Schritt-Hinweis', () => {
-  it('führt durch die ersten Schritte', () => {
-    expect(nextStepHint(fresh())).toMatch(/Aufträgen/);
-    expect(nextStepHint({ ...fresh(), cash: 400 })).toMatch(/Kramstand/);
-    const bought = openShop(rich(), 'cart', 'markt');
-    expect(nextStepHint(bought)).toMatch(/Spare|ausbauen|Aushilfe|Preise/);
-    const empty = { ...bought, shops: [{ ...bought.shops[0], prices: {} }] };
-    expect(nextStepHint(empty)).toMatch(/kein Produkt/);
+describe('Datenkonsistenz', () => {
+  it('jeder Standort hat einen Kundenmix mit Summe 1', () => {
+    for (const loc of LOCATIONS) {
+      const sum = loc.mix.eilig + loc.mix.geniesser + loc.mix.schnaeppchen;
+      expect(sum).toBeCloseTo(1, 5);
+    }
   });
 
-  it('kennt alle Produkte', () => {
-    expect(PRODUCTS.map((p) => p.id)).toEqual(['coffee', 'pastry', 'sandwich', 'lemonade']);
+  it('jedes Produkt hat Affinitäten für alle Kundenarten', () => {
+    for (const id of ['coffee', 'pastry', 'sandwich', 'lemonade']) {
+      const p = getProduct(id);
+      expect(p.affinity.eilig).toBeGreaterThan(0);
+      expect(p.affinity.geniesser).toBeGreaterThan(0);
+      expect(p.affinity.schnaeppchen).toBeGreaterThan(0);
+    }
   });
 });
