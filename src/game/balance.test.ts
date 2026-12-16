@@ -1,387 +1,216 @@
 import { describe, expect, it } from 'vitest';
+import { DAY_MS, FOCUS_MAX, SHOP_TYPES } from './data';
 import {
-  DAY_MS,
-  JOBS,
-  LOCATIONS,
-  PRODUCTS,
-  SHOP_TYPES,
-  STAFF_TIERS,
-  START_CASH,
-} from './data';
-import {
-  closeShop,
   createInitialState,
   doJob,
   endDay,
   getLocation,
   getProduct,
+  goalOptions,
   hireStaff,
-  jobPay,
-  jobViews,
+  jobBoardForDay,
   levelFromXp,
-  maxShopsForLevel,
   openShop,
-  previewShopToday,
-  round2,
-  setPrice,
+  setDailyGoal,
   simulateShopDay,
   suggestedPrice,
+  upgradeCostFor,
   upgradeDecor,
   upgradeShopToLaden,
-  decorUpgradeCost,
-  slotsForShop,
-  listedProductIds,
-  referencePrice,
 } from './engine';
 import type { GameState, Shop } from './types';
 
-const T0 = 1_700_000_000_000;
+const NOW = 1_700_000_000_000;
 
-const ALL_PRODUCT_IDS = PRODUCTS.map((p) => p.id);
-
-/** Setzt alle Preise auf den Gewinn-maximierenden Vorschlag und füllt freie Regale. */
-function optimizeShop(state: GameState, shopId: string): GameState {
-  let s = state;
-  const shop = s.shops.find((x) => x.id === shopId);
-  if (!shop) return s;
-  const loc = getLocation(shop.locationId);
-  const slots = slotsForShop(shop, s.skills);
-  // Erst bestehende Produkte bepreisen, dann freie Plätze mit weiteren Produkten füllen.
-  const desired = [...listedProductIds(shop), ...ALL_PRODUCT_IDS.filter((id) => !(id in shop.prices))].slice(0, slots);
-  for (const id of desired) {
-    const p = getProduct(id);
-    s = setPrice(s, shopId, id, suggestedPrice(p, loc));
+function cartAt(locId: string, mode: 'tip' | 'ref' = 'tip'): { state: GameState; shop: Shop } {
+  const state = openShop({ ...createInitialState(NOW), cash: 5000 }, 'cart', locId);
+  const shop = state.shops[0];
+  if (mode === 'ref') {
+    const loc = getLocation(locId);
+    const prices: Record<string, number> = {};
+    for (const id of Object.keys(shop.prices)) {
+      prices[id] = Math.round(getProduct(id).basePrice * loc.priceIndex * 100) / 100;
+    }
+    return { state, shop: { ...shop, prices } };
   }
-  return s;
+  return { state, shop };
 }
 
-function maxFreelanceIncome(state: GameState): number {
-  // Beste Aufträge für 6 Energie (ohne Schicht in einem Laden).
-  let energy = 6;
-  let income = 0;
-  const views = jobViews(state).filter((v) => !v.locked).sort((a, b) => b.pay / b.job.energy - a.pay / a.job.energy);
-  while (energy > 0) {
-    const best = views.find((v) => v.job.energy <= energy);
-    if (!best) break;
-    income += best.pay;
-    energy -= best.job.energy;
-  }
-  return income;
+function shopAt(locId: string): { state: GameState; shop: Shop } {
+  const state = openShop({ ...createInitialState(NOW), cash: 9000, xp: 200 }, 'shop', locId);
+  return { state, shop: state.shops[0] };
 }
 
-/** Ein einfacher, sinnvoller Spieler für die 30-Tage-Simulation. */
-function bestOpenLocation(state: GameState, type: 'cart' | 'shop'): string | null {
-  let best: { id: string; profit: number } | null = null;
-  for (const loc of LOCATIONS) {
-    if (state.shops.some((s) => s.locationId === loc.id)) continue;
-    const shop: Shop = {
-      id: 'probe',
-      name: 'probe',
-      type,
-      locationId: loc.id,
-      decor: 0,
-      prices: Object.fromEntries(
-        (type === 'cart' ? ['coffee', 'pastry'] : ALL_PRODUCT_IDS).map((id) => [
-          id,
-          suggestedPrice(getProduct(id), loc),
-        ]),
-      ),
-      staff: [],
-      ownerWorks: false,
-      openedOnDay: state.day,
-    };
-    const probeState = { ...state, shops: [...state.shops, shop] };
-    const res = simulateShopDay(probeState, shop, { ownerWorked: false });
-    if (!best || res.profit > best.profit) best = { id: loc.id, profit: res.profit };
-  }
-  return best?.id ?? null;
-}
-
-function simulateStrategy(days: number): { state: GameState; log: string[] } {
-  let s = createInitialState(T0);
-  const log: string[] = [];
-  let firstCartDay: number | null = null;
-  let firstLadenDay: number | null = null;
-  let secondShopDay: number | null = null;
-  let level5Day: number | null = null;
-
-  for (let d = 0; d < days; d++) {
-    const now = T0 + d * DAY_MS;
-    s = { ...s, lastSimAt: now };
-
-    // 1. Schichten reservieren: ohne Personal arbeitet der Chef selbst.
-    let reserve = 0;
-    for (const shop of s.shops) {
-      if (shop.staff.length === 0 && shop.ownerWorks) reserve += 1;
-    }
-    // 2. Beste freie Aufträge erledigen, solange Energie über bleibt.
-    let guard = 0;
-    while (guard++ < 20) {
-      const views = jobViews(s)
-        .filter((v) => !v.locked && v.job.energy <= s.energy - reserve)
-        .sort((a, b) => b.pay / b.job.energy - a.pay / a.job.energy);
-      if (views.length === 0) break;
-      s = doJob(s, views[0].job.id);
-    }
-
-    // 3. Ersten Kramstand kaufen, sobald bezahlbar.
-    const level = levelFromXp(s.xp);
-    if (s.shops.length === 0 && s.cash >= SHOP_TYPES.cart.setupCost) {
-      s = openShop(s, 'cart', bestOpenLocation(s, 'cart')!);
-      firstCartDay = s.day;
-    }
-    if (level >= 5 && level5Day === null) level5Day = s.day;
-
-    // 4. Sortiment und Preise optimieren.
-    for (const shop of s.shops) {
-      if (levelFromXp(s.xp) < 3 && shop.type === 'cart') continue;
-      s = optimizeShop(s, shop.id);
-    }
-
-    // 5. Kramstand zum Laden ausbauen.
-    for (const shop of [...s.shops]) {
-      if (shop.type === 'cart' && level >= 3 && s.cash >= SHOP_TYPES.cart.upgradeCost + 40) {
-        s = upgradeShopToLaden(s, shop.id);
-        if (firstLadenDay === null) firstLadenDay = s.day;
-        s = optimizeShop(s, shop.id);
-      }
-    }
-
-    // 6. Zweiten Laden eröffnen.
-    if (level >= 5 && s.shops.length < maxShopsForLevel(level) && s.cash >= SHOP_TYPES.shop.setupCost + 120) {
-      const loc = bestOpenLocation(s, 'shop');
-      if (loc) {
-        s = openShop(s, 'shop', loc);
-        s = optimizeShop(s, s.shops[s.shops.length - 1].id);
-        if (secondShopDay === null) secondShopDay = s.day;
-      }
-    }
-
-    // 7. Personal einstellen, wenn es sich lohnt.
-    for (const shop of [...s.shops]) {
-      const cfg = SHOP_TYPES[shop.type];
-      const targetStaff = shop.type === 'shop' ? (s.cash > 600 ? 2 : 1) : 1;
-      while (shop.staff.length < targetStaff && shop.staff.length < cfg.maxStaff && s.cash >= STAFF_TIERS[0].hireCost + 60) {
-        const cur = s.shops.find((x) => x.id === shop.id)!;
-        const before = previewShopToday(s, cur).profit;
-        const hired = hireStaff(s, shop.id, 1);
-        const hiredShop = hired.shops.find((x) => x.id === shop.id)!;
-        const after = simulateShopDay(hired, hiredShop, { ownerWorked: false }).profit;
-        if (after > before) s = hired;
-        else break;
-      }
-    }
-
-    // 8. Aufmachung kaufen, wenn sie den Tagesgewinn steigert.
-    for (const shop of [...s.shops]) {
-      for (let step = 0; step < 6; step++) {
-        const cur = s.shops.find((x) => x.id === shop.id)!;
-        const cost = decorUpgradeCost(cur);
-        if (cost === null || s.cash < cost + 40) break;
-        const before = simulateShopDay(s, cur, { ownerWorked: cur.staff.length === 0 }).profit;
-        const upgraded = upgradeDecor(s, cur.id);
-        const upShop = upgraded.shops.find((x) => x.id === shop.id)!;
-        const after = simulateShopDay(upgraded, upShop, { ownerWorked: upShop.staff.length === 0 }).profit;
-        if (after > before) s = upgraded;
-        else break;
-      }
-    }
-
-    const { state: next, report } = endDay(s, now);
-    s = next;
-    if (d === 0 || d === 2 || d === 6 || d === 13 || d === days - 1) {
-      log.push(
-        `Tag ${report.day}: Cash ${report.cashAfter.toFixed(0)} €, Gewinn ${report.totalProfit.toFixed(0)} €, Jobs ${report.jobIncome.toFixed(0)} €, Level ${levelFromXp(next.xp)}, Betriebe ${next.shops.length}`,
-      );
-    }
-  }
-
-  log.push(
-    `Erster Kramstand: Tag ${firstCartDay ?? '-'}, erster Laden: Tag ${firstLadenDay ?? '-'}, Level 5: Tag ${level5Day ?? '-'}, zweiter Betrieb: Tag ${secondShopDay ?? '-'}`,
-  );
-  return { state: s, log };
-}
-
-describe('Balance: Einkommensquellen', () => {
-  it('Freelancing bleibt unter einem gut geführten Laden', () => {
-    const s = createInitialState(T0);
-    const maxFreelance = maxFreelanceIncome(s);
-    const cart = openShop({ ...s, cash: 1000 }, 'cart', 'markt');
-    const cartProfit = previewShopToday(cart, cart.shops[0]).profit;
-    expect(maxFreelance).toBe(66); // 6 × Aushilfe zu je 11 €
-    expect(cartProfit).toBeGreaterThan(maxFreelance);
+describe('Balance: Freelancing bleibt Nebenverdienst', () => {
+  it('vier sichere Aufträge bringen 40 € am Tag', () => {
+    let s = createInitialState(NOW);
+    const job = jobBoardForDay(1)[0];
+    for (let i = 0; i < FOCUS_MAX; i++) s = doJob(s, job.id, 'safe', NOW);
+    expect(s.cash).toBe(340);
+    expect(s.focus).toBe(0);
   });
 
-  it('auch mit allen Skills auf Stufe 3 schlägt Freelancing keinen optimierten Laden', () => {
-    const maxed: GameState = {
-      ...createInitialState(T0),
-      xp: 30000,
-      skills: { sales: 3, craft: 3, logistics: 3, finance: 3 },
-    };
-    const freelance = maxFreelanceIncome(maxed);
-    expect(freelance).toBeLessThanOrEqual(95);
-    const cartState = openShop({ ...maxed, cash: 5000 }, 'cart', 'markt');
-    const opt = optimizeShop(cartState, cartState.shops[0].id);
-    const profit = simulateShopDay(opt, opt.shops[0], { ownerWorked: true }).profit;
-    expect(profit).toBeGreaterThan(freelance * 1.5);
+  it('riskanter Auftrag hat einen Erwartungswert von 15,60 €', () => {
+    const job = jobBoardForDay(1)[0];
+    const ev = job.chance * job.riskyPay + (1 - job.chance) * job.riskyFailPay;
+    expect(ev).toBeCloseTo(15.6, 5);
   });
 
-  it('jeder Auftrag zahlt ungefähr gleich viel pro Energie', () => {
-    const s = { ...createInitialState(T0), xp: 5000, skills: { sales: 1, craft: 1, logistics: 1, finance: 1 } };
-    const perEnergy = JOBS.map((job) => jobPay(s, job) / job.energy);
-    for (const v of perEnergy) {
-      expect(v).toBeGreaterThan(10);
-      expect(v).toBeLessThan(16);
-    }
+  it('maximal 4 Aufträge pro Tag (2 pro Stunde) bleiben unter einem gut geführten Kramstand', () => {
+    const riskyEvPerDay = 4 * 15.6;
+    const { state, shop } = cartAt('markt');
+    const cartProfit = simulateShopDay(state, shop, { ownerWorked: true }).profit;
+    expect(riskyEvPerDay).toBeLessThan(cartProfit);
+    expect(riskyEvPerDay).toBeLessThan(70);
+  });
+
+  it('eine eigene Schicht im Laden ist mehr wert als ein vierter Auftrag', () => {
+    const { state, shop } = cartAt('markt');
+    const ownerProfit = simulateShopDay(state, shop, { ownerWorked: true }).profit;
+    const unstaffedProfit = simulateShopDay(state, shop, { ownerWorked: false }).profit;
+    const threeJobsPlusShift = 30 + ownerProfit;
+    const fourJobsPlusUnstaffed = 40 + unstaffedProfit;
+    expect(threeJobsPlusShift).toBeGreaterThan(fourJobsPlusUnstaffed);
   });
 });
 
-describe('Balance: Laden-Optimierung', () => {
-  it('Kramstand: Referenzpreis vs. optimierter Preis (Wochenmarkt, Chef arbeitet)', () => {
-    const loc = getLocation('markt');
-    const base = openShop({ ...createInitialState(T0), cash: 1000 }, 'cart', 'markt');
-    const naive = {
-      ...base,
-      shops: [
-        {
-          ...base.shops[0],
-          prices: {
-            coffee: referencePrice(getProduct('coffee'), loc),
-            pastry: referencePrice(getProduct('pastry'), loc),
-          },
-        },
-      ],
-    };
-    const naiveRes = simulateShopDay(naive, naive.shops[0], { ownerWorked: true });
-    const optState = optimizeShop(base, base.shops[0].id);
-    const optRes = simulateShopDay(optState, optState.shops[0], { ownerWorked: true });
-
-    // Dokumentierte Zielwerte: naiv ca. 80 €, optimiert ca. 110 €.
-    expect(naiveRes.profit).toBeGreaterThan(65);
-    expect(naiveRes.profit).toBeLessThan(90);
-    expect(optRes.profit).toBeGreaterThan(105);
-    expect(optRes.profit - naiveRes.profit).toBeGreaterThan(25);
+describe('Balance: Preise und Standorte', () => {
+  it('Tipp-Preise bringen am Wochenmarkt deutlich mehr als Referenzpreise', () => {
+    const tip = cartAt('markt', 'tip');
+    const ref = cartAt('markt', 'ref');
+    const tipProfit = simulateShopDay(tip.state, tip.shop, { ownerWorked: true }).profit;
+    const refProfit = simulateShopDay(ref.state, ref.shop, { ownerWorked: true }).profit;
+    expect(tipProfit).toBeCloseTo(111.64, 1);
+    expect(refProfit).toBeCloseTo(77.79, 1);
+    expect(tipProfit / refProfit).toBeGreaterThan(1.35);
   });
 
-  it('Laden schlägt Kramstand deutlich', () => {
-    const start = openShop({ ...createInitialState(T0), cash: 5000 }, 'cart', 'markt');
-    const cart = optimizeShop(start, start.shops[0].id);
-    const cartRes = simulateShopDay(cart, cart.shops[0], { ownerWorked: true });
-
-    const ladenState = openShop({ ...createInitialState(T0), cash: 5000, xp: 300 }, 'shop', 'altstadt');
-    const laden = optimizeShop(ladenState, ladenState.shops[0].id);
-    const ladenRes = simulateShopDay(laden, laden.shops[0], { ownerWorked: true });
-
-    expect(ladenRes.profit).toBeGreaterThan(cartRes.profit * 1.5);
+  it('der Standort entscheidet: Wochenmarkt ist gut, Einkaufsmeile ist für einen Kramstand zu teuer', () => {
+    const markt = cartAt('markt');
+    const park = cartAt('parkwiese');
+    const meile = cartAt('einkaufsmeile');
+    const marktProfit = simulateShopDay(markt.state, markt.shop, { ownerWorked: true }).profit;
+    const parkProfit = simulateShopDay(park.state, park.shop, { ownerWorked: true }).profit;
+    const meileProfit = simulateShopDay(meile.state, meile.shop, { ownerWorked: true }).profit;
+    expect(marktProfit).toBeGreaterThan(100);
+    expect(parkProfit).toBeGreaterThan(80);
+    expect(meileProfit).toBeLessThan(0);
   });
 
-  it('jeder Standort lohnt sich mit der richtigen Betriebsgröße', () => {
-    const cartIds = ['markt', 'gewerbehof', 'wohnviertel', 'parkwiese'];
-    for (const loc of LOCATIONS) {
-      const base = { ...createInitialState(T0), cash: 5000, xp: 300 };
-      const useCart = cartIds.includes(loc.id);
-      const s = openShop(base, useCart ? 'cart' : 'shop', loc.id);
-      const opt = optimizeShop(s, s.shops[0].id);
-      const res = simulateShopDay(opt, opt.shops[0], { ownerWorked: true });
-      const plain = simulateShopDay(s, s.shops[0], { ownerWorked: true });
-      const naiveState = {
-        ...s,
-        shops: [
-          {
-            ...s.shops[0],
-            prices: { coffee: referencePrice(getProduct('coffee'), loc), pastry: referencePrice(getProduct('pastry'), loc) },
-          },
-        ],
-      };
-      const naive = simulateShopDay(naiveState, naiveState.shops[0], { ownerWorked: true });
-      expect(plain.profit, `Startpreise ${loc.name}`).toBeGreaterThan(20);
-      expect(res.profit, `optimiert ${loc.name}`).toBeGreaterThanOrEqual(plain.profit);
-      expect(res.profit, `optimiert vs. naiv ${loc.name}`).toBeGreaterThan(naive.profit);
-      expect(res.profit, `Gewinn ${loc.name}`).toBeGreaterThan(0);
-    }
-  });
-
-  it('Personal lohnt sich für einen Laden', () => {
-    const s0 = { ...createInitialState(T0), cash: 5000, xp: 300 };
-    const shopState = openShop(s0, 'shop', 'altstadt');
-    const opt = optimizeShop(shopState, shopState.shops[0].id);
-    const noStaff = simulateShopDay(opt, opt.shops[0], { ownerWorked: false }).profit;
-    const hired = hireStaff(opt, opt.shops[0].id, 1);
-    const withStaff = simulateShopDay(hired, hired.shops[0], { ownerWorked: false }).profit;
-    expect(withStaff).toBeGreaterThan(noStaff + 20);
-    expect(withStaff).toBeGreaterThan(200);
-  });
-
-  it('Mitarbeiter lohnen sich, wenn der Laden ausgelastet ist', () => {
-    const s0 = { ...createInitialState(T0), cash: 5000, xp: 300 };
-    const shopState = openShop(s0, 'shop', 'einkaufsmeile');
-    let s = optimizeShop(shopState, shopState.shops[0].id);
-    const results: number[] = [];
-    for (let i = 0; i < 3; i++) {
-      const shop = s.shops[0];
-      results.push(simulateShopDay(s, shop, { ownerWorked: false }).profit);
-      const hired = hireStaff({ ...s, cash: 5000 }, shop.id, 1);
-      s = hired;
-    }
-    results.push(simulateShopDay(s, s.shops[0], { ownerWorked: false }).profit);
-    // Jede weitere Aushilfe erhöht den Gewinn (bis zur Belegschaftsgrenze).
-    for (let i = 1; i < results.length; i++) {
-      expect(results[i]).toBeGreaterThan(results[i - 1]);
-    }
-  });
-
-  it('der Umbau zum Laden zahlt sich innerhalb von 12 Tagen aus', () => {
-    const s0 = { ...createInitialState(T0), cash: 5000, xp: 300 };
-    const cartOpen = openShop({ ...createInitialState(T0), cash: 5000 }, 'cart', 'campus');
-    const cart = optimizeShop(cartOpen, cartOpen.shops[0].id);
-    const cartProfit = simulateShopDay(cart, cart.shops[0], { ownerWorked: true }).profit;
-    let s = { ...s0, cash: 5000 };
-    s = openShop(s, 'cart', 'campus');
-    s = optimizeShop(s, s.shops[0].id);
-    s = upgradeShopToLaden(s, s.shops[0].id);
-    s = optimizeShop(s, s.shops[0].id);
-    const ladenProfit = simulateShopDay(s, s.shops[0], { ownerWorked: true }).profit;
-    const extra = ladenProfit - cartProfit;
-    expect(extra).toBeGreaterThan(60);
-    const paybackDays = SHOP_TYPES.cart.upgradeCost / extra;
-    expect(paybackDays).toBeLessThan(12);
+  it('Tipp-Preis liegt bei Referenzpreis plus halbem Einkaufspreis', () => {
+    const loc = getLocation('altstadt');
+    const coffee = getProduct('coffee');
+    const expected = Math.round((coffee.basePrice * loc.priceIndex + coffee.cost / 2) * 20) / 20;
+    expect(suggestedPrice(coffee, loc)).toBe(expected);
   });
 });
 
-describe('Balance: 30-Tage-Simulation', () => {
-  it('ein sinnvoller Spieler kommt in 30 Tagen vom Kramstand zum zweiten Laden', () => {
-    const { state, log } = simulateStrategy(30);
-    // Bericht für die Design-Doku ausgeben.
-    console.log('\n=== 30-Tage-Balancebericht ===\n' + log.join('\n'));
-
-    expect(state.day).toBe(31);
-    expect(state.shops.length).toBeGreaterThanOrEqual(2);
-    expect(levelFromXp(state.xp)).toBeGreaterThanOrEqual(5);
-    expect(state.cash).toBeGreaterThan(3000);
-    expect(state.totalProfit).toBeGreaterThan(5000);
-    // Kein Totalverlust zwischendurch: Der Kontostand darf nicht dauerhaft negativ sein.
-    const minCash = Math.min(...state.history.map((h) => h.cashAfter), state.cash);
-    expect(minCash).toBeGreaterThan(-500);
+describe('Balance: Laden und Umbau', () => {
+  it('ein Laden in der Altstadt bringt rund 308 € am Tag', () => {
+    const { state, shop } = shopAt('altstadt');
+    const res = simulateShopDay(state, shop, { ownerWorked: true });
+    expect(res.profit).toBeCloseTo(308.27, 1);
+    expect(res.capacity).toBe(121);
   });
 
-  it('lässt sich allein durch Freelancing nicht aus dem Nichts pushen', () => {
-    // Ohne Betrieb wächst der Kontostand nur linear: 66 €/Tag.
-    let s = createInitialState(T0);
-    for (let d = 0; d < 10; d++) {
-      for (let i = 0; i < 6; i++) s = doJob(s, 'helper');
-      s = endDay(s, T0 + d * DAY_MS).state;
+  it('eine Aushilfe bringt im Laden mehr als sie kostet', () => {
+    const { state, shop } = shopAt('altstadt');
+    const owner = simulateShopDay(state, shop, { ownerWorked: true }).profit;
+    const withStaff = hireStaff(state, shop.id, 1);
+    const staffRes = simulateShopDay(withStaff, withStaff.shops[0], { ownerWorked: false });
+    expect(staffRes.profit).toBeGreaterThan(owner - 60);
+    expect(staffRes.profit).toBeCloseTo(282.47, 1);
+  });
+
+  it('Aufmachung Stufe 2 verbessert den Laden sichtbar', () => {
+    const { state, shop } = shopAt('altstadt');
+    const base = simulateShopDay(state, shop, { ownerWorked: true });
+    const decoState = upgradeDecor(upgradeDecor(state, shop.id), shop.id);
+    const deco = simulateShopDay(decoState, decoState.shops[0], { ownerWorked: true });
+    expect(deco.profit).toBeGreaterThan(base.profit);
+    expect(deco.satisfaction).toBeGreaterThan(base.satisfaction);
+  });
+
+  it('der Umbau zum Laden bezahlt sich in unter 8 Tagen', () => {
+    const cart = cartAt('markt');
+    const cartProfit = simulateShopDay(cart.state, cart.shop, { ownerWorked: true }).profit;
+    const shop = shopAt('altstadt');
+    const shopProfit = simulateShopDay(shop.state, shop.shop, { ownerWorked: true }).profit;
+    const payback = SHOP_TYPES.cart.upgradeCost / (shopProfit - cartProfit);
+    expect(payback).toBeGreaterThan(4);
+    expect(payback).toBeLessThan(8);
+  });
+
+  it('Werkzeuge geben keinen direkten Umsatzbonus', () => {
+    const { state, shop } = shopAt('altstadt');
+    const base = simulateShopDay(state, shop, { ownerWorked: true });
+    for (const id of ['sales', 'finance'] as const) {
+      const withTool = { ...state, tools: { ...state.tools, [id]: true } };
+      expect(simulateShopDay(withTool, shop, { ownerWorked: true }).revenue).toBe(base.revenue);
     }
-    expect(s.cash).toBe(START_CASH + 10 * 66);
-    expect(s.shops).toHaveLength(0);
-    expect(levelFromXp(s.xp)).toBeGreaterThanOrEqual(3);
+    const craft = { ...state, tools: { ...state.tools, craft: true } };
+    expect(simulateShopDay(craft, shop, { ownerWorked: true }).revenue).toBe(base.revenue);
+    const cart = cartAt('markt');
+    const craftCart = { ...cart.state, tools: { ...cart.state.tools, craft: true } };
+    expect(upgradeCostFor(craftCart, cart.shop)).toBeLessThan(upgradeCostFor(cart.state, cart.shop));
+  });
+});
+
+describe('Balance: Fortschritt in 30 Tagen', () => {
+  it('Tag 1: Kramstand, Level 3 und erstes Werkzeug sind erreichbar', () => {
+    let s = createInitialState(NOW);
+    const job = jobBoardForDay(1)[0];
+    for (let i = 0; i < FOCUS_MAX; i++) s = doJob(s, job.id, 'risky', NOW, () => 0.1);
+    expect(s.cash).toBe(396);
+    s = openShop(s, 'cart', 'markt');
+    s = setDailyGoal(s, goalOptions(s)[0]);
+    const { state: next, report } = endDay(s, NOW);
+    expect(report.goalMet).toBe(true);
+    expect(levelFromXp(next.xp)).toBeGreaterThanOrEqual(3);
+    expect(next.skillPoints).toBeGreaterThanOrEqual(2);
   });
 
-  it('schließt einen Verlustladen notfalls rechtzeitig', () => {
-    let s = openShop({ ...createInitialState(T0), cash: 1000 }, 'cart', 'gewerbehof');
-    s = { ...s, shops: [{ ...s.shops[0], prices: {} , ownerWorks: false }] };
-    s = closeShop(s, s.shops[0].id);
-    expect(s.shops).toHaveLength(0);
-    s = { ...s, cash: round2(s.cash) };
-    expect(s.cash).toBe(680);
+  it('30-Tage-Simulation mit 4 sicheren Aufträgen pro Tag', () => {
+    let s = createInitialState(NOW);
+    let firstCartDay = 0;
+    let firstShopDay = 0;
+    let secondShopDay = 0;
+    let level5Day = 0;
+
+    for (let day = 1; day <= 30; day++) {
+      const now = NOW + (day - 1) * DAY_MS;
+      for (let i = 0; i < 4; i++) {
+        if (s.focus < 1) break;
+        s = doJob(s, jobBoardForDay(s.day)[0].id, 'safe', now);
+      }
+      if (s.shops.length === 0 && s.cash >= SHOP_TYPES.cart.setupCost) {
+        s = openShop(s, 'cart', 'markt');
+        firstCartDay = day;
+      }
+      if (s.shops.length > 0) {
+        const shop = s.shops[0];
+        if (shop.type === 'cart' && levelFromXp(s.xp) >= 3 && s.cash >= upgradeCostFor(s, shop)) {
+          s = upgradeShopToLaden(s, shop.id);
+          firstShopDay = day;
+        }
+        if (levelFromXp(s.xp) >= 5 && level5Day === 0) level5Day = day;
+        if (s.shops.length === 1 && levelFromXp(s.xp) >= 5 && s.cash >= SHOP_TYPES.shop.setupCost) {
+          s = openShop(s, 'shop', 'altstadt');
+          secondShopDay = day;
+        }
+      }
+      s = setDailyGoal(s, goalOptions(s)[0]);
+      s = endDay(s, now).state;
+    }
+
+    expect(firstCartDay).toBe(1);
+    expect(level5Day).toBeLessThanOrEqual(6);
+    expect(firstShopDay).toBeGreaterThanOrEqual(8);
+    expect(firstShopDay).toBeLessThanOrEqual(14);
+    expect(secondShopDay).toBeGreaterThanOrEqual(18);
+    expect(secondShopDay).toBeLessThanOrEqual(26);
+    expect(s.shops).toHaveLength(2);
+    expect(s.cash).toBeGreaterThan(2000);
+    expect(levelFromXp(s.xp)).toBeGreaterThanOrEqual(10);
   });
 });
