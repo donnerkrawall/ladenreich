@@ -1,6 +1,6 @@
 # Ladenreich – Design-Dokument
 
-Stand: Runde 3 (v0.3). Alle Zahlen stehen in `src/game/data.ts`. Dieses Dokument beschreibt die Regeln und Messwerte.
+Stand: Runde 3 (v0.3) plus Runde-4-Nachtrag. Alle Zahlen stehen in `src/game/data.ts`. Dieses Dokument beschreibt die Regeln und Messwerte.
 
 ## 1. Leitlinien
 
@@ -35,7 +35,7 @@ Vier Startwerkzeuge, je 1 Punkt:
 | Logistik | Lieferfenster | +1 Regalplatz, +10 % Kapazität |
 | Finanzen | Kassenblick | Feierabendbericht nennt Verlust in € und bietet einen Ein-Klick-Knopf |
 
-Kein Werkzeug erhöht den Umsatz direkt.
+Kein Werkzeug erhöht den Umsatz direkt. Mehr Werkzeuge und Meisterwege sind für Runde 4 geplant.
 
 ## 4. Fokus-Auftragsbrett (B1) und Kontaktkarten (B2)
 
@@ -141,7 +141,7 @@ An den Event-Standorten: Eventfaktor 1.3 auf den Kundenstrom, verschobener Mix, 
 
 ## 6. Umbau-Projekte (A3), Personal, Umbau zum Laden, Umzug
 
-Jede Aufmachungsstufe ist ein konkretes Projekt. Jedes Projekt gibt +7 % Anziehung; die Kosten entsprechen den bisherigen Stufen. Das Panel zeigt Gewinn pro Tag vorher → nachher und Payback = Kosten / Gewinnzuwachs (nur wenn der Zuwachs > 0 ist).
+Jede Aufmachungsstufe ist ein konkretes Projekt. Jedes Projekt gibt +7 % Anziehung; die Kosten entsprechen den bisherigen Stufen. Das Panel zeigt Gewinn pro Tag vorher → nachher und Payback = Kosten / Gewinnzuwachs (nur wenn der Zuwachs > 0 ist). Ist der Zuwachs ≤ 0 (z. B. Sitzbank am kapazitätsgebremsten Kramstand), steht dort: „Lohnt sich am aktuellen Stand gerade nicht“ mit dem Grund (Betrieb ausgelastet, Unterhalt kostet jeden Tag).
 
 | | Kramstand | Laden |
 |---|---|---|
@@ -210,8 +210,8 @@ Umbau-Payback: 1.150 € / (308,27 − 111,64) ≈ 5,9 Tage. Die 30-Tage-Simulat
 - Tag bleibt 24 Stunden Echtzeit; Offline bleibt bei max. 7 Tagen statt 8 Stunden, weil das Spiel tagesbasiert ist. Dafür gibt es offline kein XP, und der Fokus füllt sich auf.
 - Aus „Startgeld 60–65 €“ wurde nichts: Start bleibt 300 €, weil ein Kramstand 320 € kostet. Der erste Stand ist mit 2 sicheren Aufträgen oder 1 riskanten Erfolg erreichbar.
 - Skillpunkte heißen Werkzeugpunkte; vier Startwerkzeuge ersetzen den Prozentbaum.
-- A3 als Projekte auf den bestehenden Aufmachungsstufen statt neuer paralleler Deko-Leiste; Vorher/Nachher und Payback sind neu.
+- A3 als Projekte auf den bestehenden Aufmachungsstufen statt neuer paralleler Deko-Leiste; Vorher/Nachher, Payback und der Hinweis bei fehlendem Zuwachs sind neu.
 - B2: Karten gelten einen Tag in einem Betrieb statt dauerhaft; so bleibt die Entscheidung „welcher Betrieb, welcher Tag“ sichtbar.
 - D3: Ein Event pro Woche an vorher festgelegten Tagen, angekündigt ab Tag 1.
 - D4: „Selbst liefern“ braucht die Ware im Sortiment und Einkauf wird abgezogen; kein Lager in der Demo.
-- D2 Rösterei, D1 Filialleitung, E1 NPC-Konkurrenz und Lieferketten bleiben für die nächsten Runden.
+- D2 Rösterei, mehr Werkzeuge und Meisterwege, D1 Filialleitung, E1 NPC-Konkurrenz und Lieferketten bleiben für die nächsten Runden.

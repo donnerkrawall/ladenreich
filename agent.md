@@ -2,7 +2,7 @@
 
 ## Projekt
 
-Ladenreich ist ein Browser-Wirtschaftsspiel (React 19, TypeScript 7, Vite 8, Vitest 5). Ein Spieltag entspricht 24 Stunden Echtzeit. Der Spielstand liegt im `localStorage` (`ladenreich-save-v2`), alte v1-Spielstände werden übernommen. Version 0.3.
+Ladenreich ist ein Browser-Wirtschaftsspiel (React 19, TypeScript 7, Vite 8, Vitest 5). Ein Spieltag entspricht 24 Stunden Echtzeit. Der Spielstand liegt im `localStorage` (`ladenreich-save-v2`), alte v1-Spielstände werden übernommen. Version 0.3 (Runde 3 plus Runde-4-Nachtrag).
 
 ## Regeln
 
@@ -14,7 +14,8 @@ Ladenreich ist ein Browser-Wirtschaftsspiel (React 19, TypeScript 7, Vite 8, Vit
 - **Freelancing bleibt Nebenverdienst:** max. 4 Fokus, 1 Punkt pro 30 Minuten, nicht kaufbar.
 - **Offline:** max. 7 Tage, kein XP, Fokus füllt sich, keine eigene Schicht.
 - **Neue Spielstandfelder** immer in `normalizeState` in `save.ts` mit Standardwert ergänzen, damit alte Spielstände weiter laden.
-- **Design schlicht halten:** eine Akzentfarbe (#1f5c3f), neutrale Flächen, keine Verläufe, keine Glows, keine Emojis in Überschriften oder Buttons, keine Pill-Badges, keine bunten Karten. Schrift: System-Sans. Mobil bedienbar (Breakpoint 680 px). Neue Ansichten nutzen vorhandene Klassen (`panel`, `row`, `subsection`, `actions`, `btn`, `muted`, `small`).
+- **Umbau-Projekte ehrlich anzeigen:** Nur wenn der Gewinnzuwachs > 0 ist, gibt es Payback; sonst steht der Hinweis „Lohnt sich am aktuellen Stand gerade nicht“ im Panel.
+- **Design schlicht halten:** eine Akzentfarbe (#1f5c3f), neutrale Flächen, keine Verläufe, keine Glows, keine Emojis in Überschriften oder Buttons, keine Pill-Badges, keine bunten Karten. Schrift: System-Sans. Mobil bedienbar (Breakpoint 680 px). Neue Ansichten nutzen vorhandene Klassen (`panel`, `row`, `subsection`, `actions`, `btn`, `muted`, `small`, `warn-line`).
 - **Sprache:** kurze, klare deutsche Sätze. Keine internen Begriffe in der Oberfläche, wo es ein einfaches Wort gibt.
 - **Fortschritt.md nach jedem Arbeitsschritt aktualisieren:** was fertig ist, was getestet wurde, was als Nächstes kommt.
 
@@ -32,19 +33,20 @@ Nach jeder Logikänderung: `npm test` und `npm run build`. Bei Oberflächenände
 
 ## GitHub und CI
 
-Repo: `donnerkrawall/ladenreich`, Branch `main`. Der Sandbox-Ordner hat keinen Push-Zugang; Dateien werden über die GitHub-Integration committet, oder als Archiv über einen einmaligen Workflow (wie in Runde 3 geschehen). Der Stand auf GitHub muss vollständig und baubar sein.
+Repo: `donnerkrawall/ladenreich`, Branch `main`. Der Sandbox-Ordner hat keinen Push-Zugang; Dateien werden über die GitHub-Integration committet, oder als Archiv über einen einmaligen Workflow (wie in Runde 3 und 4 geschehen; der Workflow löscht sich danach selbst und prüft vorher `npm ci`, `npm test`, `npm run build`). Der Stand auf GitHub muss vollständig und baubar sein.
 
 Workflows:
 - `lockfile.yml`: erzeugt `package-lock.json` bei Push, falls sie fehlt oder veraltet ist.
-- `screenshots.yml`: baut die App, startet `vite preview` und nimmt mit `scripts/screenshots.mjs` die 8 Screenshots in `docs/screenshots/` auf. Commit mit `[skip ci]`.
+- `screenshots.yml`: gleicht das Lockfile ab, baut die App, startet `vite preview` und nimmt mit `scripts/screenshots.mjs` die 8 Screenshots in `docs/screenshots/` auf. Commit mit `[skip ci]`.
 
-## Stand v0.3
+## Stand
 
 - Ressourcen: Kasse, Fokus (4/4, +1/30 Min), XP, Werkzeugpunkte.
 - Auftragsbrett: 3 rotierende Aufträge pro Tag, sicher oder riskant. Am Event-Tag +6 € und +4 XP.
 - Kontaktkarten: 2 erfolgreiche Aufträge je Zweig geben eine Karte; einsetzbar in einem Betrieb, gilt für einen Tagesabschluss (`shop.dayBoost`).
-- Umbau: `PROJECTS` je Betriebstyp, `projectPlan()` liefert Status, Kosten, Gewinn vorher/nachher, Payback.
-- Stadtpuls: `CITY_EVENTS`, `cityPulseForDay()`, `locationMixForDay()`; aktiv an Tag 4, 11, 18, 25 … der Woche.
+- Umbau: `PROJECTS` je Betriebstyp, `projectPlan()` liefert Status, Kosten, Gewinn vorher/nachher, Payback. Panel zeigt bei fehlendem Zuwachs einen Hinweis statt Payback.
+- Stadtpuls: `CITY_EVENTS`, `cityPulseForDay()`, `locationMixForDay()`; aktiv an Tag 4, 11, 18, 25 …
 - Wochenprojekt: `WEEKLY_PROJECTS`, `weeklyProjectForDay()`, `deliverWeeklyProject(state, 'self' | 'partner')`.
 - Export/Import: `exportState` / `importState` in `save.ts`.
+- Offen (Runde 4): D2 Rösterei, mehr Werkzeuge und Meisterwege, D1 Filialleitung, E1 NPC-Konkurrenz, danach Lieferketten.
 - Tests: `src/game/engine.test.ts`, `src/game/balance.test.ts`, `src/game/round3.test.ts`, `src/App.test.tsx` (81 Tests).

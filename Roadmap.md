@@ -11,26 +11,21 @@
 - Standortwechsel, Onboarding, schlichtes Design, `package-lock.json` und Screenshots im Repo.
 
 ### Runde 3 (v0.3) – sichtbarer Umbau und Stadtleben
-- **A3 Sichtbarer Umbau:** konkrete Projekte je Betriebstyp (Kramstand: Kreidetafel, Sitzbank, Sonnenschirm; Laden: zusätzlich Pflanzenkübel, Glasaufsatz, warme Beleuchtung) mit Vorher/Nachher-Gewinn und Payback in Tagen.
-- **B2 Kontaktkarten:** zwei erfolgreiche Aufträge derselben Art geben eine Karte. Karten wirken einen Tag in einem Betrieb (Kundenstrom, Anziehung, Kapazität oder Miete).
-- **D3 Stadtpuls:** ein Event pro Woche mit Ankündigung in der Übersicht, wechselndem Motto, zwei Standorten, verschobenem Kundenmix, mehr Kundenstrom und Auftragszuschlag.
-- **D4 Wochenprojekt:** ein Stadtauftrag pro Woche, selbst liefern (mehr Gewinn, mehr XP, Ware im Sortiment nötig) oder Partner beauftragen.
-- **Export/Import** des Spielstands als Text.
+- A3 Sichtbarer Umbau (Projekte mit Vorher/Nachher und Payback), B2 Kontaktkarten, D3 Stadtpuls, D4 Wochenprojekt, Export/Import.
 - 81 Tests, Browser-Durchlauf, Mobil ohne Überlauf, Doku und CI auf Stand v0.3.
 
-## Als Nächstes (Runde 4)
+### Runde 4 (v0.3, Nachtrag) – sauberer Zwischenstand
+- Hinweis im Betriebspanel, wenn sich das nächste Umbau-Projekt am aktuellen Stand nicht lohnt (z. B. Sitzbank am vollen Kramstand), zusätzlich zum Vorher/Nachher-Vergleich.
+- 81 Tests, Build, CI grün, gepusht.
 
-1. **Mehr Werkzeuge pro Zweig** (max. 3) und Meisterwege ab Level 4.
-2. **D2 Nebenbetrieb Rösterei:** drei Regler, liefert günstigeren Kaffee für den eigenen Laden.
+## Als Nächstes (Runde 4 fortsetzen, in dieser Reihenfolge)
+
+1. **D2 Nebenbetrieb Rösterei:** drei Regler, liefert günstigeren Kaffee für den eigenen Laden.
+2. **Mehr Werkzeuge pro Zweig und Meisterwege:** zweite und dritte Werkzeugstufe je Zweig (max. 3), Meisterwege ab Level 4.
 3. **D1 Filialleitung:** zweiter Standort läuft mit Leitplanken und Ausnahme-Karten statt Mikromanagement.
 4. **E1 NPC-Konkurrenz** mit sichtbaren Preisen und kleinen Überlauf-Aufträgen.
-5. **Stadtpuls-Ausbau:** Events mit eigenen Mini-Aufträgen und Andenken.
+5. **Danach:** Lieferketten und tieferes Wirtschaftssystem.
 6. **E2 Spieler-Auftragsbörse** erst mit Server, Login und Betrugsschutz, wenn die Einzelspieler-Version regelmäßig gespielt wird.
-
-## Danach
-
-- Lieferketten und tieferes Wirtschaftssystem (Lieferanten, Lager, Einkaufspreise).
-- Produktion, Sortimentswechsel, mehrere Städte.
 
 ## Bewusst nicht
 

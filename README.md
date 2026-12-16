@@ -7,17 +7,17 @@ Browser-Wirtschaftssimulation als React-Web-App. Du startest mit einem kleinen K
 ## Spielidee in drei Säulen
 
 - **Aufträge (Freelancing):** Fokus-Auftragsbrett mit drei Karten pro Tag. Jeder Auftrag kostet 1 Fokus (max. 4, +1 alle 30 Minuten). Du wählst **sicher** (10 €, 12 XP) oder **riskant** (60 % für 24 € und 18 XP, 40 % für 3 € und 10 XP). Zwei erfolgreiche Aufträge derselben Art geben eine **Kontaktkarte**, die in einem Betrieb einen Tag lang eine konkrete Aktion auslöst.
-- **Betriebe:** Kramstand (320 €) und Laden (1.400 €, Umbau 1.150 €) an 10 Standorten. Drei Kundenarten (Eilig, Genießer, Schnäppchenjäger) reagieren verschieden auf Preis, Aufmachung und Tempo. Die Live-Vorschau zeigt vor dem Übernehmen, was Preisniveau, Aufmachung und deine Schicht ändern. Der Umbau besteht aus konkreten Projekten (Kreidetafel, Sitzbank, Sonnenschirm …) mit Vorher/Nachher und Payback.
+- **Betriebe:** Kramstand (320 €) und Laden (1.400 €, Umbau 1.150 €) an 10 Standorten. Drei Kundenarten (Eilig, Genießer, Schnäppchenjäger) reagieren verschieden auf Preis, Aufmachung und Tempo. Die Live-Vorschau zeigt vor dem Übernehmen, was Preisniveau, Aufmachung und deine Schicht ändern. Der Umbau besteht aus konkreten Projekten (Kreidetafel, Sitzbank, Sonnenschirm …) mit Vorher/Nachher, Payback und einem Hinweis, wenn sich ein Projekt am aktuellen Stand nicht lohnt.
 - **Charakter:** Ein Levelaufstieg gibt 1 Werkzeugpunkt. Vier Startwerkzeuge ändern eine Regel oder Anzeige, sie geben keinen Prozentbonus auf den Umsatz: Kundenblick, Sauberer Aufbau, Lieferfenster, Kassenblick.
 
 ## Funktionen (v0.3)
 
-- **A3 Sichtbarer Umbau:** Jede Aufmachungsstufe ist ein konkretes Projekt mit Beschreibung, Kosten, Gewinn vorher/nachher und Payback in Tagen. Zurückbauen geht ohne Rückerstattung.
+- **A3 Sichtbarer Umbau:** Jede Aufmachungsstufe ist ein konkretes Projekt mit Beschreibung, Kosten, Gewinn vorher/nachher und Payback in Tagen. Lohnt sich das nächste Projekt am aktuellen Stand nicht (z. B. Sitzbank am vollen Kramstand), steht ein klarer Hinweis dabei. Zurückbauen geht ohne Rückerstattung.
 - **B2 Kontaktkarten:** Erfolgreiche Aufträge bauen einen Kontaktstand auf (bei 2 gibt es eine Karte). Karten wirken einen Tag in einem Betrieb: Stammkunden-Tipp (+25 % Kundenstrom), Bauhilfe (+10 % Anziehung), Extra-Lieferung (+20 % Kapazität), Mietnachlass (−20 % Miete).
-- **D3 Stadtpuls:** Ein angekündigtes Event pro Woche (Tag 4, 11, 18 …) mit wechselndem Motto. An den zwei Event-Standorten: 30 % mehr Kundenstrom und verschobener Kundenmix. Am Event-Tag bringen Aufträge +6 € und +4 XP extra. Die Übersicht zeigt das aktuelle und nächste Event.
+- **D3 Stadtpuls:** Ein angekündigtes Event pro Woche (Tag 4, 11, 18 …) mit wechselndem Motto. An den zwei Event-Standorten: 30 % mehr Kundenstrom und verschobener Kundenmix. Am Event-Tag bringen Aufträge +6 € und +4 XP extra.
 - **D4 Wochenprojekt:** Ein Stadtauftrag pro Woche (Gebäck, Kaffee, Limonade oder Sandwich). Selbst liefern bringt mehr Gewinn und XP, braucht die Ware im Sortiment. Alternativ über einen Partner gegen Gebühr.
 - **Export/Import:** Spielstand als Text exportieren und in einem anderen Browser wieder importieren (Fußzeile).
-- **Live-Vorschau, Kundenstimmen, Feierabendbericht, Standortwechsel, Onboarding, Offline-Fortschritt (max. 7 Tage, kein XP), Speichern im Browser** wie in v0.2.
+- **Live-Vorschau, Kundenstimmen, Feierabendbericht, Standortwechsel, Onboarding, Offline-Fortschritt (max. 7 Tage, kein XP), Speichern im Browser.**
 - **Ruhige, schlichte Oberfläche** ohne Verläufe, Emojis oder Karten-Overkill, bedienbar auf Handy und Desktop.
 
 ## Entwicklung
