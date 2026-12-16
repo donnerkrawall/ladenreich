@@ -1,8 +1,9 @@
-import { ENERGY_PER_DAY, SKILL_IDS } from './data';
-import { advanceOffline, createInitialState } from './engine';
-import type { DayReport, GameState } from './types';
+import { FOCUS_MAX, SKILL_IDS } from './data';
+import { advanceOffline, createInitialState, refreshFocus } from './engine';
+import type { DayReport, GameState, SkillId } from './types';
 
-export const SAVE_KEY = 'ladenreich-save-v1';
+export const SAVE_KEY = 'ladenreich-save-v2';
+const LEGACY_KEY = 'ladenreich-save-v1';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -19,32 +20,51 @@ function defaultStorage(): StorageLike | null {
   return null;
 }
 
-/** Repariert fehlende Felder, falls ein alter Spielstand geladen wird. */
-export function normalizeState(raw: unknown): GameState | null {
+/** Repariert fehlende Felder und übernimmt alte Spielstände (v1 → v2). */
+export function normalizeState(raw: unknown, now: number = Date.now()): GameState | null {
   if (!raw || typeof raw !== 'object') return null;
-  const data = raw as Partial<GameState>;
-  if (data.version !== 1) return null;
+  const data = raw as Record<string, unknown>;
+  if (data.version !== 1 && data.version !== 2) return null;
   if (typeof data.day !== 'number' || typeof data.cash !== 'number' || !Array.isArray(data.shops)) {
     return null;
   }
   const base = createInitialState(
-    typeof data.lastSimAt === 'number' ? data.lastSimAt : Date.now(),
+    typeof data.lastSimAt === 'number' ? data.lastSimAt : now,
     typeof data.playerName === 'string' ? data.playerName : 'Chef',
   );
-  const skills = { sales: 0, craft: 0, logistics: 0, finance: 0 };
-  for (const id of SKILL_IDS) {
-    const value = data.skills?.[id];
-    skills[id] = typeof value === 'number' && value >= 0 ? value : 0;
+
+  const tools: Record<SkillId, boolean> = { sales: false, craft: false, logistics: false, finance: false };
+  if (data.version === 2 && data.tools && typeof data.tools === 'object') {
+    const rawTools = data.tools as Partial<Record<SkillId, unknown>>;
+    for (const id of SKILL_IDS) tools[id] = rawTools[id] === true;
+  } else if (data.version === 1 && data.skills && typeof data.skills === 'object') {
+    // Alte Skillstufen: ab Stufe 1 wird das Werkzeug freigeschaltet.
+    const rawSkills = data.skills as Partial<Record<SkillId, unknown>>;
+    for (const id of SKILL_IDS) {
+      tools[id] = typeof rawSkills[id] === 'number' && rawSkills[id] >= 1;
+    }
   }
-  return {
+
+  const focus = typeof data.focus === 'number' ? Math.min(FOCUS_MAX, Math.max(0, data.focus)) : FOCUS_MAX;
+  const focusUpdatedAt =
+    typeof data.focusUpdatedAt === 'number' ? data.focusUpdatedAt : now;
+
+  const state: GameState = {
     ...base,
-    ...data,
-    version: 1,
-    skills,
-    energy: typeof data.energy === 'number' ? Math.min(ENERGY_PER_DAY, Math.max(0, data.energy)) : ENERGY_PER_DAY,
-    shops: data.shops,
-    history: Array.isArray(data.history) ? data.history : [],
-  } as GameState;
+    ...(data as Partial<GameState>),
+    version: 2,
+    tools,
+    focus,
+    focusUpdatedAt,
+    skillPoints: typeof data.skillPoints === 'number' ? data.skillPoints : 0,
+    jobsDoneToday: typeof data.jobsDoneToday === 'number' ? data.jobsDoneToday : 0,
+    onboardingStep: typeof data.onboardingStep === 'number' ? data.onboardingStep : 5,
+    dailyGoal: data.dailyGoal && typeof data.dailyGoal === 'object' ? (data.dailyGoal as GameState['dailyGoal']) : null,
+    lastJobResult: null,
+    shops: data.shops as GameState['shops'],
+    history: Array.isArray(data.history) ? (data.history as DayReport[]) : [],
+  };
+  return state;
 }
 
 export function serializeState(state: GameState): string {
@@ -77,12 +97,12 @@ export function loadGame(
 ): LoadResult {
   if (storage) {
     try {
-      const text = storage.getItem(SAVE_KEY);
+      const text = storage.getItem(SAVE_KEY) ?? storage.getItem(LEGACY_KEY);
       if (text) {
-        const state = normalizeState(JSON.parse(text));
+        const state = normalizeState(JSON.parse(text), now);
         if (state) {
           const { state: advanced, reports } = advanceOffline(state, now);
-          return { state: advanced, offlineReports: reports, loaded: true };
+          return { state: refreshFocus(advanced, now), offlineReports: reports, loaded: true };
         }
       }
     } catch {
@@ -96,6 +116,7 @@ export function clearSave(storage: StorageLike | null = defaultStorage()): void 
   if (!storage) return;
   try {
     storage.removeItem(SAVE_KEY);
+    storage.removeItem(LEGACY_KEY);
   } catch {
     // nichts zu tun
   }

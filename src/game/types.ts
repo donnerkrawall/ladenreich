@@ -1,10 +1,11 @@
 export type SkillId = 'sales' | 'craft' | 'logistics' | 'finance';
 export type ShopType = 'cart' | 'shop';
+export type CustomerTypeId = 'eilig' | 'geniesser' | 'schnaeppchen';
+export type JobMode = 'safe' | 'risky';
 
 export interface Product {
   id: string;
   name: string;
-  emoji: string;
   /** Einkaufspreis pro Stück in € */
   cost: number;
   /** Referenz-Verkaufspreis in € (vor Standortfaktor) */
@@ -12,6 +13,8 @@ export interface Product {
   /** Beliebtheit: bestimmt den Anteil am Sortiment */
   popularity: number;
   category: string;
+  /** Wie stark die Kundenart das Produkt mag (0 bis 1) */
+  affinity: Record<CustomerTypeId, number>;
 }
 
 export interface Location {
@@ -26,6 +29,8 @@ export interface Location {
   priceIndex: number;
   /** NPC-Konkurrenz: senkt die wirksame Reichweite */
   competition: number;
+  /** Anteil der Kundenarten am Standort (Summe = 1) */
+  mix: Record<CustomerTypeId, number>;
 }
 
 export interface StaffTier {
@@ -43,26 +48,23 @@ export interface Staff {
   tier: 1 | 2 | 3;
 }
 
-export interface FreelanceJob {
-  id: string;
-  emoji: string;
+export interface JobType {
+  id: SkillId;
   title: string;
   description: string;
-  energy: number;
-  basePay: number;
-  xp: number;
-  /** Verlangt Charakterlevel */
-  minLevel?: number;
-  /** Verlangt mindestens diesen Skill-Level */
-  requiredSkill?: { skill: SkillId; level: number };
-  /** Skill, der die Bezahlung erhöht */
-  paySkill?: SkillId;
+  safePay: number;
+  safeXp: number;
+  riskyPay: number;
+  riskyXp: number;
+  riskyFailPay: number;
+  riskyFailXp: number;
+  /** Erfolgschance beim riskanten Weg (0 bis 1) */
+  chance: number;
 }
 
 export interface ShopTypeConfig {
   type: ShopType;
   label: string;
-  emoji: string;
   setupCost: number;
   /** Kosten, um einen Stand in einen Laden auszubauen */
   upgradeCost: number;
@@ -73,14 +75,16 @@ export interface ShopTypeConfig {
   maxStaff: number;
   decorCosts: number[];
   upkeepPerDecorLevel: number;
+  /** Kosten für einen Standortwechsel */
+  moveCost: number;
 }
 
-export interface SkillInfo {
+export interface ToolInfo {
   id: SkillId;
   name: string;
-  emoji: string;
+  branch: string;
   description: string;
-  effectPerLevel: string;
+  effect: string;
 }
 
 export interface Shop {
@@ -123,7 +127,22 @@ export interface ShopDayResult {
   visitors: number;
   unstaffed: boolean;
   ownerWorked: boolean;
+  /** Zufriedenheit 0 bis 100 */
+  satisfaction: number;
   lines: ProductLineResult[];
+}
+
+export interface CustomerVoice {
+  type: CustomerTypeId;
+  label: string;
+  text: string;
+}
+
+export interface DailyGoal {
+  id: 'revenue' | 'jobs';
+  label: string;
+  target: number;
+  rewardXp: number;
 }
 
 export interface DayReport {
@@ -135,24 +154,51 @@ export interface DayReport {
   jobIncome: number;
   xpGained: number;
   ownerShifts: number;
+  goalLabel: string | null;
+  goalMet: boolean | null;
+  goalXp: number;
+}
+
+export type BrakeActionType = 'hire' | 'owner' | 'tip' | 'upgrade';
+
+export interface BrakeAction {
+  type: BrakeActionType;
+  shopId: string;
+}
+
+export interface JobResult {
+  jobId: SkillId;
+  title: string;
+  mode: JobMode;
+  success: boolean;
+  pay: number;
+  xp: number;
 }
 
 export interface GameState {
-  version: 1;
+  version: 2;
   playerName: string;
   day: number;
   cash: number;
-  energy: number;
+  /** Fokus für Aufträge und eigene Schichten (0 bis FOCUS_MAX) */
+  focus: number;
+  /** Zeitpunkt, ab dem der nächste Fokuspunkt entsteht */
+  focusUpdatedAt: number;
   xp: number;
   skillPoints: number;
-  skills: Record<SkillId, number>;
+  tools: Record<SkillId, boolean>;
   shops: Shop[];
   history: DayReport[];
   jobsDone: number;
+  jobsDoneToday: number;
   totalRevenue: number;
   totalProfit: number;
   lastSimAt: number;
   /** Einnahmen aus Aufträgen im laufenden Tag */
   jobIncomeToday: number;
   xpToday: number;
+  dailyGoal: DailyGoal | null;
+  /** 0 bis 5; 5 = Onboarding abgeschlossen */
+  onboardingStep: number;
+  lastJobResult: JobResult | null;
 }
