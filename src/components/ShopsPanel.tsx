@@ -1,36 +1,51 @@
 import { useEffect, useState } from 'react';
-import { LOCATIONS, PRODUCTS, SHOP_TYPES, STAFF_TIERS, STARTER_PRODUCTS } from '../game/data';
 import {
+  CUSTOMER_TYPES,
+  LOCATIONS,
+  PRODUCTS,
+  SHOP_TYPES,
+  STAFF_TIERS,
+  STARTER_PRODUCTS,
+} from '../game/data';
+import {
+  applyPriceMultiplier,
   closeShop,
+  customerVoices,
   decorUpgradeCost,
   downgradeDecor,
   fireStaff,
   formatMoney,
+  formatPrice,
   getLocation,
   getProduct,
   getStaffTier,
   hireStaff,
   levelFromXp,
   listedProductIds,
+  mainBrake,
+  moveShop,
   openShop,
   previewShopToday,
+  previewShopWith,
   roundTo5Cents,
   setOwnerWorks,
   setPrice,
   simulateShopDay,
   slotsForShop,
   suggestedPrice,
+  upgradeCostFor,
   upgradeDecor,
   upgradeShopToLaden,
 } from '../game/engine';
-import type { GameState, Location, Shop, ShopType } from '../game/types';
+import type { GameState, Location, Shop, ShopDayResult, ShopType } from '../game/types';
+import type { Tab } from '../App';
 
 type Act = (mutator: (state: GameState) => GameState) => void;
 
 interface PanelProps {
   state: GameState;
   act: Act;
-  onGo: (tab: 'overview' | 'shops' | 'jobs' | 'character') => void;
+  onGo: (tab: Tab) => void;
   shopLimit: number;
 }
 
@@ -38,12 +53,14 @@ export function ShopsPanel({ state, act, onGo, shopLimit }: PanelProps) {
   return (
     <div className="stack">
       {state.shops.length === 0 && (
-        <section className="card empty-card">
+        <section className="panel">
           <h2>Noch kein Betrieb</h2>
           <p className="muted">
             Aufträge bringen dir das Startkapital. Danach eröffnest du unten deinen ersten Kramstand.
           </p>
-          <button className="btn btn-primary" onClick={() => onGo('jobs')}>Zu den Aufträgen</button>
+          <div className="actions">
+            <button className="btn btn-primary" onClick={() => onGo('jobs')}>Zu den Aufträgen</button>
+          </div>
         </section>
       )}
 
@@ -61,17 +78,19 @@ export function ShopsPanel({ state, act, onGo, shopLimit }: PanelProps) {
 /* ------------------------------------------------------------------ */
 
 interface PriceRowProps {
+  state: GameState;
   shop: Shop;
   productId: string;
   act: Act;
 }
 
-function PriceRow({ shop, productId, act }: PriceRowProps) {
+function PriceRow({ state, shop, productId, act }: PriceRowProps) {
   const product = getProduct(productId);
   const loc = getLocation(shop.locationId);
   const listed = productId in shop.prices;
   const current = shop.prices[productId];
   const tip = suggestedPrice(product, loc);
+  const slotsFull = listedProductIds(shop).length >= slotsForShop(shop, state.tools);
   const [draft, setDraft] = useState(listed ? current.toFixed(2).replace('.', ',') : '');
   const [error, setError] = useState<string | null>(null);
 
@@ -103,17 +122,12 @@ function PriceRow({ shop, productId, act }: PriceRowProps) {
     apply(Math.max(0.05, roundTo5Cents(base + delta)));
   };
 
-  const marginAtTip = tip - product.cost;
-
   return (
-    <div className={`product-row ${listed ? 'product-listed' : ''}`}>
+    <div className="product-row">
       <div className="product-info">
-        <span className="product-emoji" aria-hidden="true">{product.emoji}</span>
-        <div>
-          <div className="product-name">{product.name}</div>
-          <div className="muted small">
-            Einkauf {formatMoney(product.cost)} · Referenz {formatMoney(product.basePrice * loc.priceIndex)}
-          </div>
+        <div className="product-name">{product.name}</div>
+        <div className="muted small">
+          Einkauf {formatMoney(product.cost)}, Referenz {formatPrice(product.basePrice * loc.priceIndex)}
         </div>
       </div>
 
@@ -133,31 +147,188 @@ function PriceRow({ shop, productId, act }: PriceRowProps) {
           />
           <span className="euro">€</span>
           <button className="stepper" onClick={() => step(0.1)} aria-label={`${product.name}: Preis erhöhen`}>+</button>
-          <button className="btn btn-mini" onClick={() => apply(tip)}>
-            Tipp {tip.toFixed(2).replace('.', ',')} €
+          <button className="btn btn-mini btn-secondary" onClick={() => apply(tip)}>
+            Tipp {formatPrice(tip)}
           </button>
-          <button
-            className="btn btn-mini btn-ghost-danger"
-            onClick={() => act((s) => setPrice(s, shop.id, productId, null))}
-          >
+          <button className="btn btn-mini btn-ghost" onClick={() => act((s) => setPrice(s, shop.id, productId, null))}>
             Entfernen
           </button>
         </div>
       ) : (
         <div className="price-controls">
-          <span className="muted small">Tipp: {tip.toFixed(2).replace('.', ',')} €</span>
-          <button className="btn btn-mini btn-primary-outline" onClick={() => apply(tip)}>
+          <span className="muted small">Tipp: {formatPrice(tip)}</span>
+          <button
+            className="btn btn-mini btn-secondary"
+            disabled={slotsFull}
+            onClick={() => apply(tip)}
+          >
             Ins Regal legen
           </button>
         </div>
       )}
 
-      {listed && (
-        <div className="product-meta small">
-          <span>Marge bei Tipp: {formatMoney(marginAtTip)} pro Stück</span>
+      {error && <div className="inline-error small">{error}</div>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Live-Vorschau (A1)                                                  */
+/* ------------------------------------------------------------------ */
+
+function deltaText(value: number, current: number, unit: string, digits = 0): string {
+  const diff = value - current;
+  if (Math.abs(diff) < (digits === 0 ? 0.5 : 0.005)) return 'gleich';
+  const sign = diff > 0 ? '+' : '−';
+  const abs = Math.abs(diff);
+  const text = digits === 0 ? String(Math.round(abs)) : abs.toFixed(2).replace('.', ',');
+  return `${sign}${text}${unit ? ` ${unit}` : ''}`;
+}
+
+function deltaMoney(value: number, current: number): string {
+  const diff = value - current;
+  if (Math.abs(diff) < 0.005) return 'gleich';
+  return `${diff > 0 ? '+' : '−'}${formatMoney(Math.abs(diff))}`;
+}
+
+interface LivePreviewProps {
+  state: GameState;
+  shop: Shop;
+  act: Act;
+  current: ShopDayResult;
+}
+
+function LivePreview({ state, shop, act, current }: LivePreviewProps) {
+  const cfg = SHOP_TYPES[shop.type];
+  const [priceMult, setPriceMult] = useState(1);
+  const [decor, setDecor] = useState(shop.decor);
+  const [ownerDraft, setOwnerDraft] = useState(shop.ownerWorks);
+
+  useEffect(() => {
+    setPriceMult(1);
+    setDecor(shop.decor);
+    setOwnerDraft(shop.ownerWorks);
+  }, [shop.id, shop.decor, shop.ownerWorks, shop.prices]);
+
+  const next = previewShopWith(state, shop, { priceMultiplier: priceMult, decor, ownerWorks: ownerDraft });
+  const changed = priceMult !== 1 || decor !== shop.decor || ownerDraft !== shop.ownerWorks;
+
+  let decorCost = 0;
+  if (decor > shop.decor) {
+    for (let i = shop.decor; i < decor; i++) {
+      decorCost += decorUpgradeCost({ ...shop, decor: i }, state.tools) ?? 0;
+    }
+    decorCost = Math.round(decorCost * 100) / 100;
+  }
+  const canAfford = decor <= shop.decor || state.cash >= decorCost;
+
+  const apply = () => {
+    act((s) => {
+      let nextState = s;
+      if (priceMult !== 1) nextState = applyPriceMultiplier(nextState, shop.id, priceMult);
+      if (decor > shop.decor) {
+        for (let i = shop.decor; i < decor; i++) nextState = upgradeDecor(nextState, shop.id);
+      } else if (decor < shop.decor) {
+        for (let i = shop.decor; i > decor; i--) nextState = downgradeDecor(nextState, shop.id);
+      }
+      if (ownerDraft !== shop.ownerWorks) nextState = setOwnerWorks(nextState, shop.id, ownerDraft);
+      return nextState;
+    });
+  };
+
+  return (
+    <div className="preview">
+      <div className="subsection-head">
+        <h3>Live-Vorschau</h3>
+        <span className="muted small">Ziehen, Wirkung sehen, dann übernehmen.</span>
+      </div>
+
+      <div className="slider-row">
+        <label htmlFor={`price-${shop.id}`}>Preisniveau</label>
+        <input
+          id={`price-${shop.id}`}
+          type="range"
+          min={0.7}
+          max={1.3}
+          step={0.05}
+          value={priceMult}
+          onChange={(e) => setPriceMult(Number(e.target.value))}
+        />
+        <span className="slider-value">{Math.round(priceMult * 100)} %</span>
+      </div>
+
+      <div className="slider-row">
+        <label htmlFor={`decor-${shop.id}`}>Aufmachung</label>
+        <input
+          id={`decor-${shop.id}`}
+          type="range"
+          min={0}
+          max={cfg.maxDecor}
+          step={1}
+          value={decor}
+          onChange={(e) => setDecor(Number(e.target.value))}
+        />
+        <span className="slider-value">Stufe {decor}</span>
+      </div>
+
+      <div className="slider-row">
+        <label htmlFor={`owner-${shop.id}`}>Deine Schicht</label>
+        <label className="checkbox-row">
+          <input
+            id={`owner-${shop.id}`}
+            type="checkbox"
+            checked={ownerDraft}
+            onChange={(e) => setOwnerDraft(e.target.checked)}
+          />
+          <span className="small">Ich arbeite hier (kostet 1 Fokus am Tagesende)</span>
+        </label>
+        <span className="slider-value">{ownerDraft ? 'an' : 'aus'}</span>
+      </div>
+
+      <div className="preview-grid">
+        <div className="preview-stat">
+          <span className="stat-label">Kundenstrom</span>
+          <span className="preview-value">{Math.round(next.demand)}</span>
+          <span className="muted small">{deltaText(next.demand, current.demand, 'Kunden')}</span>
+        </div>
+        <div className="preview-stat">
+          <span className="stat-label">Zufriedenheit</span>
+          <span className="preview-value">{next.satisfaction} %</span>
+          <span className="muted small">{deltaText(next.satisfaction, current.satisfaction, '%')}</span>
+        </div>
+        <div className="preview-stat">
+          <span className="stat-label">Gewinn pro Tag</span>
+          <span className={`preview-value ${next.profit >= 0 ? '' : 'bad'}`}>{formatMoney(next.profit)}</span>
+          <span className="muted small">{deltaMoney(next.profit, current.profit)}</span>
+        </div>
+      </div>
+
+      {decor > shop.decor && (
+        <div className="muted small">
+          Aufmachung Stufe {decor} kostet {formatMoney(decorCost)}.
+          {!canAfford && <span className="bad"> Nicht genug Geld in der Kasse.</span>}
         </div>
       )}
-      {error && <div className="inline-error small">{error}</div>}
+      {decor < shop.decor && (
+        <div className="muted small">Zurückbauen bringt kein Geld zurück.</div>
+      )}
+
+      <div className="actions">
+        <button className="btn btn-primary btn-mini" disabled={!changed || !canAfford} onClick={apply}>
+          Übernehmen
+        </button>
+        <button
+          className="btn btn-ghost btn-mini"
+          disabled={!changed}
+          onClick={() => {
+            setPriceMult(1);
+            setDecor(shop.decor);
+            setOwnerDraft(shop.ownerWorks);
+          }}
+        >
+          Zurücksetzen
+        </button>
+      </div>
     </div>
   );
 }
@@ -178,230 +349,264 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
   const level = levelFromXp(state.xp);
   const preview = previewShopToday(state, shop);
   const usedSlots = listedProductIds(shop).length;
-  const totalSlots = slotsForShop(shop, state.skills);
+  const totalSlots = slotsForShop(shop, state.tools);
   const [confirmClose, setConfirmClose] = useState(false);
-  const nextDecor = decorUpgradeCost(shop);
-  const canUpgrade = shop.type === 'cart';
+  const [moveOpen, setMoveOpen] = useState(false);
+  const nextDecor = decorUpgradeCost(shop, state.tools);
+  const upgradeCost = upgradeCostFor(state, shop);
   const upgradeBlocked =
     level < SHOP_TYPES.shop.requiredLevel
       ? `Braucht Level ${SHOP_TYPES.shop.requiredLevel}`
-      : state.cash < cfg.upgradeCost
-        ? `Zu wenig Geld (${formatMoney(cfg.upgradeCost)} nötig)`
+      : state.cash < upgradeCost
+        ? `Zu wenig Geld (${formatMoney(upgradeCost)} nötig)`
         : null;
 
+  const voices = customerVoices(state, shop, preview);
+  const brake = mainBrake(state, shop, preview);
+
   return (
-    <section className="card shop-card">
-      <div className="shop-card-head">
-        <div className="shop-title">
-          <span className="shop-emoji" aria-hidden="true">{cfg.emoji}</span>
-          <div>
-            <h2>{shop.name}</h2>
-            <p className="muted small">{cfg.label} · {loc.name}</p>
-          </div>
+    <article className="panel shop-card">
+      <div className="shop-head">
+        <div>
+          <h2>{shop.name}</h2>
+          <div className="muted small">{cfg.label}, {loc.name}</div>
         </div>
-        <div className={`profit-pill ${preview.profit >= 0 ? 'good' : 'bad'}`}>
-          <span className="small">Prognose heute</span>
-          <strong>{formatMoney(preview.profit)}</strong>
+        <div className="shop-profit-wrap">
+          <div className={`shop-profit ${preview.profit >= 0 ? 'good' : 'bad'}`}>{formatMoney(preview.profit)}</div>
+          <div className="muted small">Prognose heute</div>
         </div>
       </div>
 
-      <div className="forecast-grid">
-        <div>
-          <span className="small muted">Umsatz</span>
-          <strong>{formatMoney(preview.revenue)}</strong>
-        </div>
-        <div>
-          <span className="small muted">Wareneinsatz</span>
-          <strong>{formatMoney(preview.cogs)}</strong>
-        </div>
-        <div>
-          <span className="small muted">Miete</span>
-          <strong>{formatMoney(preview.rent)}</strong>
-        </div>
-        <div>
-          <span className="small muted">Löhne</span>
-          <strong>{formatMoney(preview.wages)}</strong>
-        </div>
-        <div>
-          <span className="small muted">Deko-Unterhalt</span>
-          <strong>{formatMoney(preview.upkeep)}</strong>
-        </div>
-        <div>
-          <span className="small muted">Gewinn</span>
-          <strong className={preview.profit >= 0 ? 'good-text' : 'bad-text'}>{formatMoney(preview.profit)}</strong>
-        </div>
-      </div>
-
-      <div className="flow-row">
-        <span>Besucher <strong>{Math.round(preview.visitors)}</strong></span>
-        <span>Nachfrage <strong>{Math.round(preview.demand)}</strong></span>
-        <span>Kapazität <strong>{preview.capacity}</strong></span>
-        <span>Verkäufe <strong>{Math.round(preview.units)}</strong></span>
+      <div className="stat-line">
+        <span>Umsatz {formatMoney(preview.revenue)}</span>
+        <span>Verkäufe {Math.round(preview.units)} von {preview.capacity}</span>
+        <span>Zufriedenheit {preview.satisfaction} %</span>
+        <span>{preview.ownerWorked ? 'Du arbeitest' : preview.unstaffed ? 'Unbesetzt' : 'Personal läuft'}</span>
       </div>
 
       {preview.lostUnits > 0.5 && (
-        <div className="callout callout-warn">
-          <strong>{Math.round(preview.lostUnits)} Kunden gingen leer aus.</strong> Die Nachfrage ist größer als die Kapazität.
-          Mehr Personal, mehr Logistik oder ein Ausbau bringt zusätzliche Verkäufe. Oder du erhöhst den Preis.
-        </div>
-      )}
-      {preview.lostUnits <= 0.5 && preview.demand < preview.capacity * 0.9 && (
-        <div className="callout callout-info">
-          Die Nachfrage ist kleiner als deine Kapazität. Mehr Laufkundschaft am Standort, mehr Appeal (Deko, Verkauf-Skill)
-          oder ein etwas niedrigerer Preis bringt mehr Kunden. Ein größerer Betrieb lohnt sich hier erst mit mehr Nachfrage.
+        <div className="warn-line">
+          {Math.round(preview.lostUnits)} Verkäufe blieben liegen, weil die Kapazität nicht reichte.
         </div>
       )}
       {preview.unstaffed && (
-        <div className="callout callout-info">
-          Ohne deine Schicht und ohne Personal läuft der Betrieb nur mit 75 % Kapazität. Schalte deine Schicht ein
-          (kostet 1 Energie) oder stelle Personal ein.
+        <div className="warn-line">Niemand ist eingeteilt. Der Betrieb läuft nur mit 75 % Kapazität.</div>
+      )}
+
+      <div className="voices" aria-label="Kundenstimmen">
+        {voices.map((voice) => (
+          <div key={`${voice.type}-${voice.text}`} className="voice">
+            <span className="voice-label">{voice.label}</span>
+            <span>{voice.text}</span>
+          </div>
+        ))}
+      </div>
+
+      {state.tools.sales && (
+        <div className="mix-box">
+          <div className="subsection-head">
+            <h3>Kundenmix am Standort</h3>
+            <span className="muted small">Kundenblick</span>
+          </div>
+          {CUSTOMER_TYPES.map((type) => (
+            <div key={type.id} className="mix-row">
+              <span className="mix-label">{type.label}</span>
+              <div className="meter mix-meter">
+                <div className="meter-fill" style={{ width: `${Math.round(loc.mix[type.id] * 100)}%` }} />
+              </div>
+              <span className="mix-value">{Math.round(loc.mix[type.id] * 100)} %</span>
+            </div>
+          ))}
+          <div className="muted small">Hauptbremse: {brake.text}</div>
         </div>
       )}
 
-      <div className="shift-row">
-        <label className="switch">
-          <input
-            type="checkbox"
-            checked={shop.ownerWorks}
-            onChange={(e) => act((s) => setOwnerWorks(s, shop.id, e.target.checked))}
-          />
-          <span>
-            <strong>Ich arbeite heute hier</strong>
-            <span className="muted small block">Kostet 1 Energie, bringt +6 % Appeal und +10 % Kapazität.</span>
-          </span>
-        </label>
-        {shop.ownerWorks && state.energy < 1 && (
-          <span className="small warn-text">Keine Energie mehr übrig. Die Schicht fällt heute aus.</span>
-        )}
+      <LivePreview state={state} shop={shop} act={act} current={preview} />
+
+      <div className="subsection">
+        <div className="subsection-head">
+          <h3>Preise und Sortiment</h3>
+          <span className="muted small">Regalplätze: {usedSlots} von {totalSlots}</span>
+        </div>
+        {PRODUCTS.map((product) => (
+          <PriceRow key={product.id} state={state} shop={shop} productId={product.id} act={act} />
+        ))}
       </div>
 
-      <div className="shop-columns">
-        <div className="shop-block">
-          <div className="block-head">
-            <h3>Sortiment &amp; Preise</h3>
-            <span className="pill">{usedSlots} / {totalSlots} Regalplätze</span>
-          </div>
-          {PRODUCTS.map((p) => (
-            <PriceRow key={p.id} shop={shop} productId={p.id} act={act} />
-          ))}
-          <p className="muted small">
-            Jeder Kunde kauft ein Stück. Beliebtere Produkte bekommen mehr Anteil. Zu hohe Preise senken die Nachfrage.
-          </p>
+      <div className="subsection">
+        <div className="subsection-head">
+          <h3>Aufmachung und Personal</h3>
+          <span className="muted small">Belegschaft: {shop.staff.length} von {cfg.maxStaff}</span>
         </div>
-
-        <div className="shop-block">
-          <div className="block-head">
-            <h3>Aufmachung</h3>
-            <span className="pill">Stufe {shop.decor} / {cfg.maxDecor}</span>
+        <div className="row">
+          <div>
+            <div className="row-title">Aufmachung Stufe {shop.decor} von {cfg.maxDecor}</div>
+            <div className="muted small">Mehr Aufmachung zieht mehr Kunden an und hebt die Zufriedenheit.</div>
           </div>
-          <div className="decor-dots" aria-hidden="true">
-            {Array.from({ length: cfg.maxDecor }).map((_, i) => (
-              <span key={i} className={`decor-dot ${i < shop.decor ? 'on' : ''}`} />
-            ))}
-          </div>
-          <p className="small">
-            Jede Stufe bringt <strong>+7 % Appeal</strong> und kostet {formatMoney(cfg.upkeepPerDecorLevel)} / Tag Unterhalt.
-            Im Appeal steckt auch dein Verkauf-Skill ({(state.skills.sales * 6)} %) und der Service von Personal.
-          </p>
-          <div className="button-row">
-            <button
-              className="btn btn-secondary btn-small"
-              disabled={nextDecor === null}
-              onClick={() => act((s) => upgradeDecor(s, shop.id))}
-            >
-              {nextDecor === null ? 'Maximal ausgebaut' : `Aufwerten für ${formatMoney(nextDecor)}`}
-            </button>
+          <div className="actions">
+            {nextDecor !== null && (
+              <button
+                className="btn btn-secondary btn-mini"
+                onClick={() => act((s) => upgradeDecor(s, shop.id))}
+              >
+                Verbessern ({formatMoney(nextDecor)})
+              </button>
+            )}
             {shop.decor > 0 && (
-              <button className="btn btn-ghost btn-small" onClick={() => act((s) => downgradeDecor(s, shop.id))}>
-                Eine Stufe zurück
+              <button
+                className="btn btn-ghost btn-mini"
+                onClick={() => act((s) => downgradeDecor(s, shop.id))}
+              >
+                Zurückbauen
               </button>
             )}
           </div>
+        </div>
 
-          <div className="block-head block-gap">
-            <h3>Personal</h3>
-            <span className="pill">{shop.staff.length} / {cfg.maxStaff}</span>
+        {shop.staff.map((member) => (
+          <div key={member.id} className="row">
+            <div>
+              <div className="row-title">{member.name}</div>
+              <div className="muted small">
+                {getStaffTier(member.tier).label}, {formatMoney(getStaffTier(member.tier).wage)} Lohn pro Tag
+              </div>
+            </div>
+            <button
+              className="btn btn-ghost btn-mini"
+              onClick={() => act((s) => fireStaff(s, shop.id, member.id))}
+            >
+              Entlassen
+            </button>
           </div>
-          {shop.staff.length === 0 && (
-            <p className="muted small">Noch niemand eingestellt. Personal arbeitet jeden Tag automatisch.</p>
-          )}
-          <ul className="staff-list">
-            {shop.staff.map((member) => {
-              const tier = getStaffTier(member.tier);
-              return (
-                <li key={member.id}>
-                  <span>
-                    <strong>{member.name}</strong> <span className="muted small">{tier.label}</span>
-                    <span className="muted small block">
-                      {formatMoney(tier.wage)} / Tag · +{tier.capacityBonus} Kapazität · +{Math.round(tier.serviceBonus * 100)} % Service
-                    </span>
-                  </span>
-                  <button className="btn btn-ghost btn-small" onClick={() => act((s) => fireStaff(s, shop.id, member.id))}>
-                    Entlassen
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="hire-grid">
+        ))}
+
+        {shop.staff.length < cfg.maxStaff && (
+          <div className="actions hire-actions">
             {STAFF_TIERS.map((tier) => (
               <button
                 key={tier.tier}
-                className="btn btn-secondary btn-small hire-btn"
-                disabled={shop.staff.length >= cfg.maxStaff}
+                className="btn btn-secondary btn-mini"
                 onClick={() => act((s) => hireStaff(s, shop.id, tier.tier))}
               >
-                {tier.label} einstellen
-                <span className="muted small block">
-                  {formatMoney(tier.hireCost)} einmalig · {formatMoney(tier.wage)} / Tag
-                </span>
+                {tier.label} einstellen ({formatMoney(tier.hireCost)}, {formatMoney(tier.wage)}/Tag)
               </button>
             ))}
           </div>
-        </div>
+        )}
       </div>
 
-      <div className="shop-footer">
-        <div className="shop-footer-left">
-          {canUpgrade && (
+      <div className="subsection">
+        <div className="subsection-head">
+          <h3>Standort und Umbau</h3>
+        </div>
+        {shop.type === 'cart' && (
+          <div className="row">
+            <div>
+              <div className="row-title">Umbau zum Laden</div>
+              <div className="muted small">
+                Mehr Kapazität, mehr Regalplätze, mehr Personal.
+                {upgradeBlocked ? ` ${upgradeBlocked}.` : ` Kostet ${formatMoney(upgradeCost)}.`}
+              </div>
+            </div>
             <button
-              className="btn btn-primary-outline"
+              className="btn btn-secondary btn-mini"
               disabled={upgradeBlocked !== null}
-              title={upgradeBlocked ?? undefined}
               onClick={() => act((s) => upgradeShopToLaden(s, shop.id))}
             >
-              {SHOP_TYPES.shop.emoji} Zum Laden ausbauen ({formatMoney(cfg.upgradeCost)})
+              Ausbauen
             </button>
-          )}
-          {canUpgrade && upgradeBlocked && <span className="muted small">{upgradeBlocked}</span>}
+          </div>
+        )}
+
+        <div className="row">
+          <div>
+            <div className="row-title">Standort wechseln</div>
+            <div className="muted small">
+              Umzug kostet {formatMoney(cfg.moveCost)}. Die Preise werden am neuen Standort auf den Tipp gesetzt.
+            </div>
+          </div>
+          <button className="btn btn-secondary btn-mini" onClick={() => setMoveOpen((v) => !v)}>
+            {moveOpen ? 'Schließen' : 'Standorte ansehen'}
+          </button>
         </div>
-        <div className="shop-footer-right">
+
+        {moveOpen && (
+          <div className="move-list">
+            {LOCATIONS.filter((l) => l.id !== shop.locationId && !state.shops.some((s) => s.locationId === l.id)).map((target) => {
+              const prices: Record<string, number> = {};
+              for (const id of listedProductIds(shop)) prices[id] = suggestedPrice(getProduct(id), target);
+              const hypothetical: Shop = { ...shop, locationId: target.id, prices };
+              const res = simulateShopDay(state, hypothetical, { ownerWorked: shop.ownerWorks && state.focus > 0 });
+              return (
+                <div key={target.id} className="location-row">
+                  <div>
+                    <div className="row-title">{target.name}</div>
+                    <div className="muted small">
+                      Miete {formatMoney(target.rent)}/Tag, Laufkundschaft {target.footTraffic}
+                    </div>
+                  </div>
+                  <div className="row-right">
+                    <div className={`row-value ${res.profit >= 0 ? 'good' : 'bad'}`}>{formatMoney(res.profit)}/Tag</div>
+                    <button
+                      className="btn btn-secondary btn-mini"
+                      onClick={() => {
+                        act((s) => moveShop(s, shop.id, target.id));
+                        setMoveOpen(false);
+                      }}
+                    >
+                      Umziehen ({formatMoney(cfg.moveCost)})
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="row">
+          <div>
+            <div className="row-title">Betrieb schließen</div>
+            <div className="muted small">Der Betrieb wird gelöscht. Die Kasse bleibt, wie sie ist.</div>
+          </div>
           {confirmClose ? (
-            <>
-              <span className="small">Betrieb wirklich schließen? Es gibt kein Geld zurück.</span>
+            <div className="actions">
               <button
-                className="btn btn-small btn-danger"
-                onClick={() => {
-                  act((s) => closeShop(s, shop.id));
-                  setConfirmClose(false);
-                }}
+                className="btn btn-danger btn-mini"
+                onClick={() => act((s) => closeShop(s, shop.id))}
               >
-                Ja, schließen
+                Wirklich schließen
               </button>
-              <button className="btn btn-small btn-ghost" onClick={() => setConfirmClose(false)}>Abbrechen</button>
-            </>
+              <button className="btn btn-ghost btn-mini" onClick={() => setConfirmClose(false)}>Abbrechen</button>
+            </div>
           ) : (
-            <button className="link-btn danger" onClick={() => setConfirmClose(true)}>Betrieb schließen</button>
+            <button className="btn btn-ghost btn-mini" onClick={() => setConfirmClose(true)}>Schließen</button>
           )}
         </div>
       </div>
-    </section>
+    </article>
   );
 }
 
 /* ------------------------------------------------------------------ */
 /* Neuer Betrieb                                                       */
 /* ------------------------------------------------------------------ */
+
+function forecastFor(state: GameState, type: ShopType, loc: Location): ShopDayResult {
+  const prices: Record<string, number> = {};
+  for (const id of STARTER_PRODUCTS[type]) prices[id] = suggestedPrice(getProduct(id), loc);
+  const hypothetical: Shop = {
+    id: 'preview',
+    name: 'Vorschau',
+    type,
+    locationId: loc.id,
+    decor: 0,
+    prices,
+    staff: [],
+    ownerWorks: true,
+    openedOnDay: state.day,
+  };
+  return simulateShopDay(state, hypothetical, { ownerWorked: state.focus > 0 });
+}
 
 interface NewShopProps {
   state: GameState;
@@ -410,116 +615,71 @@ interface NewShopProps {
 }
 
 function NewShopSection({ state, act, shopLimit }: NewShopProps) {
-  const [type, setType] = useState<ShopType>('cart');
-  const cfg = SHOP_TYPES[type];
   const level = levelFromXp(state.xp);
-  const shopsFull = state.shops.length >= shopLimit;
-  const levelTooLow = level < cfg.requiredLevel;
-
-  const estimate = (loc: Location): number => {
-    const starterIds = STARTER_PRODUCTS[type];
-    const probe: Shop = {
-      id: `probe-${loc.id}`,
-      name: 'Probe',
-      type,
-      locationId: loc.id,
-      decor: 0,
-      prices: Object.fromEntries(starterIds.map((id) => [id, suggestedPrice(getProduct(id), loc)])),
-      staff: [],
-      ownerWorks: false,
-      openedOnDay: state.day,
-    };
-    const probeState: GameState = { ...state, shops: [...state.shops, probe] };
-    return simulateShopDay(probeState, probe, { ownerWorked: state.energy > 0 }).profit;
-  };
+  const atLimit = state.shops.length >= shopLimit;
+  const freeLocations = LOCATIONS.filter((l) => !state.shops.some((s) => s.locationId === l.id));
 
   return (
-    <section className="card new-shop-card">
-      <div className="section-head">
-        <h2>Neuen Betrieb eröffnen</h2>
-        <span className="pill">{state.shops.length} / {shopLimit} Betriebe</span>
+    <section className="panel">
+      <div className="panel-head">
+        <h2>Neuer Betrieb</h2>
+        <span className="muted small">Betriebe: {state.shops.length} von {shopLimit}</span>
       </div>
 
-      <div className="type-switch">
-        {(['cart', 'shop'] as ShopType[]).map((t) => {
-          const c = SHOP_TYPES[t];
-          return (
-            <button
-              key={t}
-              className={`type-option ${type === t ? 'active' : ''}`}
-              onClick={() => setType(t)}
-            >
-              <span className="type-emoji" aria-hidden="true">{c.emoji}</span>
-              <span>
-                <strong>{c.label}</strong>
-                <span className="muted small block">
-                  {formatMoney(c.setupCost)} · {c.baseCapacity} Kapazität · {c.baseSlots} Regale · ab Level {c.requiredLevel}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {shopsFull && (
-        <div className="callout callout-info">
-          Du hast die maximale Zahl an Betrieben für Level {level} erreicht. Ab Level 5 sind zwei Betriebe erlaubt, ab Level 8 drei.
-        </div>
-      )}
-      {!shopsFull && levelTooLow && (
-        <div className="callout callout-info">
-          {cfg.label} braucht Charakterlevel {cfg.requiredLevel}. Verdiene XP mit Aufträgen und deinem ersten Kramstand.
-        </div>
-      )}
-
-      <div className="location-grid">
-        {LOCATIONS.map((loc) => {
-          const occupied = state.shops.find((s) => s.locationId === loc.id);
-          const tooPoor = state.cash < cfg.setupCost;
-          const disabledReason = shopsFull
-            ? 'Maximale Betriebszahl erreicht'
-            : levelTooLow
-              ? `Braucht Level ${cfg.requiredLevel}`
-              : occupied
-                ? 'Hier hast du schon einen Betrieb'
-                : tooPoor
-                  ? 'Nicht genug Geld'
-                  : null;
-          const est = estimate(loc);
-          return (
-            <article key={loc.id} className={`location-card ${occupied ? 'occupied' : ''}`}>
-              <div className="location-head">
-                <h3>{loc.name}</h3>
-                {occupied && <span className="pill">Dein Betrieb</span>}
+      {atLimit ? (
+        <p className="muted">
+          Du hast die maximale Zahl an Betrieben für dein Level erreicht.
+          {level < 5 ? ' Ab Level 5 darfst du einen zweiten Betrieb eröffnen.' : level < 8 ? ' Ab Level 8 darfst du einen dritten Betrieb eröffnen.' : ''}
+        </p>
+      ) : (
+        <>
+          <p className="muted">
+            Kramstand: {formatMoney(SHOP_TYPES.cart.setupCost)}. Laden: {formatMoney(SHOP_TYPES.shop.setupCost)}, ab Level {SHOP_TYPES.shop.requiredLevel}.
+            Die Prognose rechnet mit Tipp-Preisen, ohne Aufmachung und mit deiner Schicht.
+          </p>
+          {freeLocations.map((loc) => {
+            const cartRes = forecastFor(state, 'cart', loc);
+            const shopRes = level >= SHOP_TYPES.shop.requiredLevel ? forecastFor(state, 'shop', loc) : null;
+            return (
+              <div key={loc.id} className="location-row">
+                <div>
+                  <div className="row-title">{loc.name}</div>
+                  <div className="muted small">{loc.blurb}</div>
+                  <div className="muted small">
+                    Miete {formatMoney(loc.rent)}/Tag, Laufkundschaft {loc.footTraffic}, Preisniveau {Math.round(loc.priceIndex * 100)} %
+                  </div>
+                </div>
+                <div className="location-actions">
+                  <div className="muted small">
+                    Kramstand: <strong className={cartRes.profit >= 0 ? 'good' : 'bad'}>{formatMoney(cartRes.profit)}/Tag</strong>
+                  </div>
+                  {shopRes && (
+                    <div className="muted small">
+                      Laden: <strong className={shopRes.profit >= 0 ? 'good' : 'bad'}>{formatMoney(shopRes.profit)}/Tag</strong>
+                    </div>
+                  )}
+                  <div className="actions">
+                    <button
+                      className="btn btn-secondary btn-mini"
+                      onClick={() => act((s) => openShop(s, 'cart', loc.id))}
+                    >
+                      Kramstand eröffnen ({formatMoney(SHOP_TYPES.cart.setupCost)})
+                    </button>
+                    {shopRes && (
+                      <button
+                        className="btn btn-secondary btn-mini"
+                        onClick={() => act((s) => openShop(s, 'shop', loc.id))}
+                      >
+                        Laden eröffnen ({formatMoney(SHOP_TYPES.shop.setupCost)})
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
-              <p className="muted small">{loc.blurb}</p>
-              <dl className="location-stats">
-                <div><dt>Laufkundschaft</dt><dd>{loc.footTraffic}</dd></div>
-                <div><dt>Miete / Tag</dt><dd>{formatMoney(loc.rent)}</dd></div>
-                <div><dt>Preisniveau</dt><dd>{Math.round(loc.priceIndex * 100)} %</dd></div>
-                <div><dt>Konkurrenz</dt><dd>{loc.competition.toFixed(1)}</dd></div>
-              </dl>
-              <div className="location-foot">
-                <span className="small">
-                  Prognose <strong className={est >= 0 ? 'good-text' : 'bad-text'}>{formatMoney(est)}</strong> / Tag
-                </span>
-                <button
-                  className="btn btn-small btn-primary"
-                  disabled={disabledReason !== null}
-                  title={disabledReason ?? undefined}
-                  onClick={() => act((s) => openShop(s, type, loc.id))}
-                >
-                  Eröffnen
-                </button>
-              </div>
-              {disabledReason && <span className="muted small block disabled-reason">{disabledReason}</span>}
-            </article>
-          );
-        })}
-      </div>
-      <p className="muted small">
-        Prognose bei Startpreisen (Tipp-Preise), ohne Deko und Personal. Miete und Nachfrage hängen vom Standort ab.
-      </p>
+            );
+          })}
+        </>
+      )}
     </section>
   );
 }
