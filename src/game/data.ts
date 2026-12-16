@@ -5,6 +5,8 @@ import type {
   Location,
   Product,
   ProjectInfo,
+  RoasteryQuality,
+  RoasteryRoast,
   ShopTypeConfig,
   SkillId,
   StaffTier,
@@ -348,6 +350,29 @@ export const ONBOARDING_STEPS: { title: string; tab: 'overview' | 'shops' | 'job
 export const STARTER_PRODUCTS: Record<'cart' | 'shop', string[]> = {
   cart: ['coffee', 'pastry'],
   shop: ['coffee', 'pastry', 'sandwich', 'lemonade'],
+};
+
+/** D2: Nebenbetrieb Rösterei. Liefert eigenen Kaffee für die eigenen Betriebe. */
+export const ROASTERY: {
+  setupCost: number;
+  requiredLevel: number;
+  quantities: number[];
+  qualities: { id: RoasteryQuality; label: string; cost: number; appealBonus: number }[];
+  roasts: { id: RoasteryRoast; label: string; costFactor: number; appealBonus: number }[];
+} = {
+  setupCost: 750,
+  requiredLevel: 4,
+  quantities: [20, 40, 60],
+  qualities: [
+    { id: 'einfach', label: 'Einfach', cost: 0.65, appealBonus: 0 },
+    { id: 'fein', label: 'Fein', cost: 0.8, appealBonus: 0.02 },
+    { id: 'premium', label: 'Premium', cost: 1.15, appealBonus: 0.04 },
+  ],
+  roasts: [
+    { id: 'hell', label: 'Hell', costFactor: 0.95, appealBonus: 0 },
+    { id: 'mittel', label: 'Mittel', costFactor: 1.0, appealBonus: 0.01 },
+    { id: 'dunkel', label: 'Dunkel', costFactor: 1.1, appealBonus: 0.02 },
+  ],
 };
 
 /** A3: Sichtbarer Umbau. Jede Stufe der Aufmachung ist ein konkretes Projekt. */

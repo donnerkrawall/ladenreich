@@ -1,6 +1,7 @@
 import { FOCUS_MAX, SKILL_IDS } from './data';
 import { advanceOffline, createInitialState, refreshFocus } from './engine';
-import type { ContactCard, DayReport, GameState, Shop, SkillId, WeeklyProjectStatus } from './types';
+import { ROASTERY } from './data';
+import type { ContactCard, DayReport, GameState, RoasteryState, Shop, SkillId, WeeklyProjectStatus } from './types';
 
 export const SAVE_KEY = 'ladenreich-save-v2';
 const LEGACY_KEY = 'ladenreich-save-v1';
@@ -76,6 +77,15 @@ export function normalizeState(raw: unknown, now: number = Date.now()): GameStat
     }
   }
 
+  let roastery: RoasteryState | null = null;
+  if (data.roastery && typeof data.roastery === 'object') {
+    const r = data.roastery as Partial<RoasteryState>;
+    const quantity = ROASTERY.quantities.includes(r.quantity as number) ? (r.quantity as number) : ROASTERY.quantities[0];
+    const quality = ROASTERY.qualities.some((q) => q.id === r.quality) ? (r.quality as RoasteryState['quality']) : 'einfach';
+    const roast = ROASTERY.roasts.some((x) => x.id === r.roast) ? (r.roast as RoasteryState['roast']) : 'mittel';
+    roastery = { quantity, quality, roast };
+  }
+
   const shops = (data.shops as Shop[]).map((s) => ({
     ...s,
     dayBoost:
@@ -101,6 +111,7 @@ export function normalizeState(raw: unknown, now: number = Date.now()): GameStat
     cards,
     jobStreak,
     weeklyProject,
+    roastery,
   };
   return state;
 }

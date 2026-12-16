@@ -130,6 +130,17 @@ export interface WeeklyProjectStatus {
   mode: 'self' | 'partner';
 }
 
+export type RoasteryQuality = 'einfach' | 'fein' | 'premium';
+export type RoasteryRoast = 'hell' | 'mittel' | 'dunkel';
+
+/** D2: Nebenbetrieb Rösterei. Drei Regler, liefert günstigeren Kaffee für eigene Betriebe. */
+export interface RoasteryState {
+  /** Tassen Kaffee, die die Rösterei pro Tag liefert */
+  quantity: number;
+  quality: RoasteryQuality;
+  roast: RoasteryRoast;
+}
+
 export interface Shop {
   id: string;
   name: string;
@@ -252,4 +263,6 @@ export interface GameState {
   jobStreak: Record<SkillId, number>;
   /** Wochenprojekt der laufenden Woche (D4) */
   weeklyProject: WeeklyProjectStatus | null;
+  /** Nebenbetrieb Rösterei (D2), null = noch nicht gebaut */
+  roastery: RoasteryState | null;
 }

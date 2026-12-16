@@ -3,6 +3,7 @@ import {
   CUSTOMER_TYPES,
   LOCATIONS,
   PRODUCTS,
+  ROASTERY,
   SHOP_TYPES,
   STAFF_TIERS,
   STARTER_PRODUCTS,
@@ -10,6 +11,7 @@ import {
 import {
   applyPriceMultiplier,
   cardInfo,
+  closeRoastery,
   closeShop,
   customerVoices,
   decorUpgradeCost,
@@ -26,13 +28,19 @@ import {
   listedProductIds,
   mainBrake,
   moveShop,
+  openRoastery,
   openShop,
   previewShopToday,
   previewShopWith,
   projectPlan,
+  roastCostPerCup,
+  roasteryAppealBonus,
+  roasteryCupsPerShop,
+  roasteryUnlockBlock,
   roundTo5Cents,
   setOwnerWorks,
   setPrice,
+  setRoastery,
   simulateShopDay,
   slotsForShop,
   suggestedPrice,
@@ -71,6 +79,8 @@ export function ShopsPanel({ state, act, onGo, shopLimit }: PanelProps) {
       {state.shops.map((shop) => (
         <ShopCard key={shop.id} state={state} shop={shop} act={act} />
       ))}
+
+      <RoasterySection state={state} act={act} />
 
       <NewShopSection state={state} act={act} shopLimit={shopLimit} />
     </div>
@@ -651,6 +661,117 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
         </div>
       </div>
     </article>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Rösterei (D2)                                                       */
+/* ------------------------------------------------------------------ */
+
+function RoasterySection({ state, act }: { state: GameState; act: Act }) {
+  const r = state.roastery;
+  const block = roasteryUnlockBlock(state);
+  const coffeeShops = state.shops.filter((s) => 'coffee' in s.prices).length;
+  const coffeeCost = getProduct('coffee').cost;
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>Rösterei</h2>
+        <span className="muted small">Nebenbetrieb ab Level {ROASTERY.requiredLevel}</span>
+      </div>
+      {!r ? (
+        <>
+          <p className="muted">
+            Eine eigene Rösterei liefert Kaffee an deine Betriebe. Jede Tasse kostet dich dann nur noch den Röstpreis statt {formatMoney(coffeeCost)}.
+            Mehr Qualität oder eine dunklere Röstung heben die Anziehung, kosten aber mehr pro Tasse.
+          </p>
+          <div className="row">
+            <div>
+              <div className="row-title">Rösterei eröffnen</div>
+              <div className="muted small">
+                Kostet {formatMoney(ROASTERY.setupCost)}. {block ?? 'Menge, Qualität und Röstung stellst du danach selbst ein.'}
+              </div>
+            </div>
+            <button
+              className="btn btn-secondary btn-mini"
+              disabled={block !== null}
+              onClick={() => act((s) => openRoastery(s))}
+            >
+              Rösterei eröffnen ({formatMoney(ROASTERY.setupCost)})
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="muted small">
+            Eigener Kaffee: {formatMoney(roastCostPerCup(r))} pro Tasse statt {formatMoney(coffeeCost)}. Anziehung +{Math.round(roasteryAppealBonus(r) * 100)} %.
+            Pro Betrieb mit Kaffee im Sortiment: {roasteryCupsPerShop(state)} Tassen am Tag ({coffeeShops} {coffeeShops === 1 ? 'Betrieb' : 'Betriebe'}).
+          </p>
+          <div className="row">
+            <div>
+              <div className="row-title">Menge</div>
+              <div className="muted small">Tassen pro Tag, geteilt auf deine Betriebe mit Kaffee</div>
+            </div>
+            <div className="actions">
+              {ROASTERY.quantities.map((q) => (
+                <button
+                  key={q}
+                  className={`btn btn-mini ${r.quantity === q ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => act((s) => setRoastery(s, { quantity: q }))}
+                >
+                  {q} Tassen
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="row">
+            <div>
+              <div className="row-title">Qualität</div>
+              <div className="muted small">Mehr Qualität kostet pro Tasse und zieht mehr Kunden an</div>
+            </div>
+            <div className="actions">
+              {ROASTERY.qualities.map((q) => (
+                <button
+                  key={q.id}
+                  className={`btn btn-mini ${r.quality === q.id ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => act((s) => setRoastery(s, { quality: q.id }))}
+                >
+                  {q.label} ({formatMoney(q.cost)})
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="row">
+            <div>
+              <div className="row-title">Röstung</div>
+              <div className="muted small">Dunkler kostet etwas mehr und hebt die Anziehung</div>
+            </div>
+            <div className="actions">
+              {ROASTERY.roasts.map((ro) => (
+                <button
+                  key={ro.id}
+                  className={`btn btn-mini ${r.roast === ro.id ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => act((s) => setRoastery(s, { roast: ro.id }))}
+                >
+                  {ro.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="muted small">
+            {coffeeShops === 0
+              ? 'Kein Betrieb hat Kaffee im Sortiment. Lege Kaffee in einem Betrieb ins Regal, damit die Rösterei wirkt.'
+              : `Wirkt in ${coffeeShops} ${coffeeShops === 1 ? 'Betrieb' : 'Betrieben'} mit Kaffee im Sortiment.`}
+          </div>
+          <div className="actions">
+            <button className="btn btn-ghost btn-mini" onClick={() => act((s) => closeRoastery(s))}>
+              Rösterei schließen
+            </button>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 

@@ -26,6 +26,7 @@ import {
   PRICE_SENSITIVITY,
   PRODUCTS,
   PROJECTS,
+  ROASTERY,
   SHOP_TYPES,
   STAFF_NAMES,
   STAFF_TIERS,
@@ -56,6 +57,7 @@ import type {
   Location,
   Product,
   ProjectInfo,
+  RoasteryState,
   Shop,
   ShopDayResult,
   ShopType,
@@ -200,6 +202,7 @@ export function createInitialState(now: number, playerName = 'Chef'): GameState 
     cards: [],
     jobStreak: { sales: 0, craft: 0, logistics: 0, finance: 0 },
     weeklyProject: null,
+    roastery: null,
   };
 }
 
@@ -375,7 +378,8 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
   const mix = locationMixForDay(loc, state.day);
   let visitors = effectiveVisitors(state, loc);
   if (shop.dayBoost === 'sales') visitors *= 1 + CARD_VISITOR_BONUS;
-  const appeal = shopAppeal(shop, ownerWorked);
+  const usesOwnRoast = !!state.roastery && 'coffee' in shop.prices && roasteryCupsPerShop(state) > 0;
+  const appeal = shopAppeal(shop, ownerWorked) + (usesOwnRoast && state.roastery ? roasteryAppealBonus(state.roastery) : 0);
   const capacity = shopCapacity(shop, state.tools, ownerWorked);
 
   const listed = listedProductIds(shop)
@@ -425,7 +429,15 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
 
   const units = lines.reduce((sum, l) => sum + l.units, 0);
   const revenue = round2(lines.reduce((sum, l) => sum + l.revenue, 0));
-  const cogs = round2(lines.reduce((sum, l) => sum + l.units * getProduct(l.productId).cost, 0));
+  let roastSaving = 0;
+  if (usesOwnRoast && state.roastery) {
+    const coffeeLine = lines.find((l) => l.productId === 'coffee');
+    if (coffeeLine) {
+      const cups = Math.min(coffeeLine.units, roasteryCupsPerShop(state));
+      roastSaving = round2(cups * (getProduct('coffee').cost - roastCostPerCup(state.roastery)));
+    }
+  }
+  const cogs = round2(lines.reduce((sum, l) => sum + l.units * getProduct(l.productId).cost, 0) - roastSaving);
   const rent = round2(loc.rent * (shop.dayBoost === 'finance' ? 1 - CARD_RENT_DISCOUNT : 1));
   const wages = round2(shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).wage, 0));
   const upkeep = round2(shop.decor * cfg.upkeepPerDecorLevel);
@@ -1001,6 +1013,64 @@ export function applyBrakeAction(state: GameState, action: BrakeAction): GameSta
     default:
       throw new Error('Unbekannte Aktion.');
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Nebenbetrieb Rösterei (D2)                                          */
+/* ------------------------------------------------------------------ */
+
+export function roastCostPerCup(r: RoasteryState): number {
+  const q = ROASTERY.qualities.find((x) => x.id === r.quality) ?? ROASTERY.qualities[0];
+  const ro = ROASTERY.roasts.find((x) => x.id === r.roast) ?? ROASTERY.roasts[0];
+  return round2(q.cost * ro.costFactor);
+}
+
+export function roasteryAppealBonus(r: RoasteryState): number {
+  const q = ROASTERY.qualities.find((x) => x.id === r.quality) ?? ROASTERY.qualities[0];
+  const ro = ROASTERY.roasts.find((x) => x.id === r.roast) ?? ROASTERY.roasts[0];
+  return round2(q.appealBonus + ro.appealBonus);
+}
+
+/** Wie viele Tassen eigener Kaffee jeder Betrieb mit Kaffee im Sortiment bekommt. */
+export function roasteryCupsPerShop(state: GameState): number {
+  if (!state.roastery) return 0;
+  const coffeeShops = state.shops.filter((s) => 'coffee' in s.prices).length;
+  if (coffeeShops === 0) return 0;
+  return Math.floor(state.roastery.quantity / coffeeShops);
+}
+
+export function roasteryUnlockBlock(state: GameState): string | null {
+  if (state.roastery) return 'Die Rösterei ist schon offen.';
+  const level = levelFromXp(state.xp);
+  if (level < ROASTERY.requiredLevel) return `Die Rösterei braucht Level ${ROASTERY.requiredLevel}.`;
+  if (state.cash < ROASTERY.setupCost) {
+    return `Nicht genug Geld. Die Rösterei kostet ${formatMoney(ROASTERY.setupCost)}.`;
+  }
+  return null;
+}
+
+export function openRoastery(state: GameState): GameState {
+  const block = roasteryUnlockBlock(state);
+  if (block) throw new Error(block);
+  return {
+    ...state,
+    cash: round2(state.cash - ROASTERY.setupCost),
+    roastery: { quantity: ROASTERY.quantities[0], quality: 'einfach', roast: 'mittel' },
+  };
+}
+
+export function setRoastery(state: GameState, patch: Partial<RoasteryState>): GameState {
+  if (!state.roastery) throw new Error('Du hast noch keine Rösterei. Eröffne sie zuerst.');
+  const next: RoasteryState = { ...state.roastery, ...patch };
+  if (!ROASTERY.quantities.includes(next.quantity)) throw new Error('Diese Menge geht nicht.');
+  if (!ROASTERY.qualities.some((q) => q.id === next.quality)) throw new Error('Diese Qualität gibt es nicht.');
+  if (!ROASTERY.roasts.some((r) => r.id === next.roast)) throw new Error('Diese Röstung gibt es nicht.');
+  return { ...state, roastery: next };
+}
+
+export function closeRoastery(state: GameState): GameState {
+  if (!state.roastery) throw new Error('Du hast keine Rösterei.');
+  return { ...state, roastery: null };
 }
 
 /* ------------------------------------------------------------------ */
