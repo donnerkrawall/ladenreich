@@ -50,6 +50,7 @@ import type {
   CustomerVoice,
   DailyGoal,
   DayReport,
+  ExtraToolId,
   GameState,
   JobMode,
   JobResult,
@@ -203,6 +204,7 @@ export function createInitialState(now: number, playerName = 'Chef'): GameState 
     jobStreak: { sales: 0, craft: 0, logistics: 0, finance: 0 },
     weeklyProject: null,
     roastery: null,
+    extraTools: { marginEye: false },
   };
 }
 
@@ -977,6 +979,26 @@ export function fireStaff(state: GameState, shopId: string, staffId: string): Ga
       s.id === shopId ? { ...s, staff: s.staff.filter((m) => m.id !== staffId) } : s,
     ),
   };
+}
+
+/** Runde 4: Weitere Werkzeuge. Jedes kostet 1 Werkzeugpunkt. */
+export function unlockExtraTool(state: GameState, id: ExtraToolId): GameState {
+  if (state.extraTools[id]) throw new Error('Dieses Werkzeug hast du schon.');
+  if (state.skillPoints < 1) throw new Error('Kein Werkzeugpunkt übrig. Steige im Level auf.');
+  let next: GameState = {
+    ...state,
+    skillPoints: state.skillPoints - 1,
+    extraTools: { ...state.extraTools, [id]: true },
+  };
+  next = advanceOnboarding(next, 4);
+  return next;
+}
+
+/** Marge pro Stück = Preis minus Einkaufspreis. */
+export function marginFor(state: GameState, shopId: string, productId: string): number | null {
+  const shop = state.shops.find((s) => s.id === shopId);
+  if (!shop || typeof shop.prices[productId] !== 'number') return null;
+  return round2(shop.prices[productId] - getProduct(productId).cost);
 }
 
 export function unlockTool(state: GameState, skill: SkillId): GameState {

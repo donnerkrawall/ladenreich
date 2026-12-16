@@ -1,4 +1,5 @@
-import { unlockTool, xpProgress, xpThresholdForLevel } from '../game/engine';
+import { EXTRA_TOOLS } from '../game/data';
+import { unlockExtraTool, unlockTool, xpProgress, xpThresholdForLevel } from '../game/engine';
 import type { GameState, ToolInfo } from '../game/types';
 
 type Act = (mutator: (state: GameState) => GameState) => void;
@@ -52,6 +53,41 @@ export function SkillsPanel({ state, act, tools }: Props) {
                       className="btn btn-secondary btn-mini"
                       disabled={state.skillPoints < 1}
                       onClick={() => act((s) => unlockTool(s, tool.id))}
+                    >
+                      Freischalten
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Weitere Werkzeuge</h2>
+          <span className="muted small">Jedes kostet 1 Werkzeugpunkt</span>
+        </div>
+        <div className="tool-list">
+          {EXTRA_TOOLS.map((tool) => {
+            const owned = state.extraTools[tool.id];
+            return (
+              <div key={tool.id} className="tool-row">
+                <div>
+                  <div className="tool-branch">{tool.branch}</div>
+                  <div className="tool-name">{tool.name}</div>
+                  <p className="muted small">{tool.description}</p>
+                  <p className="small tool-effect">{tool.effect}</p>
+                </div>
+                <div className="tool-action">
+                  {owned ? (
+                    <span className="good small">Freigeschaltet</span>
+                  ) : (
+                    <button
+                      className="btn btn-secondary btn-mini"
+                      disabled={state.skillPoints < 1}
+                      onClick={() => act((s) => unlockExtraTool(s, tool.id))}
                     >
                       Freischalten
                     </button>

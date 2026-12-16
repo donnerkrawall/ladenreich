@@ -86,6 +86,12 @@ export function normalizeState(raw: unknown, now: number = Date.now()): GameStat
     roastery = { quantity, quality, roast };
   }
 
+  const extraTools = { marginEye: false };
+  if (data.extraTools && typeof data.extraTools === 'object') {
+    const rawExtra = data.extraTools as Partial<typeof extraTools>;
+    extraTools.marginEye = rawExtra.marginEye === true;
+  }
+
   const shops = (data.shops as Shop[]).map((s) => ({
     ...s,
     dayBoost:
@@ -112,6 +118,7 @@ export function normalizeState(raw: unknown, now: number = Date.now()): GameStat
     jobStreak,
     weeklyProject,
     roastery,
+    extraTools,
   };
   return state;
 }

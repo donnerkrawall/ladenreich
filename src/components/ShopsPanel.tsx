@@ -142,6 +142,7 @@ function PriceRow({ state, shop, productId, act }: PriceRowProps) {
         <div className="product-name">{product.name}</div>
         <div className="muted small">
           Einkauf {formatMoney(product.cost)}, Referenz {formatPrice(product.basePrice * loc.priceIndex)}
+          {listed && state.extraTools.marginEye ? `, Marge ${formatMoney(current - product.cost)} pro Stück` : ''}
         </div>
       </div>
 

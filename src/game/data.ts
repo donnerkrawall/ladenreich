@@ -1,6 +1,7 @@
 import type {
   CityEvent,
   CustomerTypeId,
+  ExtraToolId,
   JobType,
   Location,
   Product,
@@ -99,6 +100,22 @@ export const TOOLS: ToolInfo[] = [
     branch: 'Finanzen',
     description: 'Du siehst sofort, wo Geld liegen bleibt.',
     effect: 'Der Feierabendbericht nennt die Bremse in Euro und mit Knopf.',
+  },
+];
+
+export const EXTRA_TOOLS: {
+  id: ExtraToolId;
+  branch: string;
+  name: string;
+  description: string;
+  effect: string;
+}[] = [
+  {
+    id: 'marginEye',
+    branch: 'Verkauf',
+    name: 'Preisblick',
+    description: 'Du siehst bei jedem Produkt, was nach dem Einkauf übrig bleibt.',
+    effect: 'Zeigt bei jedem Produkt im Regal die Marge pro Stück.',
   },
 ];
 
