@@ -1,5 +1,53 @@
 # Fortschritt
 
+## Runde 3 (16.12.2026, Nacht) – v0.3
+
+### Was fertig ist
+
+**A3 Sichtbarer Umbau**
+- Statt anonymer Aufmachungsstufen gibt es konkrete Projekte: Kramstand mit Kreidetafel, Sitzbank, Sonnenschirm; Laden mit Kreidetafel, Sitzbank, Pflanzenkübel, Glasaufsatz an der Theke, warmer Beleuchtung.
+- Jedes Projekt zeigt Beschreibung, Kosten (mit Handwerk 15 % weniger), Gewinn pro Tag vorher → nachher und Payback in Tagen. Gebaute Projekte stehen oben, das nächste mit Knopf „Bauen“, spätere als Ausblick. Das letzte Projekt lässt sich zurückbauen.
+
+**B2 Kontaktkarten**
+- Erfolgreiche Aufträge bauen je Zweig einen Kontaktstand auf. Bei 2 erfolgreichen Aufträgen gibt es eine Karte.
+- Karten werden im Betrieb eingesetzt und gelten für genau einen Tagesabschluss: Stammkunden-Tipp (+25 % Kundenstrom), Bauhilfe (+10 % Anziehung), Extra-Lieferung (+20 % Kapazität), Mietnachlass (−20 % Miete). Danach wird die Karte verbraucht.
+- Auftragsbrett zeigt den Kontaktstand und einsatzbereite Karten; das Betriebspanel zeigt den aktiven Effekt.
+
+**D3 Stadtpuls**
+- Ein Event pro Woche (Tag 4, 11, 18, 25 …), Motto wechselt wöchentlich: Wochenmarkt-Fest, Bürofrühstück, Campusfest, Hafenfest.
+- An ein bis zwei Standorten: 30 % mehr Kundenstrom und verschobener Kundenmix (z. B. mehr Eilige und Schnäppchenjäger beim Marktfest).
+- Am Event-Tag: jeder Auftrag +6 € und +4 XP extra. Die Übersicht kündigt das Event mit Tagen Vorlauf an; der Betrieb zeigt einen Hinweis, wenn er am Event-Standort liegt.
+
+**D4 Wochenprojekt**
+- Ein Stadtauftrag pro Woche, rotierend: Stadtfest am Markt (Gebäck), Bürowoche (Kaffee), Schulfest (Limonade), Stadtlauf (Sandwich).
+- Zwei Wege: selbst liefern (Einkauf wird abgezogen, mehr Gewinn und 25 XP, Ware muss in einem Betrieb im Sortiment sein) oder Partner beauftragen (Gebühr, weniger Gewinn, 10 XP). Die Übersicht zeigt Bedarf, Frist und beide Beträge.
+
+**Export/Import**
+- In der Fußzeile: „Exportieren“ zeigt den Spielstand als Text zum Kopieren, „Importieren“ liest ihn wieder ein. Ungültiger Text wird mit klarer Meldung abgelehnt. Alte Spielstände werden beim Laden um die neuen Felder ergänzt.
+- Version auf 0.3.0 gesetzt (Oberfläche zeigt „Prototyp 0.3“).
+
+### Was getestet wurde
+
+- `npx tsc --noEmit`: bestanden.
+- `npm test`: **81 Tests bestanden** (4 Dateien). Neu in `src/game/round3.test.ts`: Umbau-Projekte (Status, Kosten, Payback, Handwerk-Rabatt), Kontaktkarten (Entstehung, Wirkung, Verbrauch nach einem Tag, nur einmal), Stadtpuls (Ankündigung, Aktivierung Tag 4, Mix-Summe 1, mehr Kunden, Auftragszuschlag), Wochenprojekt (selbst vs. Partner, Sortimentspflicht, einmal pro Woche), Export/Import (Rundreise, kaputter Text, alte Spielstände).
+- `npm run build`: bestanden (JS ca. 292 kB, gzip ca. 89 kB; CSS unverändert ca. 12 kB).
+- **Browser-Durchlauf** auf der Vorschau (Port 3000), Midgame-Stand Tag 4 (Event-Tag): Übersicht zeigt Stadtpuls „Wochenmarkt-Fest“ und Wochenprojekt; „Selbst liefern“ bringt 694 € Kasse und markiert das Projekt als erledigt. Betriebe: Umbau-Projekte, Kontaktkarte „Stammkunden-Tipp“ einsetzen → „Aktiv: Stammkunden-Tipp“; Sitzbank bauen → „Sitzbank (gebaut)“; Event-Hinweis sichtbar. Aufträge: Eventzuschlag und Kontaktstand sichtbar. Export ergab 757 Zeichen; kaputter Import → „Der Text ist kein gültiger Spielstand.“; guter Import → „Spielstand geladen.“. Mobil bei 390 px: kein horizontaler Überlauf (Inhaltsbreite 375 px).
+- Hinweis: Beim Kramstand am Markt bringt die Sitzbank bei voller Kapazität keinen höheren Gewinn; das Panel zeigt dann ehrlich „Gewinn pro Tag: X → X“ ohne Payback.
+
+### Was gepusht wurde
+
+- Alle Quell-, Test- und Doku-Dateien (Stand v0.3) auf `main` in `donnerkrawall/ladenreich`, dazu `package.json` 0.3.0. `package-lock.json` und die Screenshots werden von den Workflows nachgezogen.
+
+### Was als Nächstes kommt
+
+1. Mehr Werkzeuge pro Zweig (max. 3) und Meisterwege ab Level 4.
+2. D2 Nebenbetrieb Rösterei.
+3. D1 Filialleitung (zweiter Standort mit Leitplanken).
+4. E1 NPC-Konkurrenz.
+5. Lieferketten und tieferes Wirtschaftssystem (erst nach der Demo).
+
+---
+
 ## Runde 2 (16.12.2026, Abend) – v0.2
 
 ### Was fertig ist
@@ -23,24 +71,13 @@
 
 - `npm run typecheck`: bestanden.
 - `npm test`: **68 Tests bestanden** (3 Dateien).
-  - Engine: Level, Fokusregeneration, Auftragsbrett (sicher/riskant/Fehlschlag/kein Fokus/falscher Auftrag), Betriebe, Preise, Regalplätze, Logistik-Platz, Aufmachung mit Handwerk-Rabatt, Personal, Umbau, Umzug, Werkzeuge, Simulation, Kundenstimmen, Live-Vorschau, Tagesabschluss, Tagesziele, Offline, Speichern und v1→v2-Migration.
-  - Balance: Freelancing max. 62,40 €/Tag im Erwartungswert unter Kramstand 111,64 €/Tag; eigene Schicht > vierter Auftrag; Tipp-Preise +43 %; Standortvergleich; Laden Altstadt 308,27 €/Tag; Aushilfe lohnt sich; Payback 5,9 Tage; Werkzeuge ohne direkten Umsatzbonus; Tag 1 Level 3 erreichbar; 30-Tage-Simulation (Kramstand Tag 1, Level 5 Tag 5, Laden Tag 12, zweiter Laden Tag 23, Kasse 3.021 €, Level 13).
-  - Oberfläche: Startbildschirm und Onboarding, kompletter Durchlauf Auftrag → Kramstand → Tag abschließen → Tagesziel wählen → Speichern, Live-Vorschau-Regler mit Übernahme, Werkzeug freischalten.
 - `npm run build`: bestanden (JS ca. 278 kB, gzip ca. 85 kB; CSS ca. 12 kB, gzip ca. 3 kB).
 - **Browser-Durchlauf** auf der Vorschau (Port 3000): Start, zwei sichere Aufträge, Kramstand am Wochenmarkt, Sprechblase „Kein Platz!“, Preisregler 115 % (Kundenstrom −15, Zufriedenheit −18 %, Gewinn −11 €), Übernehmen (Preise 4,85 € / 3,50 €), Tag abschließen, Bericht mit Bremse, Tagesziel wählen. Danach Midgame-Stand geladen: Kundenmix, Standortwechsel zur Parkwiese (80 €, Prognose, Umbenennung), Kassenblick-Knopf „Aushilfe einstellen (45 €)“ im Bericht. Mobil bei 390 px ohne Überlauf geprüft.
-- Screenshots neu aufgenommen: `docs/screenshots/uebersicht-desktop.png`, `auftraege-desktop.png`, `betriebe-desktop.png`, `feierabend-desktop.png`, `charakter-desktop.png`, `uebersicht-mobil.png`, `betriebe-mobil.png`, `auftraege-mobil.png`.
+- Screenshots per CI erzeugt: `docs/screenshots/uebersicht-desktop.png`, `auftraege-desktop.png`, `betriebe-desktop.png`, `feierabend-desktop.png`, `charakter-desktop.png`, `uebersicht-mobil.png`, `betriebe-mobil.png`, `auftraege-mobil.png`.
 
 ### Was gepusht wurde
 
 - Alle Quell-, Test- und Dokumentationsdateien, `package-lock.json` und die Screenshots auf `main` in `donnerkrawall/ladenreich` (Stand v0.2).
-
-### Was als Nächstes kommt
-
-1. A3 Sichtbarer Umbau (konkrete Projekte mit Vorher/Nachher statt Deko-Stufe).
-2. B2 Kontaktkarten aus Aufträgen.
-3. D3 Stadtpuls (Event-Tag mit Ankündigung).
-4. D4 Wochenprojekt mit eigener Ware.
-5. Export/Import des Spielstands als Text.
 
 ---
 
@@ -49,4 +86,3 @@
 - Spielbarer Prototyp mit Engine, React-Oberfläche, 10 Standorten, 4 Produkten, Personal, Aufmachung, Umbau, Offline-Fortschritt, Speichern.
 - 61 Tests, Build erfolgreich, Browser-Durchlauf mit Offline-Test.
 - Design-Dokument, README, Roadmap, agent.md angelegt, GitHub-Repo `donnerkrawall/ladenreich` angelegt.
-- Offen geblieben und in Runde 2 nachgeholt: `package-lock.json` und Screenshots im Repo.

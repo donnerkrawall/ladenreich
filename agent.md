@@ -2,7 +2,7 @@
 
 ## Projekt
 
-Ladenreich ist ein Browser-Wirtschaftsspiel (React 19, TypeScript 7, Vite 8, Vitest 5). Ein Spieltag entspricht 24 Stunden Echtzeit. Der Spielstand liegt im `localStorage` (`ladenreich-save-v2`), alte v1-Spielstände werden übernommen.
+Ladenreich ist ein Browser-Wirtschaftsspiel (React 19, TypeScript 7, Vite 8, Vitest 5). Ein Spieltag entspricht 24 Stunden Echtzeit. Der Spielstand liegt im `localStorage` (`ladenreich-save-v2`), alte v1-Spielstände werden übernommen. Version 0.3.
 
 ## Regeln
 
@@ -13,8 +13,9 @@ Ladenreich ist ein Browser-Wirtschaftsspiel (React 19, TypeScript 7, Vite 8, Vit
 - **Kein Werkzeug als reiner Umsatzmultiplikator.** Vorteile sind 10–25 % oder eine konkrete Aktion/Anzeige.
 - **Freelancing bleibt Nebenverdienst:** max. 4 Fokus, 1 Punkt pro 30 Minuten, nicht kaufbar.
 - **Offline:** max. 7 Tage, kein XP, Fokus füllt sich, keine eigene Schicht.
-- **Design schlicht halten:** eine Akzentfarbe (#1f5c3f), neutrale Flächen, keine Verläufe, keine Glows, keine Emojis in Überschriften oder Buttons, keine Pill-Badges, keine bunten Karten. Schrift: System-Sans. Mobil bedienbar (Breakpoint 680 px).
-- **Sprache:** kurze, klare deutsche Sätze. Keine internen Begriffe (z. B. „Skill“, „Feature“) in der Oberfläche, wo es ein einfaches Wort gibt (z. B. Werkzeug, Betrieb).
+- **Neue Spielstandfelder** immer in `normalizeState` in `save.ts` mit Standardwert ergänzen, damit alte Spielstände weiter laden.
+- **Design schlicht halten:** eine Akzentfarbe (#1f5c3f), neutrale Flächen, keine Verläufe, keine Glows, keine Emojis in Überschriften oder Buttons, keine Pill-Badges, keine bunten Karten. Schrift: System-Sans. Mobil bedienbar (Breakpoint 680 px). Neue Ansichten nutzen vorhandene Klassen (`panel`, `row`, `subsection`, `actions`, `btn`, `muted`, `small`).
+- **Sprache:** kurze, klare deutsche Sätze. Keine internen Begriffe in der Oberfläche, wo es ein einfaches Wort gibt.
 - **Fortschritt.md nach jedem Arbeitsschritt aktualisieren:** was fertig ist, was getestet wurde, was als Nächstes kommt.
 
 ## Befehle
@@ -27,18 +28,23 @@ npm run typecheck
 npm run build
 ```
 
-Nach jeder Logikänderung: `npm test` und `npm run build`. Bei Oberflächenänderungen zusätzlich im Browser prüfen und mobil (390 px) auf Überlauf achten. Screenshots in `docs/screenshots/` aktualisieren.
+Nach jeder Logikänderung: `npm test` und `npm run build`. Bei Oberflächenänderungen zusätzlich im Browser prüfen und mobil (390 px) auf Überlauf achten.
 
-## GitHub
+## GitHub und CI
 
-Repo: `donnerkrawall/ladenreich`, Branch `main`. Der Sandbox-Ordner hat keinen Push-Zugang; Dateien werden über die GitHub-Integration committet. Der Stand auf GitHub muss vollständig und baubar sein (inkl. `package-lock.json` und `docs/screenshots/`).
+Repo: `donnerkrawall/ladenreich`, Branch `main`. Der Sandbox-Ordner hat keinen Push-Zugang; Dateien werden über die GitHub-Integration committet, oder als Archiv über einen einmaligen Workflow (wie in Runde 3 geschehen). Der Stand auf GitHub muss vollständig und baubar sein.
 
-## Stand v0.2
+Workflows:
+- `lockfile.yml`: erzeugt `package-lock.json` bei Push, falls sie fehlt oder veraltet ist.
+- `screenshots.yml`: baut die App, startet `vite preview` und nimmt mit `scripts/screenshots.mjs` die 8 Screenshots in `docs/screenshots/` auf. Commit mit `[skip ci]`.
+
+## Stand v0.3
 
 - Ressourcen: Kasse, Fokus (4/4, +1/30 Min), XP, Werkzeugpunkte.
-- Auftragsbrett: 3 rotierende Aufträge pro Tag, sicher (10 €, 12 XP) oder riskant (60 %: 24 €, 18 XP; 40 %: 3 €, 10 XP).
-- Werkzeuge: Kundenblick (Verkauf), Sauberer Aufbau (Handwerk), Lieferfenster (Logistik), Kassenblick (Finanzen).
-- Betrieb: Live-Vorschau (Preisniveau, Aufmachung, eigene Schicht), Kundenarten und Sprechblasen, Standortwechsel, Umbau, Personal.
-- Feierabendbericht mit Bremse und Tagesziel (Umsatz oder 2 Aufträge, +15 XP).
-- Onboarding in fünf Schritten.
-- Tests: `src/game/engine.test.ts`, `src/game/balance.test.ts`, `src/App.test.tsx`.
+- Auftragsbrett: 3 rotierende Aufträge pro Tag, sicher oder riskant. Am Event-Tag +6 € und +4 XP.
+- Kontaktkarten: 2 erfolgreiche Aufträge je Zweig geben eine Karte; einsetzbar in einem Betrieb, gilt für einen Tagesabschluss (`shop.dayBoost`).
+- Umbau: `PROJECTS` je Betriebstyp, `projectPlan()` liefert Status, Kosten, Gewinn vorher/nachher, Payback.
+- Stadtpuls: `CITY_EVENTS`, `cityPulseForDay()`, `locationMixForDay()`; aktiv an Tag 4, 11, 18, 25 … der Woche.
+- Wochenprojekt: `WEEKLY_PROJECTS`, `weeklyProjectForDay()`, `deliverWeeklyProject(state, 'self' | 'partner')`.
+- Export/Import: `exportState` / `importState` in `save.ts`.
+- Tests: `src/game/engine.test.ts`, `src/game/balance.test.ts`, `src/game/round3.test.ts`, `src/App.test.tsx` (81 Tests).

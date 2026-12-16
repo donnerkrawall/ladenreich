@@ -1,7 +1,7 @@
 {
   "name": "ladenreich",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Ladenreich – Browser-Wirtschaftssimulator: Laden optimieren, Charakter skillen, Freelance-Aufträge erledigen.",
   "scripts": {

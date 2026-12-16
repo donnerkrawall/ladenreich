@@ -1,6 +1,6 @@
 # Ladenreich – Design-Dokument
 
-Stand: Runde 2 (v0.2). Alle Zahlen stehen in `src/game/data.ts`. Dieses Dokument beschreibt die Regeln und Messwerte.
+Stand: Runde 3 (v0.3). Alle Zahlen stehen in `src/game/data.ts`. Dieses Dokument beschreibt die Regeln und Messwerte.
 
 ## 1. Leitlinien
 
@@ -37,7 +37,7 @@ Vier Startwerkzeuge, je 1 Punkt:
 
 Kein Werkzeug erhöht den Umsatz direkt.
 
-## 4. Fokus-Auftragsbrett (B1)
+## 4. Fokus-Auftragsbrett (B1) und Kontaktkarten (B2)
 
 Jeden Tag stehen drei von vier Auftragsarten auf dem Brett (Verkauf, Handwerk, Logistik, Finanzen), rotierend nach Tag. Jeder Auftrag kostet 1 Fokus.
 
@@ -47,16 +47,21 @@ Jeden Tag stehen drei von vier Auftragsarten auf dem Brett (Verkauf, Handwerk, L
 | Riskant | 60 % Erfolg | 24 € | 18 |
 | Riskant | 40 % Fehlschlag | 3 € | 10 |
 
-Erwartungswert riskant: 15,60 €. Pro Stunde sind höchstens 2 Aufträge möglich (Fokusregeneration): 20 €/h sicher, 31,20 €/h riskant im Erwartungswert. Vier Aufträge am Tag bringen 40 € sicher bzw. 62,40 € riskant im Erwartungswert. Ein Kramstand am Wochenmarkt bringt mit Tipp-Preisen 111,64 € am Tag. Freelancing bleibt damit Nebenverdienst.
+**Kontaktkarten (B2):** Jeder erfolgreiche Auftrag erhöht den Kontaktstand seiner Art um 1 (sicher zählt immer, riskant nur bei Erfolg). Bei 2 setzt der Stand auf 0 zurück und es gibt eine Karte. Eine Karte wird in einem Betrieb eingesetzt, gilt für genau einen Tagesabschluss und ist danach verbraucht. Pro Betrieb kann nur eine Karte gleichzeitig aktiv sein.
 
-Konflikt Fokus: 4 Aufträge verbrauchen den ganzen Fokus, dann kann niemand mehr selbst im Betrieb arbeiten (75 % Kapazität). 3 Aufträge + eigene Schicht bringt am Markt 141,64 €, 4 Aufträge + unbesetzter Betrieb 133,73 €. Die eigene Schicht ist also mehr wert als der vierte Auftrag.
+| Karte | Zweig | Wirkung für einen Tag |
+|---|---|---|
+| Stammkunden-Tipp | Verkauf | +25 % Kundenstrom |
+| Bauhilfe | Handwerk | +10 % Anziehung |
+| Extra-Lieferung | Logistik | +20 % Kapazität |
+| Mietnachlass | Finanzen | −20 % Miete |
 
-## 5. Betrieb und Kundenarten (A1, A2)
+## 5. Betrieb, Kundenarten und Stadtpuls (A1, A2, D3)
 
 ### 5.1 Nachfrage
 
 ```
-Besucher = footTraffic * (1 - 0.1 * competition) / (1 + 0.5 * weitere eigene Betriebe)
+Besucher = footTraffic * (1 - 0.1 * competition) / (1 + 0.5 * weitere eigene Betriebe) * Eventfaktor
 Anziehung (appeal) = 1 + 0.07 * Aufmachung + Service der Belegschaft - 0.05 (unbesetzt) + 0.06 (eigene Schicht)
 Kapazität = (Basis + Personal * Bonus) * 1.1 (Logistik) * 0.75 (unbesetzt, ohne Schicht) * 1.1 (eigene Schicht)
 ```
@@ -87,7 +92,7 @@ Produkt-Affinität (0 bis 1):
 
 Anteil eines Produkts: `popularity * Σ(mix * affinität)`, normalisiert auf Summe 1.
 
-Preisfaktor je Kundenart: `clamp(2.1 - (Preis / Referenzpreis) * Sensitivität, 0.2, 1.6)` mit Sensitivität Eilig 1.0, Genießer 0.9, Schnäppchenjäger 1.3. Der wirksame Preisfaktor ist mit `mix * affinität` gewichtet.
+Preisfaktor je Kundenart: `clamp(2.1 - (Preis / Referenzpreis) * Sensitivität, 0.2, 1.6)` mit Sensitivität Eilig 1.0, Genießer 0.9, Schnäppchenjäger 1.3. Der wirksame Preisfaktor ist mit `mix * affinität` gewichtet. Bei Events gilt der verschobene Mix.
 
 ```
 Nachfrage Produkt = Besucher * Anziehung * Produktanteil * Preisfaktor
@@ -115,43 +120,75 @@ Hauptbremse (Kundenblick): zu wenig Kapazität, unbesetzt, zu wenig Nachfrage (<
 
 ### 5.3 Live-Vorschau (A1)
 
-Drei Regler: Preisniveau 70–130 % (5-%-Schritte, Preise auf 5 Cent gerundet), Aufmachung 0 bis Maximalstufe, eigene Schicht an/aus. Vor dem Übernehmen siehst du Kundenstrom, Zufriedenheit und Gewinn pro Tag inklusive Differenz zum Ist-Zustand. Aufmachung kostet beim Erhöhen Geld (mit Handwerk 15 % weniger), Zurückbauen bringt nichts zurück. Preise, Aufmachung und Schicht sind ohne Strafe umkehrbar.
+Drei Regler: Preisniveau 70–130 % (5-%-Schritte, Preise auf 5 Cent gerundet), Umbau-Stufe 0 bis Maximalstufe, eigene Schicht an/aus. Vor dem Übernehmen siehst du Kundenstrom, Zufriedenheit und Gewinn pro Tag inklusive Differenz zum Ist-Zustand.
 
 ### 5.4 Startpreise
 
 Tipp-Preis = `Referenzpreis + Einkaufspreis / 2`, gerundet auf 5 Cent. Referenzpreis = `basePrice * priceIndex` des Standorts. Neue Betriebe starten mit Tipp-Preisen.
 
-## 6. Betriebstypen, Personal, Umbau, Umzug
+### 5.5 Stadtpuls (D3)
+
+Ein Event pro Woche. Woche = 7 Tage ab Tag 1. Das Event läuft an Tag 4 der Woche (Tag 4, 11, 18, 25 …) und wechselt wöchentlich:
+
+| Woche | Event | Standorte | Mix-Verschiebung |
+|---|---|---|---|
+| 1 | Wochenmarkt-Fest | Wochenmarkt, Parkwiese | Eilig +0.10, Schnäppchen +0.10, Genießer −0.20 |
+| 2 | Bürofrühstück | Büroviertel, Bahnhofsvorplatz | Eilig +0.20, Genießer −0.10, Schnäppchen −0.10 |
+| 3 | Campusfest | Uni-Campus, Altstadtgasse | Eilig +0.05, Schnäppchen +0.15, Genießer −0.20 |
+| 4 | Hafenfest | Hafenpromenade, Altstadtgasse | Genießer +0.20, Eilig −0.10, Schnäppchen −0.10 |
+
+An den Event-Standorten: Eventfaktor 1.3 auf den Kundenstrom, verschobener Mix, Summe bleibt 1. Am Event-Tag: jeder Auftrag +6 € und +4 XP. Das Event wird ab Tag 1 der Woche in der Übersicht angekündigt.
+
+## 6. Umbau-Projekte (A3), Personal, Umbau zum Laden, Umzug
+
+Jede Aufmachungsstufe ist ein konkretes Projekt. Jedes Projekt gibt +7 % Anziehung; die Kosten entsprechen den bisherigen Stufen. Das Panel zeigt Gewinn pro Tag vorher → nachher und Payback = Kosten / Gewinnzuwachs (nur wenn der Zuwachs > 0 ist).
 
 | | Kramstand | Laden |
 |---|---|---|
 | Eröffnung | 320 € | 1.400 € (ab Level 3) |
-| Umbau | 1.150 € (mit Handwerk 977,50 €) | – |
+| Umbau zum Laden | 1.150 € (mit Handwerk 977,50 €) | – |
 | Kapazität | 55 | 110 |
 | Regalplätze | 2 (mit Logistik 3) | 4 (mit Logistik 5) |
-| Aufmachung | max. 3, Kosten 35 / 60 / 90 € | max. 5, Kosten 80 / 130 / 190 / 260 / 340 € |
+| Projekte | Kreidetafel 35 €, Sitzbank 60 €, Sonnenschirm 90 € | Kreidetafel 80 €, Sitzbank 130 €, Pflanzenkübel 190 €, Glasaufsatz 260 €, warme Beleuchtung 340 € |
 | Personal | max. 1 | max. 3 |
 | Umzug | 80 € | 250 € |
 
 Personal: Aushilfe 45 € Einstellung, 22 €/Tag, +16 Kapazität, +5 % Service. Verkäufer:in 100 €, 32 €/Tag, +24, +8 %. Profi 200 €, 46 €/Tag, +34, +12 %.
 
-Aufmachung: +7 % Anziehung pro Stufe, 5 XP für die erste Verbesserung (jede Verbesserung). Betrieb eröffnen: 10 XP. Umbau zum Laden: 20 XP.
+Aufmachungskosten pro Tag: 3 €/Stufe Kramstand, 6 €/Stufe Laden. 5 XP pro Projekt, 10 XP pro Eröffnung, 20 XP pro Umbau zum Laden.
 
 Umzug: Kosten laut Tabelle, Preise werden am neuen Standort auf den Tipp gesetzt, Standardname wird mit umbenannt. Belegte Standorte und derselbe Standort sind gesperrt.
 
 ## 7. Feierabendbericht (A4)
 
-Beim Abschluss: „Gelaufen“ (Gewinn, Umsatz, Aufträge, bediente Kunden, meistverkauftes Produkt, XP, Tagesziel-Ergebnis), „Bremse“ (größter Engpass, mit Kassenblick in Euro und mit Knopf: Aushilfe einstellen, selbst arbeiten, Preise auf Tipp, Umbau) und „Morgen“ (Tagesziel wählen). Genau eine Entscheidung: das Tagesziel. Die Schicht kostet 1 Fokus am Tagesende, erst danach wird abgerechnet.
+Beim Abschluss: „Gelaufen“ (Gewinn, Umsatz, Aufträge, bediente Kunden, meistverkauftes Produkt, XP, Tagesziel-Ergebnis), „Bremse“ (größter Engpass, mit Kassenblick in Euro und mit Knopf: Aushilfe einstellen, selbst arbeiten, Preise auf Tipp, Umbau) und „Morgen“ (Tagesziel wählen). Genau eine Entscheidung: das Tagesziel. Die Schicht kostet 1 Fokus am Tagesende, erst danach wird abgerechnet. Aktive Kontaktkarten werden nach dem Tagesabschluss entfernt.
 
-XP: 10 pro Betrieb mit Umsatz, 8 pro eigener Schicht, 15 für das Tagesziel, 5 pro Aufmachung, 10 pro Eröffnung, 20 pro Umbau. Aufträge 10–18 XP.
+XP: 10 pro Betrieb mit Umsatz, 8 pro eigener Schicht, 15 für das Tagesziel, 5 pro Projekt, 10 pro Eröffnung, 20 pro Umbau. Aufträge 10–18 XP (am Event-Tag +4 XP).
 
-Offline: max. 7 Tage, kein XP, niemand arbeitet selbst, Fokus füllt sich auf, Tagesziel wird nicht gewertet.
+Offline: max. 7 Tage, kein XP, niemand arbeitet selbst, Fokus füllt sich auf, Tagesziel wird nicht gewertet, Events laufen normal mit.
 
 ## 8. Onboarding
 
 Fünf Schritte: Auftrag erledigen → Kramstand eröffnen → Preis/Aufmachung mit der Live-Vorschau einstellen → ersten Tag abschließen → erstes Werkzeug freischalten. Die Liste lässt sich ausblenden.
 
-## 9. Balance-Messwerte (v0.2)
+## 9. Wochenprojekt (D4)
+
+Ein Stadtauftrag pro Woche, Frist ist Tag 7 der Woche (Tag 7, 14, 21 …). Rotation nach Woche:
+
+| Woche | Projekt | Ware | Bedarf | Auftragswert | Partner kostet | XP selbst / Partner |
+|---|---|---|---|---|---|---|
+| 1 | Stadtfest am Markt | Gebäck | 40 | 96 € | 52 € | 25 / 10 |
+| 2 | Bürowoche | Kaffee | 30 | 130 € | 76 € | 25 / 10 |
+| 3 | Schulfest | Limonade | 45 | 140 € | 82 € | 25 / 10 |
+| 4 | Stadtlauf | Sandwich | 25 | 150 € | 88 € | 25 / 10 |
+
+Selbst liefern: Einkauf = Menge × Einkaufspreis (Gebäck 42 €, Kaffee 46,50 €, Limonade 56,25 €, Sandwich 63,75 €), Gewinn = Auftragswert − Einkauf (54 €, 83,50 €, 83,75 €, 86,25 €), braucht die Ware in einem Betrieb im Sortiment. Partner: Gewinn = Auftragswert − Partnerkosten (44 €, 54 €, 58 €, 62 €), keine Bedingung. Einmal pro Woche erledigbar.
+
+## 10. Export und Import
+
+Der Spielstand wird als JSON-Text exportiert. Beim Import werden fehlende Felder ergänzt und alte v1-Stände übernommen. Ungültiger Text wird abgelehnt („Der Text ist kein gültiger Spielstand.“).
+
+## 11. Balance-Messwerte (v0.2, unverändert an Tag 1–3)
 
 | Situation | Gewinn/Tag |
 |---|---|
@@ -166,13 +203,15 @@ Fünf Schritte: Auftrag erledigen → Kramstand eröffnen → Preis/Aufmachung m
 | Laden Altstadtgasse, unbesetzt | 194,67 € |
 | Laden Altstadtgasse, Aufmachung 2 | 315,28 € |
 
-Umbau-Payback: 1.150 € / (308,27 − 111,64) ≈ 5,9 Tage.
+Umbau-Payback: 1.150 € / (308,27 − 111,64) ≈ 5,9 Tage. Die 30-Tage-Simulation und die Balance-Tests laufen weiter durch (Events an Tag 4, 11, 18, 25 ändern die Tageswerte, nicht die Meilensteine).
 
-30-Tage-Simulation mit 4 sicheren Aufträgen pro Tag: Kramstand Tag 1, Level 5 Tag 5, Laden Tag 12, zweiter Laden Tag 23, Kasse an Tag 30 ca. 3.021 €, Level 13, 2 Betriebe.
-
-## 10. Entscheidungen und Abweichungen zu IDEEN.md
+## 12. Entscheidungen und Abweichungen zu IDEEN.md
 
 - Tag bleibt 24 Stunden Echtzeit; Offline bleibt bei max. 7 Tagen statt 8 Stunden, weil das Spiel tagesbasiert ist. Dafür gibt es offline kein XP, und der Fokus füllt sich auf.
-- Aus „Startgeld 60–65 €“ wurde nichts: Start bleibt 300 €, weil ein Kramstand 320 € kostet und die erste Sitzung sonst nur aus Sparen besteht. Der erste Stand ist mit 2 sicheren Aufträgen oder 1 riskanten Erfolg erreichbar.
-- Skillpunkte heißen jetzt Werkzeugpunkte; vier Startwerkzeuge ersetzen den Prozentbaum. Alte v1-Spielstände werden übernommen.
-- A3 (sichtbarer Umbau mit Projekten), D3 Stadtpuls, D4 Wochenprojekt und D2 Rösterei bleiben für die nächsten Runden.
+- Aus „Startgeld 60–65 €“ wurde nichts: Start bleibt 300 €, weil ein Kramstand 320 € kostet. Der erste Stand ist mit 2 sicheren Aufträgen oder 1 riskanten Erfolg erreichbar.
+- Skillpunkte heißen Werkzeugpunkte; vier Startwerkzeuge ersetzen den Prozentbaum.
+- A3 als Projekte auf den bestehenden Aufmachungsstufen statt neuer paralleler Deko-Leiste; Vorher/Nachher und Payback sind neu.
+- B2: Karten gelten einen Tag in einem Betrieb statt dauerhaft; so bleibt die Entscheidung „welcher Betrieb, welcher Tag“ sichtbar.
+- D3: Ein Event pro Woche an vorher festgelegten Tagen, angekündigt ab Tag 1.
+- D4: „Selbst liefern“ braucht die Ware im Sortiment und Einkauf wird abgezogen; kein Lager in der Demo.
+- D2 Rösterei, D1 Filialleitung, E1 NPC-Konkurrenz und Lieferketten bleiben für die nächsten Runden.
