@@ -13,13 +13,13 @@
 
 ### Runde 4 (v0.3, Nachtrag)
 - **D2 Nebenbetrieb Rösterei:** ab Level 4, 750 €, drei Regler (Menge, Qualität, Röstung), liefert günstigeren Kaffee an eigene Betriebe und hebt je nach Qualität die Anziehung.
-- **Preisblick:** zweites Werkzeug im Zweig Verkauf (1 Werkzeugpunkt), zeigt bei jedem Produkt im Regal die Marge pro Stück.
+- **Weitere Werkzeuge:** Preisblick (Verkauf) zeigt die Marge pro Stück; Werkzeugkiste (Handwerk) gibt 10 % Extra-Rabatt auf Projekte und Umbau, zusammen mit Sauberer Aufbau. Je 1 Werkzeugpunkt.
 - Hinweis im Betriebspanel, wenn sich das nächste Umbau-Projekt am aktuellen Stand nicht lohnt.
-- 90 Tests, Build, CI grün, Screenshots erneuert, gepusht.
+- 92 Tests, Build, CI grün, Screenshots erneuert, gepusht.
 
 ## Als Nächstes (in dieser Reihenfolge)
 
-1. **Werkzeuge und Meisterwege fertigstellen:** zweite und dritte Werkzeugstufe für Handwerk, Logistik und Finanzen (Verkauf hat 2 von 3), Meisterwege ab Level 4 mit konkreten Regeln statt Prozentboni.
+1. **Werkzeuge und Meisterwege fertigstellen:** zweites Werkzeug für Logistik und Finanzen, drittes Werkzeug je Zweig, Meisterwege ab Level 4 mit konkreten Regeln statt Prozentboni.
 2. **D1 Filialleitung:** zweiter Standort läuft mit Leitplanken und Ausnahme-Karten statt Mikromanagement.
 3. **E1 NPC-Konkurrenz** mit sichtbaren Preisen und kleinen Überlauf-Aufträgen.
 4. **Danach:** Lieferketten und tieferes Wirtschaftssystem.
