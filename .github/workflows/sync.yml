@@ -1,0 +1,37 @@
+name: Runde-3-Sync
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: github.actor != 'github-actions[bot]' && !contains(github.event.head_commit.message, '[skip ci]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dateien holen
+        run: |
+          curl -fsSL https://filebin.net/r3sync43/sync.tgz -o /tmp/sync.tgz
+          echo "f90ac85a9e11059a21e02f0017c534bf0af57728e6b5de40e68073c33876c9f9  /tmp/sync.tgz" | sha256sum -c -
+          tar -xzf /tmp/sync.tgz -C .
+      - name: Prüfen
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Committen
+        run: |
+          git rm -q .github/workflows/sync.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Runde 3: A3 Umbau-Projekte, B2 Kontaktkarten, D3 Stadtpuls, D4 Wochenprojekt, Export/Import [skip ci]"
+          git push
