@@ -14,18 +14,18 @@
 - A3 Sichtbarer Umbau (Projekte mit Vorher/Nachher und Payback), B2 Kontaktkarten, D3 Stadtpuls, D4 Wochenprojekt, Export/Import.
 - 81 Tests, Browser-Durchlauf, Mobil ohne Überlauf, Doku und CI auf Stand v0.3.
 
-### Runde 4 (v0.3, Nachtrag) – sauberer Zwischenstand
+### Runde 4 (v0.3, Nachtrag)
+- **D2 Nebenbetrieb Rösterei:** ab Level 4, 750 €, drei Regler (Menge, Qualität, Röstung), liefert günstigeren Kaffee an eigene Betriebe und hebt je nach Qualität die Anziehung. Panel im Betriebe-Tab, Tests in `round4.test.ts`.
 - Hinweis im Betriebspanel, wenn sich das nächste Umbau-Projekt am aktuellen Stand nicht lohnt (z. B. Sitzbank am vollen Kramstand), zusätzlich zum Vorher/Nachher-Vergleich.
-- 81 Tests, Build, CI grün, gepusht.
+- 86 Tests, Build, CI grün, Screenshots erneuert, gepusht.
 
-## Als Nächstes (Runde 4 fortsetzen, in dieser Reihenfolge)
+## Als Nächstes (in dieser Reihenfolge)
 
-1. **D2 Nebenbetrieb Rösterei:** drei Regler, liefert günstigeren Kaffee für den eigenen Laden.
-2. **Mehr Werkzeuge pro Zweig und Meisterwege:** zweite und dritte Werkzeugstufe je Zweig (max. 3), Meisterwege ab Level 4.
-3. **D1 Filialleitung:** zweiter Standort läuft mit Leitplanken und Ausnahme-Karten statt Mikromanagement.
-4. **E1 NPC-Konkurrenz** mit sichtbaren Preisen und kleinen Überlauf-Aufträgen.
-5. **Danach:** Lieferketten und tieferes Wirtschaftssystem.
-6. **E2 Spieler-Auftragsbörse** erst mit Server, Login und Betrugsschutz, wenn die Einzelspieler-Version regelmäßig gespielt wird.
+1. **Mehr Werkzeuge pro Zweig und Meisterwege:** zweite und dritte Werkzeugstufe je Zweig (max. 3), Meisterwege ab Level 4 mit konkreten Regeln statt Prozentboni.
+2. **D1 Filialleitung:** zweiter Standort läuft mit Leitplanken und Ausnahme-Karten statt Mikromanagement.
+3. **E1 NPC-Konkurrenz** mit sichtbaren Preisen und kleinen Überlauf-Aufträgen.
+4. **Danach:** Lieferketten und tieferes Wirtschaftssystem.
+5. **E2 Spieler-Auftragsbörse** erst mit Server, Login und Betrugsschutz, wenn die Einzelspieler-Version regelmäßig gespielt wird.
 
 ## Bewusst nicht
 

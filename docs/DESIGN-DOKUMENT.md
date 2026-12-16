@@ -1,6 +1,6 @@
 # Ladenreich – Design-Dokument
 
-Stand: Runde 3 (v0.3) plus Runde-4-Nachtrag. Alle Zahlen stehen in `src/game/data.ts`. Dieses Dokument beschreibt die Regeln und Messwerte.
+Stand: Runde 4 (v0.3 mit Rösterei und Umbau-Hinweis). Alle Zahlen stehen in `src/game/data.ts`. Dieses Dokument beschreibt die Regeln und Messwerte.
 
 ## 1. Leitlinien
 
@@ -13,7 +13,7 @@ Stand: Runde 3 (v0.3) plus Runde-4-Nachtrag. Alle Zahlen stehen in `src/game/dat
 
 | Ressource | Start | Regel |
 |---|---|---|
-| Kasse | 300 € | Geld für Betriebe, Aufmachung, Personal, Umzüge |
+| Kasse | 300 € | Geld für Betriebe, Aufmachung, Personal, Umzüge, Rösterei |
 | Fokus | 4 / 4 | +1 alle 30 Minuten (auch offline), nicht kaufbar. 1 Auftrag oder 1 eigene Schicht kostet 1 Fokus |
 | XP | 0 | nur für abgeschlossene Aktionen, kein Offline-XP |
 | Werkzeugpunkte | 0 | 1 pro Levelaufstieg |
@@ -23,7 +23,7 @@ Tagesziel: Im Feierabendbericht wählst du eins von zwei Zielen für den nächst
 ## 3. Level und Werkzeuge
 
 Levelschwellen (kumulierte XP): 0, 25, 60, 110, 200, 290, 400, 530, 680, 850, 1040, … Danach etwa +40 XP pro Stufe.
-- Level 3 (110 XP): Umbau Kramstand → Laden. Mit 4 riskanten Erfolgen, Betriebseröffnung und Tagesabschluss an Tag 1 erreichbar.
+- Level 3 (110 XP): Umbau Kramstand → Laden; Level 4 (110 XP)? Nein: Level 4 beginnt bei 110 XP, Level 3 bei 60 XP. Der Umbau zum Laden braucht Level 3 (damit 60 XP), die Rösterei Level 4 (110 XP).
 - Level 5 (200 XP): zweiter Betrieb. Level 8 (680 XP): dritter Betrieb.
 
 Vier Startwerkzeuge, je 1 Punkt:
@@ -62,7 +62,7 @@ Jeden Tag stehen drei von vier Auftragsarten auf dem Brett (Verkauf, Handwerk, L
 
 ```
 Besucher = footTraffic * (1 - 0.1 * competition) / (1 + 0.5 * weitere eigene Betriebe) * Eventfaktor
-Anziehung (appeal) = 1 + 0.07 * Aufmachung + Service der Belegschaft - 0.05 (unbesetzt) + 0.06 (eigene Schicht)
+Anziehung (appeal) = 1 + 0.07 * Aufmachung + Service der Belegschaft - 0.05 (unbesetzt) + 0.06 (eigene Schicht) + Rösterei-Bonus
 Kapazität = (Basis + Personal * Bonus) * 1.1 (Logistik) * 0.75 (unbesetzt, ohne Schicht) * 1.1 (eigene Schicht)
 ```
 
@@ -97,6 +97,7 @@ Preisfaktor je Kundenart: `clamp(2.1 - (Preis / Referenzpreis) * Sensitivität, 
 ```
 Nachfrage Produkt = Besucher * Anziehung * Produktanteil * Preisfaktor
 Verkäufe = Nachfrage * min(1, Kapazität / Summe Nachfrage)
+Wareneinsatz = Σ Verkäufe * Einkaufspreis − Rösterei-Ersparnis
 Gewinn = Umsatz - Wareneinsatz - Miete - Löhne - Aufmachungskosten (Aufmachung: 3 €/Stufe Kramstand, 6 €/Stufe Laden)
 ```
 
@@ -184,11 +185,25 @@ Ein Stadtauftrag pro Woche, Frist ist Tag 7 der Woche (Tag 7, 14, 21 …). Rotat
 
 Selbst liefern: Einkauf = Menge × Einkaufspreis (Gebäck 42 €, Kaffee 46,50 €, Limonade 56,25 €, Sandwich 63,75 €), Gewinn = Auftragswert − Einkauf (54 €, 83,50 €, 83,75 €, 86,25 €), braucht die Ware in einem Betrieb im Sortiment. Partner: Gewinn = Auftragswert − Partnerkosten (44 €, 54 €, 58 €, 62 €), keine Bedingung. Einmal pro Woche erledigbar.
 
-## 10. Export und Import
+## 10. Rösterei (D2)
+
+Nebenbetrieb im Betriebe-Tab. Kosten 750 €, ab Level 4. Kein täglicher Unterhalt; die Kosten stecken im Röstpreis pro Tasse. Schließen bringt kein Geld zurück. Regler sind jederzeit ohne Strafe änderbar.
+
+| Regler | Werte |
+|---|---|
+| Menge | 20, 40 oder 60 Tassen pro Tag |
+| Qualität | Einfach 0,65 € (Anziehung +0), Fein 0,80 € (+2 %), Premium 1,15 € (+4 %) |
+| Röstung | Hell ×0,95 (+0), Mittel ×1,00 (+1 %), Dunkel ×1,10 (+2 %) |
+
+Röstpreis pro Tasse = Qualitätspreis × Röstfaktor (0,62 € bis 1,27 €). Anziehungsbonus = Qualität + Röstung (0 bis +6 %).
+
+Wirkung: Ein Betrieb nutzt den eigenen Kaffee, wenn er Kaffee im Sortiment hat und die Rösterei Tassen liefert. Tassen pro Betrieb = abgerundet Menge / Anzahl der Betriebe mit Kaffee. Ersparnis = min(verkaufte Kaffee-Tassen, Tassen pro Betrieb) × (1,55 € − Röstpreis). Zusätzlich gilt der Anziehungsbonus für diese Betriebe (mehr Kundenstrom, höhere Zufriedenheit).
+
+## 11. Export und Import
 
 Der Spielstand wird als JSON-Text exportiert. Beim Import werden fehlende Felder ergänzt und alte v1-Stände übernommen. Ungültiger Text wird abgelehnt („Der Text ist kein gültiger Spielstand.“).
 
-## 11. Balance-Messwerte (v0.2, unverändert an Tag 1–3)
+## 12. Balance-Messwerte (v0.2, an Tag 1–3 unverändert)
 
 | Situation | Gewinn/Tag |
 |---|---|
@@ -203,9 +218,9 @@ Der Spielstand wird als JSON-Text exportiert. Beim Import werden fehlende Felder
 | Laden Altstadtgasse, unbesetzt | 194,67 € |
 | Laden Altstadtgasse, Aufmachung 2 | 315,28 € |
 
-Umbau-Payback: 1.150 € / (308,27 − 111,64) ≈ 5,9 Tage. Die 30-Tage-Simulation und die Balance-Tests laufen weiter durch (Events an Tag 4, 11, 18, 25 ändern die Tageswerte, nicht die Meilensteine).
+Umbau-Payback: 1.150 € / (308,27 − 111,64) ≈ 5,9 Tage. Die 30-Tage-Simulation und die Balance-Tests laufen weiter durch. Rösterei-Beispiel: Kramstand Wochenmarkt spart mit Einfach/Hell bis zu ca. 1,00 € pro verkaufter Kaffeetasse; die 750 € bezahlen sich bei einem gut laufenden Kramstand in etwa zwei bis drei Wochen, beim Laden schneller.
 
-## 12. Entscheidungen und Abweichungen zu IDEEN.md
+## 13. Entscheidungen und Abweichungen zu IDEEN.md
 
 - Tag bleibt 24 Stunden Echtzeit; Offline bleibt bei max. 7 Tagen statt 8 Stunden, weil das Spiel tagesbasiert ist. Dafür gibt es offline kein XP, und der Fokus füllt sich auf.
 - Aus „Startgeld 60–65 €“ wurde nichts: Start bleibt 300 €, weil ein Kramstand 320 € kostet. Der erste Stand ist mit 2 sicheren Aufträgen oder 1 riskanten Erfolg erreichbar.
@@ -214,4 +229,5 @@ Umbau-Payback: 1.150 € / (308,27 − 111,64) ≈ 5,9 Tage. Die 30-Tage-Simulat
 - B2: Karten gelten einen Tag in einem Betrieb statt dauerhaft; so bleibt die Entscheidung „welcher Betrieb, welcher Tag“ sichtbar.
 - D3: Ein Event pro Woche an vorher festgelegten Tagen, angekündigt ab Tag 1.
 - D4: „Selbst liefern“ braucht die Ware im Sortiment und Einkauf wird abgezogen; kein Lager in der Demo.
-- D2 Rösterei, mehr Werkzeuge und Meisterwege, D1 Filialleitung, E1 NPC-Konkurrenz und Lieferketten bleiben für die nächsten Runden.
+- D2: Rösterei arbeitet mit Tassen statt Kilogramm und ohne Lager. Qualität/Röstung tauschen Ersparnis gegen Anziehung; so bleibt jeder Regler eine Entscheidung.
+- Mehr Werkzeuge und Meisterwege, D1 Filialleitung, E1 NPC-Konkurrenz und Lieferketten bleiben für die nächsten Runden.

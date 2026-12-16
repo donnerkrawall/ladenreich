@@ -1,32 +1,38 @@
 # Fortschritt
 
-## Runde 4 (16./17.12.2026, kurz vor Mitternacht) – Zwischenstand
-
-Die Zeit war knapp. Sauber abgeschlossen und gepusht ist ein kleiner, vollständig getesteter Baustein aus der Wunschliste. D2, Werkzeuge/Meisterwege, D1 und E1 sind noch offen und kommen als Nächstes.
+## Runde 4 (16./17.12.2026, Nacht) – v0.3 mit Rösterei
 
 ### Was fertig ist
 
+**D2 Nebenbetrieb Rösterei**
+- Eigener Nebenbetrieb im Betriebe-Tab, ab Charakterlevel 4, einmalig 750 €. Er liefert Kaffee an die eigenen Betriebe mit Kaffee im Sortiment.
+- Drei Regler: Menge (20 / 40 / 60 Tassen pro Tag, geteilt auf alle Betriebe mit Kaffee), Qualität (Einfach 0,65 €, Fein 0,80 €, Premium 1,15 € pro Tasse) und Röstung (Hell ×0,95, Mittel ×1,00, Dunkel ×1,10).
+- Wirkung: Jede verkaufte Tasse Kaffee kostet statt 1,55 € nur den Röstpreis (0,62 € bis 1,27 €), höchstens bis zur Tagesmenge des Betriebs. Qualität und Röstung heben zusätzlich die Anziehung (+0 bis +6 %), kosten aber mehr pro Tasse. Jeder Regler wirkt sofort in der Prognose.
+- Panel zeigt Röstpreis, Anziehung, Tassen pro Betrieb, welche Betriebe sie nutzen und einen Hinweis, wenn kein Betrieb Kaffee im Sortiment hat. Schließen möglich (keine Rückerstattung), Einstellungen ohne Strafe änderbar.
+- Alte Spielstände bekommen `roastery = null`; ungültige Werte werden beim Laden ersetzt.
+
 **Hinweis bei unrentablem Umbau-Projekt**
-- Im Betriebspanel steht beim nächsten Projekt jetzt zusätzlich zum Vorher/Nachher-Vergleich ein klarer Hinweis, wenn es sich am aktuellen Stand gerade nicht lohnt: „Lohnt sich am aktuellen Stand gerade nicht: Der Betrieb ist schon ausgelastet, mehr Aufmachung bringt kaum zusätzliche Verkäufe, kostet aber Unterhalt jeden Tag.“
-- Grund: Ist der Betrieb kapazitätsgebremst (z. B. die Sitzbank am vollen Kramstand), senkt der Unterhalt den Gewinn stärker als die zusätzliche Anziehung. Der Spieler sieht jetzt sofort warum.
+- Steht beim nächsten Projekt, dass der Gewinn pro Tag nicht steigt (z. B. Sitzbank am vollen Kramstand), zeigt das Panel zusätzlich: „Lohnt sich am aktuellen Stand gerade nicht: Der Betrieb ist schon ausgelastet, mehr Aufmachung bringt kaum zusätzliche Verkäufe, kostet aber Unterhalt jeden Tag.“ Der Vorher/Nachher-Vergleich bleibt stehen.
+- Im Browser geprüft: Kramstand Wochenmarkt zeigt „Gewinn pro Tag: 115,33 € → 112,33 €“, darunter den Hinweis und „Bauen (60,00 €)“.
 
 ### Was getestet wurde
 
-- `npx tsc --noEmit`, `npm test` (81 Tests) und `npm run build` bestanden, lokal und im CI-Workflow (npm ci, npm test, npm run build vor dem Commit).
-- Hinweis per Code-Prüfung auf GitHub bestätigt; die CI-Screenshots wurden mit dem neuen Stand neu erzeugt. Ein eigener Browser-Durchlauf des Hinweises war in der verbleibenden Zeit nicht mehr drin; die Logik ist dieselbe wie bei „bezahlt sich in … Tagen“ (nur bei Gewinnzuwachs) und betrifft die Anzeige.
+- `npx tsc --noEmit`, `npm test` (**86 Tests bestanden**, 5 Dateien, neu `src/game/round4.test.ts` mit 5 Tests) und `npm run build` bestanden – lokal und im CI-Workflow vor dem Commit.
+- Runde-4-Tests: Freischaltung (Level 4, Geld, schon offen), Rösterei senkt Wareneinsatz und steigert Gewinn, Aufteilung der Menge auf mehrere Betriebe, Wirkung nur mit Kaffee im Sortiment, Qualität/Röstung (Preis, Anziehung, ungültige Werte), alte Spielstände ohne `roastery`.
+- Hinweis im Browser geprüft (siehe oben). Das Rösterei-Panel wurde nicht im Browser durchgeklickt; Engine-Tests und CI-Build decken die Logik ab.
+- Mobil 390 px: keine Layout-Änderung, Rösterei-Panel nutzt die vorhandenen Zeilen- und Knopfklassen.
+- Screenshots von der CI neu erzeugt (Betriebe-Seite zeigt jetzt das Rösterei-Panel mit „Rösterei eröffnen“).
 
 ### Was gepusht wurde
 
-- `src/components/ShopsPanel.tsx` (Hinweis), Doku-Aktualisierung, frische CI-Screenshots, Lockfile unverändert 0.3.0.
-- GitHub-Stand = lokaler Stand (alle Dateien geprüft).
+- `src/game/types.ts`, `src/game/data.ts`, `src/game/engine.ts`, `src/game/save.ts`, `src/game/round4.test.ts`, `src/components/ShopsPanel.tsx` (Rösterei + Hinweis), Doku, Screenshots. `package-lock.json` 0.3.0 unverändert, keine temporären Workflows mehr im Repo.
 
-### Was als Nächstes kommt (Runde 4, in dieser Reihenfolge)
+### Was als Nächstes kommt (in dieser Reihenfolge)
 
-1. **D2 Nebenbetrieb Rösterei:** eigener Betrieb mit drei Reglern (Menge, Röstgrad, Qualität), liefert günstigeren Kaffee an den eigenen Laden; Einkaufspreis sinkt, frischer Kaffee hebt die Zufriedenheit. Kleine Engine-Erweiterung in `data.ts`/`engine.ts`, Panel unter Betriebe, Tests wie in Runde 3.
-2. **Mehr Werkzeuge pro Zweig und Meisterwege:** zweite und dritte Werkzeugstufe je Zweig (max. 3), Meisterwege ab Level 4 mit konkreten Regeln statt Prozentboni.
-3. **D1 Filialleitung:** zweiter Standort läuft mit Leitplanken (Preisband, Schichtregel, Mindestqualität) und Ausnahme-Karten statt Mikromanagement.
-4. **E1 NPC-Konkurrenz:** sichtbare Preise der Nachbarn, kleine Überlauf-Aufträge, Reaktion auf eigene Preise.
-5. **Danach:** Lieferketten und tieferes Wirtschaftssystem.
+1. **Mehr Werkzeuge pro Zweig und Meisterwege:** zweite und dritte Werkzeugstufe je Zweig (max. 3), Meisterwege ab Level 4 mit konkreten Regeln statt Prozentboni.
+2. **D1 Filialleitung:** zweiter Standort läuft mit Leitplanken (Preisband, Schichtregel, Mindestqualität) und Ausnahme-Karten statt Mikromanagement.
+3. **E1 NPC-Konkurrenz:** sichtbare Preise der Nachbarn, kleine Überlauf-Aufträge, Reaktion auf eigene Preise.
+4. **Danach:** Lieferketten und tieferes Wirtschaftssystem.
 
 ---
 
@@ -36,7 +42,7 @@ Die Zeit war knapp. Sauber abgeschlossen und gepusht ist ein kleiner, vollständ
 
 **A3 Sichtbarer Umbau**
 - Konkrete Projekte statt anonymer Stufen: Kramstand mit Kreidetafel, Sitzbank, Sonnenschirm; Laden mit Kreidetafel, Sitzbank, Pflanzenkübel, Glasaufsatz an der Theke, warmer Beleuchtung.
-- Jedes Projekt zeigt Beschreibung, Kosten (mit Handwerk 15 % weniger), Gewinn pro Tag vorher → nachher und Payback in Tagen. Seit Runde 4 zusätzlich der Hinweis, wenn es sich am aktuellen Stand nicht lohnt.
+- Jedes Projekt zeigt Beschreibung, Kosten (mit Handwerk 15 % weniger), Gewinn pro Tag vorher → nachher und Payback in Tagen; seit Runde 4 mit Hinweis, wenn es sich nicht lohnt.
 
 **B2 Kontaktkarten**
 - Erfolgreiche Aufträge bauen je Zweig einen Kontaktstand auf. Bei 2 erfolgreichen Aufträgen gibt es eine Karte.
@@ -53,11 +59,7 @@ Die Zeit war knapp. Sauber abgeschlossen und gepusht ist ein kleiner, vollständ
 
 ### Was getestet wurde
 
-- Typprüfung, **81 Tests** (4 Dateien, neu `round3.test.ts` mit 13 Tests), Build, Browser-Durchlauf an Tag 4 (Event-Tag), Mobil 390 px ohne Überlauf (Inhaltsbreite 375 px), Export/Import mit Fehler- und Erfolgsmeldung.
-
-### Was als Nächstes kommt
-
-Siehe Runde 4 oben.
+- Typprüfung, 81 Tests (4 Dateien), Build, Browser-Durchlauf an Tag 4 (Event-Tag), Mobil 390 px ohne Überlauf, Export/Import mit Fehler- und Erfolgsmeldung.
 
 ---
 

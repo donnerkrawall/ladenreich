@@ -2,7 +2,7 @@
 
 ## Projekt
 
-Ladenreich ist ein Browser-Wirtschaftsspiel (React 19, TypeScript 7, Vite 8, Vitest 5). Ein Spieltag entspricht 24 Stunden Echtzeit. Der Spielstand liegt im `localStorage` (`ladenreich-save-v2`), alte v1-Spielstände werden übernommen. Version 0.3 (Runde 3 plus Runde-4-Nachtrag).
+Ladenreich ist ein Browser-Wirtschaftsspiel (React 19, TypeScript 7, Vite 8, Vitest 5). Ein Spieltag entspricht 24 Stunden Echtzeit. Der Spielstand liegt im `localStorage` (`ladenreich-save-v2`), alte v1-Spielstände werden übernommen. Version 0.3 (Runde 3 plus Runde-4-Nachträge: Rösterei, Umbau-Hinweis).
 
 ## Regeln
 
@@ -33,7 +33,7 @@ Nach jeder Logikänderung: `npm test` und `npm run build`. Bei Oberflächenände
 
 ## GitHub und CI
 
-Repo: `donnerkrawall/ladenreich`, Branch `main`. Der Sandbox-Ordner hat keinen Push-Zugang; Dateien werden über die GitHub-Integration committet, oder als Archiv über einen einmaligen Workflow (wie in Runde 3 und 4 geschehen; der Workflow löscht sich danach selbst und prüft vorher `npm ci`, `npm test`, `npm run build`). Der Stand auf GitHub muss vollständig und baubar sein.
+Repo: `donnerkrawall/ladenreich`, Branch `main`. Der Sandbox-Ordner hat keinen Push-Zugang; Dateien werden über die GitHub-Integration committet, oder als Archiv über einen einmaligen Workflow (Runde 3 und 4; der Workflow prüft `npm ci`, `npm test`, `npm run build`, löscht sich danach selbst). Der Stand auf GitHub muss vollständig und baubar sein.
 
 Workflows:
 - `lockfile.yml`: erzeugt `package-lock.json` bei Push, falls sie fehlt oder veraltet ist.
@@ -45,8 +45,9 @@ Workflows:
 - Auftragsbrett: 3 rotierende Aufträge pro Tag, sicher oder riskant. Am Event-Tag +6 € und +4 XP.
 - Kontaktkarten: 2 erfolgreiche Aufträge je Zweig geben eine Karte; einsetzbar in einem Betrieb, gilt für einen Tagesabschluss (`shop.dayBoost`).
 - Umbau: `PROJECTS` je Betriebstyp, `projectPlan()` liefert Status, Kosten, Gewinn vorher/nachher, Payback. Panel zeigt bei fehlendem Zuwachs einen Hinweis statt Payback.
+- Rösterei (D2): `ROASTERY` in `data.ts`, `GameState.roastery` (`quantity`, `quality`, `roast`), Funktionen `openRoastery`, `setRoastery`, `closeRoastery`, `roasteryUnlockBlock`, `roastCostPerCup`, `roasteryAppealBonus`, `roasteryCupsPerShop`. Wirkung in `simulateShopDay` (Wareneinsatz sinkt, Anziehung steigt). Panel `RoasterySection` in `ShopsPanel.tsx`.
 - Stadtpuls: `CITY_EVENTS`, `cityPulseForDay()`, `locationMixForDay()`; aktiv an Tag 4, 11, 18, 25 …
 - Wochenprojekt: `WEEKLY_PROJECTS`, `weeklyProjectForDay()`, `deliverWeeklyProject(state, 'self' | 'partner')`.
 - Export/Import: `exportState` / `importState` in `save.ts`.
-- Offen (Runde 4): D2 Rösterei, mehr Werkzeuge und Meisterwege, D1 Filialleitung, E1 NPC-Konkurrenz, danach Lieferketten.
-- Tests: `src/game/engine.test.ts`, `src/game/balance.test.ts`, `src/game/round3.test.ts`, `src/App.test.tsx` (81 Tests).
+- Offen: mehr Werkzeuge und Meisterwege, D1 Filialleitung, E1 NPC-Konkurrenz, danach Lieferketten.
+- Tests: `src/game/engine.test.ts`, `src/game/balance.test.ts`, `src/game/round3.test.ts`, `src/game/round4.test.ts`, `src/App.test.tsx` (86 Tests).
