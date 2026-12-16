@@ -1,73 +1,106 @@
-import { SKILLS } from '../game/data';
-import { doJob, formatMoney, jobViews } from '../game/engine';
-import type { GameState } from '../game/types';
+import { FOCUS_MAX, TOOLS } from '../game/data';
+import {
+  doJob,
+  focusRegenRemainingMs,
+  formatMoney,
+  jobBoardForDay,
+} from '../game/engine';
+import type { GameState, JobType } from '../game/types';
+import type { Tab } from '../App';
 
 type Act = (mutator: (state: GameState) => GameState) => void;
 
 interface Props {
   state: GameState;
   act: Act;
-  onGo: (tab: 'overview' | 'shops' | 'jobs' | 'character') => void;
+  onGo: (tab: Tab) => void;
+  now: number;
 }
 
-export function JobsPanel({ state, act, onGo }: Props) {
-  const views = jobViews(state);
-  const skillName = (id: string) => SKILLS.find((s) => s.id === id)?.name ?? id;
+function branchLabel(job: JobType): string {
+  return TOOLS.find((t) => t.id === job.id)?.branch ?? '';
+}
+
+export function JobsPanel({ state, act, onGo, now }: Props) {
+  const board = jobBoardForDay(state.day);
+  const regenMin = Math.ceil(focusRegenRemainingMs(state, now) / 60000);
+  const last = state.lastJobResult;
+  const noFocus = state.focus < 1;
 
   return (
     <div className="stack">
-      <section className="card">
-        <div className="section-head">
-          <h2>Aufträge für heute</h2>
-          <span className="pill">Energie: {state.energy} übrig</span>
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Fokus-Auftragsbrett</h2>
+          <span className="muted small">
+            Fokus {state.focus}/{FOCUS_MAX}
+            {state.focus < FOCUS_MAX && regenMin > 0 ? `, nächster Punkt in ${regenMin} Min` : ''}
+          </span>
         </div>
         <p className="muted">
-          Jeder Auftrag kostet Energie und bringt Geld und Erfahrung. Die Energie füllt sich zu Beginn jedes Tages auf.
-          Ein Auftrag, der zu deinen Skills passt, zahlt mehr.
+          Drei Aufträge stehen heute zur Wahl. Jeder kostet 1 Fokus. Wähle sicher oder riskant.
         </p>
-        <div className="jobs-grid">
-          {views.map(({ job, pay, locked, reason, affordable }) => (
-            <article key={job.id} className={`job-card ${locked ? 'job-locked' : ''}`}>
-              <div className="job-head">
-                <span className="job-emoji" aria-hidden="true">{job.emoji}</span>
-                <div>
-                  <h3>{job.title}</h3>
-                  <div className="job-tags">
-                    <span className="pill pill-small">{job.energy} Energie</span>
-                    <span className="pill pill-small pill-xp">+{job.xp} XP</span>
-                  </div>
-                </div>
-              </div>
+
+        {last && (
+          <div className={`job-result ${last.mode === 'risky' && !last.success ? 'job-result-fail' : ''}`} role="status">
+            <strong>{last.title}:</strong>{' '}
+            {last.mode === 'safe'
+              ? `sicher erledigt. +${formatMoney(last.pay)}, +${last.xp} XP`
+              : last.success
+                ? `riskant geglückt. +${formatMoney(last.pay)}, +${last.xp} XP`
+                : `riskant daneben. +${formatMoney(last.pay)}, +${last.xp} XP`}
+          </div>
+        )}
+
+        <div className="job-grid">
+          {board.map((job) => (
+            <article key={job.id} className="job-card">
+              <div className="job-branch">{branchLabel(job)}</div>
+              <h3>{job.title}</h3>
               <p className="muted small">{job.description}</p>
-              {job.paySkill && (
-                <p className="small">
-                  Zahlt {formatMoney(pay)} · steigt mit {skillName(job.paySkill)} (+10 % pro Stufe)
-                </p>
-              )}
-              {!job.paySkill && <p className="small">Zahlt {formatMoney(pay)}</p>}
-              <button
-                className="btn btn-primary btn-block"
-                disabled={locked || !affordable}
-                title={locked ? reason : !affordable ? 'Nicht genug Energie' : undefined}
-                onClick={() => act((s) => doJob(s, job.id))}
-              >
-                {locked ? reason : !affordable ? 'Nicht genug Energie' : `Erledigen (+${formatMoney(pay)})`}
-              </button>
+              <div className="job-options">
+                <button
+                  className="btn btn-secondary job-btn"
+                  disabled={noFocus}
+                  onClick={() => act((s) => doJob(s, job.id, 'safe', Date.now()))}
+                >
+                  <span className="job-btn-title">Sicher</span>
+                  <span className="job-btn-sub">+{formatMoney(job.safePay)}, +{job.safeXp} XP</span>
+                </button>
+                <button
+                  className="btn btn-secondary job-btn"
+                  disabled={noFocus}
+                  onClick={() => act((s) => doJob(s, job.id, 'risky', Date.now()))}
+                >
+                  <span className="job-btn-title">Riskant</span>
+                  <span className="job-btn-sub">
+                    {Math.round(job.chance * 100)} %: +{formatMoney(job.riskyPay)}, +{job.riskyXp} XP
+                  </span>
+                  <span className="job-btn-sub muted">
+                    {Math.round((1 - job.chance) * 100)} %: +{formatMoney(job.riskyFailPay)}, +{job.riskyFailXp} XP
+                  </span>
+                </button>
+              </div>
             </article>
           ))}
         </div>
+
+        {noFocus && (
+          <div className="actions">
+            <span className="muted small">Kein Fokus übrig. Warte auf den nächsten Punkt oder schließe den Tag ab.</span>
+            <button className="btn btn-secondary btn-mini" onClick={() => onGo('overview')}>Zur Übersicht</button>
+          </div>
+        )}
       </section>
 
-      <section className="card">
-        <h2>Aufträge oder Betrieb?</h2>
-        <p>
-          Aufträge sind dein Startkapital und eine gute Überbrückung. Sie bringen aber nur Geld, wenn du aktiv klickst.
-          Ein Betrieb verdient jeden Tag, auch ohne dich. Ein gut geführter Kramstand bringt mehr pro Tag als die
-          beste Auftragsserie.
-        </p>
-        <button className="btn btn-secondary" onClick={() => onGo('shops')}>
-          {state.shops.length === 0 ? 'Kramstand eröffnen' : 'Zu den Betrieben'}
-        </button>
+      <section className="panel">
+        <h2>So funktioniert Fokus</h2>
+        <ul className="plain-list">
+          <li>Du hast höchstens {FOCUS_MAX} Fokus. Alle 30 Minuten kommt 1 Punkt dazu, auch wenn du nicht da bist.</li>
+          <li>Ein Auftrag kostet 1 Fokus. Deine eigene Schicht in einem Betrieb kostet ebenfalls 1 Fokus am Tagesende.</li>
+          <li>Fokus kann man nicht kaufen. So bleibt Freelancing ein Nebenverdienst und wird nicht zur Hauptquelle.</li>
+          <li>Riskant lohnt sich im Schnitt mehr, kann aber fehlschlagen. Beide Beträge stehen vorher auf der Karte.</li>
+        </ul>
       </section>
     </div>
   );

@@ -1,28 +1,29 @@
 import { useEffect, useState } from 'react';
 import './styles.css';
-import { ENERGY_PER_DAY, SKILLS } from './game/data';
+import { FOCUS_MAX, ONBOARDING_STEPS, TOOLS } from './game/data';
+import { clearSave, loadGame, saveState } from './game/save';
 import {
-  clearSave,
-  loadGame,
-  saveState,
-} from './game/save';
-import {
+  applyBrakeAction,
   createInitialState,
   endDay,
+  focusRegenRemainingMs,
   formatMoney,
   levelFromXp,
   maxShops,
   nextStepHint,
+  refreshFocus,
+  setDailyGoal,
+  skipOnboarding,
   xpProgress,
 } from './game/engine';
-import type { DayReport, GameState } from './game/types';
+import type { BrakeAction, DailyGoal, DayReport, GameState } from './game/types';
 import { Dashboard } from './components/Dashboard';
 import { ShopsPanel } from './components/ShopsPanel';
 import { JobsPanel } from './components/JobsPanel';
 import { SkillsPanel } from './components/SkillsPanel';
 import { DayReportModal, WelcomeBackModal } from './components/Modals';
 
-type Tab = 'overview' | 'shops' | 'jobs' | 'character';
+export type Tab = 'overview' | 'shops' | 'jobs' | 'character';
 
 export default function App() {
   const [boot] = useState(() => loadGame(Date.now()));
@@ -34,10 +35,20 @@ export default function App() {
   );
   const [toast, setToast] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     saveState(state);
   }, [state]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      setState((current) => refreshFocus(current, t));
+    }, 20000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -63,6 +74,21 @@ export default function App() {
     setReport(result.report);
   };
 
+  const handleChooseGoal = (goal: DailyGoal) => {
+    act((s) => setDailyGoal(s, goal));
+    setReport(null);
+  };
+
+  const handleBrakeAction = (action: BrakeAction) => {
+    try {
+      setState((current) => applyBrakeAction(current, action));
+      setReport(null);
+      setToast('Erledigt.');
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Das hat nicht geklappt.');
+    }
+  };
+
   const handleReset = () => {
     if (!window.confirm('Wirklich neu starten? Dein Spielstand wird gelöscht.')) return;
     clearSave();
@@ -71,43 +97,37 @@ export default function App() {
     setReport(null);
     setOffline(null);
     setTab('overview');
-    setToast('Neues Spiel gestartet. Viel Erfolg!');
+    setToast('Neues Spiel gestartet.');
   };
 
   const progress = xpProgress(state.xp);
   const level = levelFromXp(state.xp);
   const hint = nextStepHint(state);
   const shopLimit = maxShops(state);
+  const regenMin = Math.ceil(focusRegenRemainingMs(state, now) / 60000);
+  const onboarding = state.onboardingStep < ONBOARDING_STEPS.length ? ONBOARDING_STEPS[state.onboardingStep] : null;
 
-  const tabs: { id: Tab; label: string; badge?: string }[] = [
+  const tabs: { id: Tab; label: string; count?: number; highlight?: boolean }[] = [
     { id: 'overview', label: 'Übersicht' },
-    { id: 'shops', label: 'Betriebe', badge: state.shops.length > 0 ? String(state.shops.length) : undefined },
+    { id: 'shops', label: 'Betriebe', count: state.shops.length > 0 ? state.shops.length : undefined },
     { id: 'jobs', label: 'Aufträge' },
-    { id: 'character', label: 'Charakter', badge: state.skillPoints > 0 ? String(state.skillPoints) : undefined },
+    { id: 'character', label: 'Charakter', count: state.skillPoints > 0 ? state.skillPoints : undefined, highlight: state.skillPoints > 0 },
   ];
 
   return (
-    <div className="app-shell">
+    <div className="app">
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <span className="brand-mark" aria-hidden="true">🛒</span>
-            <div>
-              <div className="brand-name">Ladenreich</div>
-              <div className="brand-sub">Vom Kramstand zum Imperium</div>
-            </div>
+            <span className="brand-name">Ladenreich</span>
+            <span className="brand-sub">Prototyp 0.2</span>
           </div>
           <div className="topbar-actions">
-            <button
-              className="btn btn-ghost"
-              onClick={() => setHelpOpen((v) => !v)}
-              aria-expanded={helpOpen}
-            >
+            <button className="btn btn-ghost" onClick={() => setHelpOpen((v) => !v)} aria-expanded={helpOpen}>
               So funktioniert's
             </button>
             <button className="btn btn-primary" onClick={handleEndDay}>
               Tag {state.day} abschließen
-              {state.energy > 0 && <span className="btn-note"> · {state.energy} Energie übrig</span>}
             </button>
           </div>
         </div>
@@ -115,16 +135,16 @@ export default function App() {
 
       <main className="container">
         {helpOpen && (
-          <section className="help-box">
-            <h3>So funktioniert Ladenreich</h3>
+          <section className="panel help-box">
+            <h2>So funktioniert Ladenreich</h2>
             <ul>
-              <li><strong>Aufträge</strong> kosten Energie und bringen Startkapital sowie Erfahrung.</li>
-              <li>Ein <strong>Betrieb</strong> verkauft jeden Tag so viel, wie Nachfrage und Kapazität zulassen.</li>
-              <li><strong>Preis:</strong> Jeder Standort hat ein Preisniveau. Der Tipp-Preis liegt etwas darüber und bringt am meisten Gewinn.</li>
-              <li><strong>Aufmachung</strong> erhöht die Nachfrage. <strong>Personal</strong> erhöht Kapazität und Service. <strong>Du selbst</strong> bringst Service, kostet aber 1 Energie pro Tag.</li>
-              <li><strong>Kapazität</strong> begrenzt die Verkäufe. Steht „verlorene Verkäufe“, lohnt sich mehr Personal oder ein größerer Betrieb.</li>
-              <li>Jeder <strong>Skillpunkt</strong> kommt aus einem Levelaufstieg. Skills geben Vorteile, sind aber kein Pflichtprogramm.</li>
-              <li>Deine Betriebe laufen weiter, wenn du nicht da bist. Maximal 7 Tage werden nachgeholt.</li>
+              <li><strong>Fokus</strong> ist deine Tagesgrenze: 4 Punkte, alle 30 Minuten kommt einer dazu. Ein Auftrag oder deine eigene Schicht kostet 1 Fokus.</li>
+              <li><strong>Aufträge</strong> stehen auf dem Brett. Wähle sicher oder riskant. Beide Wege geben Geld und XP.</li>
+              <li><strong>Betriebe</strong> verkaufen jeden Tag so viel, wie Nachfrage und Kapazität zulassen. Die Live-Vorschau zeigt vorher, was ein Regler ändert.</li>
+              <li><strong>Kundenarten</strong> reagieren verschieden: Eilige wollen Tempo, Genießer wollen Aufmachung, Schnäppchenjäger achten auf den Preis.</li>
+              <li><strong>Werkzeuge</strong> kosten 1 Punkt pro Levelaufstieg. Sie ändern eine Regel, sie geben keinen Prozentbonus auf den Umsatz.</li>
+              <li><strong>Feierabend:</strong> Jeder Tag endet mit einem Bericht. Dort wählst du ein Tagesziel für morgen.</li>
+              <li>Deine Betriebe laufen weiter, wenn du nicht da bist. Maximal 7 Tage werden nachgeholt, ohne XP. Der Fokus füllt sich dabei auf.</li>
             </ul>
           </section>
         )}
@@ -134,30 +154,35 @@ export default function App() {
             <span className="stat-label">Tag</span>
             <span className="stat-value">{state.day}</span>
           </div>
-          <div className="stat stat-cash">
+          <div className="stat">
             <span className="stat-label">Kasse</span>
-            <span className={`stat-value ${state.cash < 0 ? 'neg' : ''}`}>{formatMoney(state.cash)}</span>
+            <span className={`stat-value ${state.cash < 0 ? 'bad' : ''}`}>{formatMoney(state.cash)}</span>
           </div>
-          <div className="stat stat-progress">
-            <div className="stat-progress-head">
+          <div className="stat stat-wide">
+            <div className="stat-head">
               <span className="stat-label">Level {level}</span>
               <span className="stat-sub">{progress.current} / {progress.needed} XP</span>
             </div>
-            <div className="meter" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
+            <div className="meter" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100} aria-label="Erfahrung">
               <div className="meter-fill" style={{ width: `${progress.percent}%` }} />
             </div>
           </div>
           <div className="stat">
-            <span className="stat-label">Energie</span>
-            <div className="energy-dots" aria-label={`${state.energy} von ${ENERGY_PER_DAY} Energie`}>
-              {Array.from({ length: ENERGY_PER_DAY }).map((_, i) => (
-                <span key={i} className={`dot ${i < state.energy ? 'dot-on' : ''}`} />
-              ))}
+            <span className="stat-label">Fokus</span>
+            <div className="focus-row">
+              <span className="focus-dots" aria-label={`${state.focus} von ${FOCUS_MAX} Fokus`}>
+                {Array.from({ length: FOCUS_MAX }).map((_, i) => (
+                  <span key={i} className={`focus-dot ${i < state.focus ? 'on' : ''}`} />
+                ))}
+              </span>
+              <span className="stat-sub">
+                {state.focus}/{FOCUS_MAX}{state.focus < FOCUS_MAX && regenMin > 0 ? ` · +1 in ${regenMin} Min` : ''}
+              </span>
             </div>
           </div>
           <div className="stat">
-            <span className="stat-label">Skillpunkte</span>
-            <span className={`stat-value ${state.skillPoints > 0 ? 'accent' : ''}`}>{state.skillPoints}</span>
+            <span className="stat-label">Werkzeugpunkte</span>
+            <span className={`stat-value ${state.skillPoints > 0 ? 'good' : ''}`}>{state.skillPoints}</span>
           </div>
         </section>
 
@@ -169,27 +194,46 @@ export default function App() {
               onClick={() => setTab(t.id)}
             >
               {t.label}
-              {t.badge && <span className="tab-badge">{t.badge}</span>}
+              {t.count !== undefined && (
+                <span className={`tab-count ${t.highlight ? 'good' : ''}`}>{t.count}</span>
+              )}
             </button>
           ))}
         </nav>
 
         {tab === 'overview' && (
-          <Dashboard state={state} hint={hint} onGo={setTab} onEndDay={handleEndDay} />
+          <Dashboard
+            state={state}
+            hint={hint}
+            onGo={setTab}
+            act={act}
+            onboarding={onboarding}
+            onSkipOnboarding={() => act((s) => skipOnboarding(s))}
+          />
         )}
-        {tab === 'shops' && (
-          <ShopsPanel state={state} act={act} onGo={setTab} shopLimit={shopLimit} />
-        )}
-        {tab === 'jobs' && <JobsPanel state={state} act={act} onGo={setTab} />}
-        {tab === 'character' && <SkillsPanel state={state} act={act} skills={SKILLS} />}
+        {tab === 'shops' && <ShopsPanel state={state} act={act} onGo={setTab} shopLimit={shopLimit} />}
+        {tab === 'jobs' && <JobsPanel state={state} act={act} onGo={setTab} now={now} />}
+        {tab === 'character' && <SkillsPanel state={state} act={act} tools={TOOLS} />}
 
         <footer className="footer">
-          <span>Ladenreich · Prototyp v0.1 · Spielstand wird lokal im Browser gespeichert.</span>
+          <span>Ladenreich · Prototyp 0.2 · Spielstand nur in diesem Browser gespeichert.</span>
           <button className="link-btn" onClick={handleReset}>Neu starten</button>
         </footer>
       </main>
 
-      {report && <DayReportModal report={report} onClose={() => setReport(null)} />}
+      {report && (
+        <DayReportModal
+          report={report}
+          state={state}
+          onClose={() => setReport(null)}
+          onChooseGoal={handleChooseGoal}
+          onBrakeAction={handleBrakeAction}
+          onGo={(nextTab) => {
+            setReport(null);
+            setTab(nextTab);
+          }}
+        />
+      )}
       {offline && <WelcomeBackModal reports={offline} onClose={() => setOffline(null)} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>

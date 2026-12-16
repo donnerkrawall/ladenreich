@@ -1,19 +1,19 @@
-import { SHOP_TYPES } from '../game/data';
+import { ONBOARDING_STEPS, SHOP_TYPES } from '../game/data';
 import { formatMoney, levelFromXp, maxShops, previewShopToday, xpProgress } from '../game/engine';
 import type { GameState } from '../game/types';
+import type { Tab } from '../App';
 
 interface Props {
   state: GameState;
   hint: string;
-  onGo: (tab: 'overview' | 'shops' | 'jobs' | 'character') => void;
-  onEndDay: () => void;
+  onGo: (tab: Tab) => void;
+  act: (mutator: (state: GameState) => GameState) => void;
+  onboarding: { title: string; tab: Tab } | null;
+  onSkipOnboarding: () => void;
 }
 
-export function Dashboard({ state, hint, onGo, onEndDay }: Props) {
-  const previews = state.shops.map((shop) => ({
-    shop,
-    res: previewShopToday(state, shop),
-  }));
+export function Dashboard({ state, hint, onGo, onboarding, onSkipOnboarding }: Props) {
+  const previews = state.shops.map((shop) => ({ shop, res: previewShopToday(state, shop) }));
   const forecastProfit = previews.reduce((sum, p) => sum + p.res.profit, 0);
   const lastReport = state.history[0];
   const level = levelFromXp(state.xp);
@@ -22,10 +22,37 @@ export function Dashboard({ state, hint, onGo, onEndDay }: Props) {
 
   return (
     <div className="stack">
-      <section className="hint-card">
-        <div className="hint-eyebrow">Nächster Schritt</div>
-        <h2 className="hint-text">{hint}</h2>
-        <div className="hint-actions">
+      {onboarding && (
+        <section className="panel onboarding">
+          <div className="panel-head">
+            <h2>Erste Schritte</h2>
+            <button className="link-btn" onClick={onSkipOnboarding}>Ausblenden</button>
+          </div>
+          <ol className="step-list">
+            {ONBOARDING_STEPS.map((step, index) => {
+              const done = index < state.onboardingStep;
+              const current = index === state.onboardingStep;
+              return (
+                <li key={step.title} className={`step-row ${done ? 'step-done' : ''} ${current ? 'step-current' : ''}`}>
+                  <span className="step-mark" aria-hidden="true">{done ? '✓' : index + 1}</span>
+                  <span>{step.title}</span>
+                  {done && <span className="step-state">Erledigt</span>}
+                </li>
+              );
+            })}
+          </ol>
+          <div className="actions">
+            <button className="btn btn-primary" onClick={() => onGo(onboarding.tab)}>
+              Weiter: {onboarding.title}
+            </button>
+          </div>
+        </section>
+      )}
+
+      <section className="hint-panel">
+        <div className="hint-label">Nächster Schritt</div>
+        <p className="hint-text">{hint}</p>
+        <div className="actions">
           {state.shops.length === 0 && (
             <>
               <button className="btn btn-primary" onClick={() => onGo('jobs')}>Aufträge ansehen</button>
@@ -37,7 +64,7 @@ export function Dashboard({ state, hint, onGo, onEndDay }: Props) {
               <button className="btn btn-primary" onClick={() => onGo('shops')}>Betriebe verwalten</button>
               {state.skillPoints > 0 && (
                 <button className="btn btn-secondary" onClick={() => onGo('character')}>
-                  {state.skillPoints} Skillpunkt{state.skillPoints > 1 ? 'e' : ''} vergeben
+                  Werkzeug freischalten
                 </button>
               )}
             </>
@@ -46,84 +73,79 @@ export function Dashboard({ state, hint, onGo, onEndDay }: Props) {
       </section>
 
       {state.shops.length === 0 ? (
-        <section className="card intro-card">
+        <section className="panel">
           <h2>Deine erste Woche</h2>
           <ol className="steps">
             <li>
-              <strong>Startkapital verdienen.</strong> Erledige Aufträge. Sie kosten Energie, bringen Geld und Erfahrung.
+              <strong>Startkapital verdienen.</strong> Erledige Aufträge auf dem Auftragsbrett. Sie kosten Fokus und bringen Geld und XP.
               Ein Kramstand kostet {formatMoney(SHOP_TYPES.cart.setupCost)}.
             </li>
             <li>
               <strong>Kramstand eröffnen.</strong> Wähle einen Standort. Günstige Lagen wie der Wochenmarkt sind für den Anfang ideal.
             </li>
             <li>
-              <strong>Selbst arbeiten oder Personal einstellen.</strong> Deine Schicht bringt Service und Kapazität.
-              Eine Aushilfe übernimmt, während du Aufträge machst oder andere Betriebe aufbaust.
+              <strong>Regler ausprobieren.</strong> Die Live-Vorschau zeigt vor dem Übernehmen, was Preis, Aufmachung und deine Schicht ändern.
             </li>
             <li>
               <strong>Aufsteigen.</strong> Mit Level 3 kannst du einen Kramstand zum Laden ausbauen. Ab Level 5 öffnet sich ein zweiter Betrieb.
             </li>
           </ol>
-          <p className="muted">
-            Deine Startkasse beträgt {formatMoney(300)}. Jeder Tag endet mit einer Abrechnung. Du kannst so viele Tage spielen, wie du willst.
+          <p className="muted small">
+            Du startest mit {formatMoney(300)} und 4 Fokus. Jeder Tag endet mit einem Bericht. Du kannst so viele Tage spielen, wie du willst.
           </p>
         </section>
       ) : (
-        <section className="card">
-          <div className="section-head">
+        <section className="panel">
+          <div className="panel-head">
             <h2>Betriebe heute</h2>
-            <span className="pill">Prognose gesamt: <strong>{formatMoney(forecastProfit)}</strong></span>
+            <span className="muted small">Prognose gesamt: <strong className={forecastProfit >= 0 ? 'good' : 'bad'}>{formatMoney(forecastProfit)}</strong></span>
           </div>
-          <div className="shop-grid">
+          <div>
             {previews.map(({ shop, res }) => (
-              <article key={shop.id} className="mini-shop">
-                <div className="mini-shop-head">
-                  <span className="mini-shop-emoji" aria-hidden="true">{SHOP_TYPES[shop.type].emoji}</span>
-                  <div>
-                    <h3>{shop.name}</h3>
-                    <p className="muted small">{res.locationName} · {SHOP_TYPES[shop.type].label}</p>
+              <div key={shop.id} className="row shop-row">
+                <div>
+                  <div className="row-title">{shop.name}</div>
+                  <div className="muted small">
+                    {res.locationName}, {SHOP_TYPES[shop.type].label}
                   </div>
-                  <span className={`profit-badge ${res.profit >= 0 ? 'good' : 'bad'}`}>
-                    {formatMoney(res.profit)}
-                  </span>
                 </div>
-                <div className="mini-shop-stats">
-                  <span>Umsatz {formatMoney(res.revenue)}</span>
-                  <span>Verkäufe {Math.round(res.units)}/{res.capacity}</span>
-                  <span className={res.unstaffed ? 'warn-text' : ''}>
-                    {res.ownerWorked ? 'Du arbeitest' : res.unstaffed ? 'Unbesetzt' : 'Personal läuft'}
-                  </span>
+                <div className="row-right">
+                  <div className={`row-value ${res.profit >= 0 ? 'good' : 'bad'}`}>{formatMoney(res.profit)}</div>
+                  <div className="muted small">
+                    {Math.round(res.units)} von {res.capacity} Verkäufen, Zufriedenheit {res.satisfaction} %
+                  </div>
                 </div>
-              </article>
+              </div>
             ))}
           </div>
-          <div className="forecast-note muted small">
-            Prognose für heute bei aktuellem Sortiment, Preis und Personal.
-            {progress.level < 3 && ' Ab Level 3 kannst du Kramstände zu Läden ausbauen.'}
+          <div className="actions">
+            <button className="btn btn-secondary" onClick={() => onGo('shops')}>Betriebe verwalten</button>
           </div>
         </section>
       )}
 
       <div className="two-col">
-        <section className="card">
+        <section className="panel">
           <h2>Letzte Abrechnung</h2>
           {lastReport ? (
             <>
-              <div className="report-row">
+              <div className="row">
                 <span>Tag {lastReport.day}</span>
-                <strong className={lastReport.totalProfit >= 0 ? 'good-text' : 'bad-text'}>
-                  {formatMoney(lastReport.totalProfit)}
-                </strong>
+                <strong className={lastReport.totalProfit >= 0 ? 'good' : 'bad'}>{formatMoney(lastReport.totalProfit)}</strong>
               </div>
-              <div className="report-row">
+              <div className="row">
+                <span>Umsatz</span>
+                <span>{formatMoney(lastReport.totalRevenue)}</span>
+              </div>
+              <div className="row">
                 <span>Aufträge</span>
                 <span>{formatMoney(lastReport.jobIncome)}</span>
               </div>
-              <div className="report-row">
+              <div className="row">
                 <span>Kasse danach</span>
                 <span>{formatMoney(lastReport.cashAfter)}</span>
               </div>
-              <div className="report-row">
+              <div className="row">
                 <span>Erfahrung</span>
                 <span>+{lastReport.xpGained} XP</span>
               </div>
@@ -135,31 +157,34 @@ export function Dashboard({ state, hint, onGo, onEndDay }: Props) {
           )}
         </section>
 
-        <section className="card">
+        <section className="panel">
           <h2>Dein Fortschritt</h2>
-          <div className="report-row">
+          <div className="row">
             <span>Level</span>
             <strong>{level}</strong>
           </div>
-          <div className="report-row">
+          <div className="row">
             <span>Nächste Stufe</span>
             <span>{progress.current} / {progress.needed} XP</span>
           </div>
-          <div className="report-row">
+          <div className="row">
             <span>Betriebe</span>
             <span>{state.shops.length} / {limit}</span>
           </div>
-          <div className="report-row">
+          <div className="row">
             <span>Erledigte Aufträge</span>
             <span>{state.jobsDone}</span>
           </div>
-          <div className="report-row">
+          <div className="row">
             <span>Gewinn gesamt</span>
             <span>{formatMoney(state.totalProfit)}</span>
           </div>
-          <button className="btn btn-secondary btn-block" onClick={onEndDay}>
-            Tag {state.day} abschließen
-          </button>
+          {state.dailyGoal && (
+            <div className="row">
+              <span>Tagesziel</span>
+              <span>{state.dailyGoal.label}</span>
+            </div>
+          )}
         </section>
       </div>
     </div>
