@@ -503,6 +503,12 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
                   {!step.canAfford ? ` Nicht genug Geld (${formatMoney(step.cost)} nötig).` : ''}
                 </div>
               )}
+              {step.status === 'next' && step.profitAfter <= step.profitBefore + 0.004 && (
+                <div className="warn-line">
+                  Lohnt sich am aktuellen Stand gerade nicht: Der Betrieb ist schon ausgelastet, mehr Aufmachung bringt kaum
+                  zusätzliche Verkäufe, kostet aber Unterhalt jeden Tag.
+                </div>
+              )}
             </div>
             {step.status === 'next' && step.cost !== null && (
               <button
