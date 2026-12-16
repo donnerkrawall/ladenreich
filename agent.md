@@ -2,7 +2,7 @@
 
 ## Projekt
 
-Ladenreich ist ein Browser-Wirtschaftsspiel (React 19, TypeScript 7, Vite 8, Vitest 5). Ein Spieltag entspricht 24 Stunden Echtzeit. Der Spielstand liegt im `localStorage` (`ladenreich-save-v2`), alte v1-Spielstände werden übernommen. Version 0.3 (Runde 3 plus Runde-4-Nachträge: Rösterei, Umbau-Hinweis).
+Ladenreich ist ein Browser-Wirtschaftsspiel (React 19, TypeScript 7, Vite 8, Vitest 5). Ein Spieltag entspricht 24 Stunden Echtzeit. Der Spielstand liegt im `localStorage` (`ladenreich-save-v2`), alte v1-Spielstände werden übernommen. Version 0.3 (Runde 3 plus Runde-4-Nachträge: Hinweis bei unrentablem Umbau, Rösterei, Preisblick).
 
 ## Regeln
 
@@ -45,9 +45,10 @@ Workflows:
 - Auftragsbrett: 3 rotierende Aufträge pro Tag, sicher oder riskant. Am Event-Tag +6 € und +4 XP.
 - Kontaktkarten: 2 erfolgreiche Aufträge je Zweig geben eine Karte; einsetzbar in einem Betrieb, gilt für einen Tagesabschluss (`shop.dayBoost`).
 - Umbau: `PROJECTS` je Betriebstyp, `projectPlan()` liefert Status, Kosten, Gewinn vorher/nachher, Payback. Panel zeigt bei fehlendem Zuwachs einen Hinweis statt Payback.
-- Rösterei (D2): `ROASTERY` in `data.ts`, `GameState.roastery` (`quantity`, `quality`, `roast`), Funktionen `openRoastery`, `setRoastery`, `closeRoastery`, `roasteryUnlockBlock`, `roastCostPerCup`, `roasteryAppealBonus`, `roasteryCupsPerShop`. Wirkung in `simulateShopDay` (Wareneinsatz sinkt, Anziehung steigt). Panel `RoasterySection` in `ShopsPanel.tsx`.
+- Werkzeuge: vier Startwerkzeuge (`tools`) plus `EXTRA_TOOLS` (`extraTools.marginEye` = Preisblick), Freischaltung mit `unlockTool` / `unlockExtraTool`, je 1 Werkzeugpunkt. `marginFor(state, shopId, productId)` liefert die Marge pro Stück.
+- Rösterei (D2): `ROASTERY` in `data.ts`, `GameState.roastery`, `openRoastery`, `setRoastery`, `closeRoastery`, `roasteryUnlockBlock`, `roastCostPerCup`, `roasteryAppealBonus`, `roasteryCupsPerShop`; wirkt in `simulateShopDay`.
 - Stadtpuls: `CITY_EVENTS`, `cityPulseForDay()`, `locationMixForDay()`; aktiv an Tag 4, 11, 18, 25 …
 - Wochenprojekt: `WEEKLY_PROJECTS`, `weeklyProjectForDay()`, `deliverWeeklyProject(state, 'self' | 'partner')`.
 - Export/Import: `exportState` / `importState` in `save.ts`.
-- Offen: mehr Werkzeuge und Meisterwege, D1 Filialleitung, E1 NPC-Konkurrenz, danach Lieferketten.
-- Tests: `src/game/engine.test.ts`, `src/game/balance.test.ts`, `src/game/round3.test.ts`, `src/game/round4.test.ts`, `src/App.test.tsx` (86 Tests).
+- Offen: restliche Werkzeuge und Meisterwege (Handwerk, Logistik, Finanzen; Meisterwege ab Level 4), D1 Filialleitung, E1 NPC-Konkurrenz, danach Lieferketten.
+- Tests: `engine.test.ts`, `balance.test.ts`, `round3.test.ts`, `round4.test.ts`, `round5.test.ts`, `App.test.tsx` (90 Tests).
