@@ -1,61 +1,52 @@
 # Fortschritt
 
-Arbeitsprotokoll für Ladenreich. Jeder Arbeitsschritt wird hier festgehalten: was fertig ist, was getestet wurde und was als Nächstes kommt.
-
----
-
-## Runde 1 – 16.12.2026 – Erster spielbarer Prototyp (v0.1)
+## Runde 2 (16.12.2026, Abend) – v0.2
 
 ### Was fertig ist
 
-- **Projekt aufgesetzt:** Vite 8, React 19, TypeScript, Vitest. Kein Backend nötig, Spielstand im localStorage.
-- **Design-Dokument** (`docs/DESIGN-DOKUMENT.md`) mit Konzept, allen Formeln, allen Zahlentabellen, Balance-Zielen, Vergleichsrechnungen, 30-Tage-Simulation und offenen Punkten.
-- **Spiellogik** (`src/game/`):
-  - 4 Produkte, 10 Standorte, 2 Betriebstypen (Kramstand 320 €, Laden 1.400 €, Umbau 1.150 €)
-  - Nachfrage-, Preis-, Appeal-, Kapazitäts- und Kostenformeln
-  - 5 Freelance-Aufträge, 6 Energie pro Tag
-  - 4 Skillzweige mit je 3 Stufen, Skillpunkte nur durch Level
-  - Preise pro Produkt, Regalplätze, Deko, Personal (3 Stufen), eigene Schicht
-  - Tagesabschluss mit Bericht, Offline-Fortschritt (max. 7 Tage), Speichern/Laden
-  - Prognose für heute direkt in der Engine, damit Anzeige und Test dieselbe Formel nutzen
-- **Oberfläche** (`src/App.tsx`, `src/components/`):
-  - Übersicht mit „Nächster Schritt“, Betriebsprognosen, letzter Abrechnung, Fortschritt
-  - Betriebe-Seite mit Preissteuerung, Tipp-Preis, Sortiment, Deko, Personal, Ausbau, Schließen
-  - Standortwahl mit Prognose je Standort und Betriebstyp
-  - Aufträge mit Voraussetzungen und Bezahlung
-  - Charakter mit Level, XP-Balken und Skills
-  - Tagesabrechnung als Dialog, „Willkommen zurück“ für nachgeholte Tage, Toast für Fehlermeldungen
-  - Gestaltung: Salbeipapier, dunkelgrün, Tomate, Serifen-Überschriften, responsives Raster
-- **Dokumentation:** README, Design-Dokument, Roadmap, agent.md, Fortschritt.md, Screenshots unter `docs/screenshots/`.
-- **GitHub:** Repository `donnerkrawall/ladenreich` angelegt und mit dem ersten Stand befüllt.
+**Design aufgeräumt**
+- Neue Oberfläche nach den Regeln „schlicht und aufgeräumt“: eine Akzentfarbe (dunkles Grün), neutrale Flächen, keine Verläufe, keine Glows, keine Emojis in Überschriften, Buttons oder Marke, keine Pill-Badges, keine Karten-Überladung.
+- Klare Typografie (System-Sans), linksbündig, viel Weißraum, Abschnitte mit feinen Trennlinien.
+- Mobil: Statistikleiste 2-spaltig, Regler und Preiszeilen einspaltig, Tabs scrollbar, kein horizontaler Überlauf bei 390 px.
+
+**Demo-Ideen aus IDEEN.md eingebaut**
+- **A1 Live-Vorschau:** Preisniveau (70–130 %), Aufmachung und eigene Schicht als Regler am Betrieb. Zeigt vor dem Übernehmen Kundenstrom, Zufriedenheit und Gewinn pro Tag mit Differenz. „Übernehmen“ wendet alles an, „Zurücksetzen“ verwirft.
+- **B1 Fokus-Auftragsbrett:** 3 Aufträge pro Tag (rotierend aus Verkauf, Handwerk, Logistik, Finanzen), je 1 Fokus. Sicher: 10 € und 12 XP. Riskant: 60 % für 24 € und 18 XP, 40 % für 3 € und 10 XP. Fokus 4/4, +1 alle 30 Minuten, nicht kaufbar. Ergebniszeile direkt auf dem Brett.
+- **C1 + C2 Werkzeuge und XP:** vier Startwerkzeuge statt Prozentbaum (Kundenblick, Sauberer Aufbau, Lieferfenster, Kassenblick), je 1 Punkt pro Levelaufstieg. Levelschwellen 25 / 60 / 110 / 200 / 290 XP, Level 3 an Tag 1 erreichbar. XP für Aufträge, Verkaufstage, eigene Schicht, Tagesziel, Aufmachung, Eröffnung, Umbau. XP-Leiste und +XP überall sichtbar.
+- **A4 Feierabendbericht:** „Gelaufen“, „Bremse“ und „Morgen“ mit genau einer Entscheidung (Tagesziel: Umsatz oder 2 Aufträge, +15 XP). Mit Kassenblick: Verlust in Euro und Ein-Klick-Knopf (Aushilfe, eigene Schicht, Tipp-Preise, Umbau).
+- **A2 Kundenarten und Kundenstimmen:** drei Kundenarten (Eilig, Genießer, Schnäppchenjäger) mit Standortmix, Produkt-Affinität und eigener Preissensitivität. Sprechblasen („Zu teuer!“, „Alles weg!“, „Zu langsam!“, „Kein Platz!“, positive Stimmen) reagieren live auf die Vorschau-Regler. Kundenblick zeigt Mix-Balken und Hauptbremse.
+- **Standortwechsel:** bestehende Betriebe umziehen (Kramstand 80 €, Laden 250 €), mit Prognose am neuen Standort, automatischen Tipp-Preisen und Umbenennung des Standardnamens.
+- **Onboarding:** fünf Schritte (Auftrag, Kramstand, Vorschau einstellen, Tag abschließen, Werkzeug freischalten), ausblendbar.
+- **Offline:** weiterhin max. 7 Tage, jetzt ohne XP; Fokus füllt sich auf. Alte v1-Spielstände werden auf v2 übernommen.
 
 ### Was getestet wurde
 
-- `npm test`: **61 Tests bestanden** (3 Dateien).
-  - 46 Engine-Tests: Level/XP, Aufträge, Betrieb eröffnen/verwalten, Preis- und Regalregeln, Simulation, Personal, Deko, Tagesabschluss, Offline-Fortschritt, Speichern/Laden, Hinweise.
-  - 12 Balance-Tests: Freelancing bleibt unter optimiertem Laden, Tipp-Preise schlagen Referenzpreise (+44 %), Laden schlägt Kramstand, Personal und Deko lohnen sich nur im richtigen Rahmen, alle 10 Standorte mit passender Betriebsgröße profitabel, Umbau-Payback unter 12 Tagen, 30-Tage-Simulation eines sinnvollen Spielers.
-  - 3 Oberflächen-Tests (jsdom): Startbildschirm, kompletter Klick-Durchlauf (Auftrag → Kramstand → Tag abschließen → Speichern), Preisänderung ändert Prognose.
-- `npm run build`: Typprüfung und Produktions-Build erfolgreich (JS ca. 267 kB, gzip ca. 82 kB).
-- **Browser-Prüfung im angeschlossenen Browser** (Dev-Server Port 3000, https-Vorschau):
-  - Start mit 300 €, Hinweis „Verdiene Startkapital…“
-  - 2 × Aushilfe → 322 €, Kramstand am Wochenmarkt eröffnet → Prognose 112,15 €
-  - Preis von Kaffee 4,20 € → 4,40 € ändert die Prognose sofort (112,15 € → 111,65 €)
-  - Einstellung ohne Geldzeigt Toast „Nicht genug Geld…“
-  - Tag abschließen zeigt Abrechnung (56 Verkäufe, 209,95 € Umsatz, 111,65 € Gewinn, +22 € Aufträge, +18 XP); Tag wechselt auf 2, Energie wieder voll
-  - Seiten-Reload: Spielstand bleibt erhalten (Tag 2, 113,65 €)
-  - Test mit vorbereitetem Spielstand: 2 verpasste Tage werden beim Laden nachgeholt („Willkommen zurück“, 176,72 € Gewinn), danach Umbau zum Laden, Produkte ins Regal, Deko aufgewertet, zweiter Laden eröffnet (Level 5)
-- **Bildschirmfotos:** Desktop-Ansicht „Betriebe“ und Übersicht liegen lokal unter `docs/screenshots/` (Screenshot der mobilen Breite wurde erzeugt; echte Geräteprüfung steht aus). Die Bilddateien und `package-lock.json` wurden noch nicht per API ins GitHub-Repo geladen; der nächste lokale Push ergänzt sie.
+- `npm run typecheck`: bestanden.
+- `npm test`: **68 Tests bestanden** (3 Dateien).
+  - Engine: Level, Fokusregeneration, Auftragsbrett (sicher/riskant/Fehlschlag/kein Fokus/falscher Auftrag), Betriebe, Preise, Regalplätze, Logistik-Platz, Aufmachung mit Handwerk-Rabatt, Personal, Umbau, Umzug, Werkzeuge, Simulation, Kundenstimmen, Live-Vorschau, Tagesabschluss, Tagesziele, Offline, Speichern und v1→v2-Migration.
+  - Balance: Freelancing max. 62,40 €/Tag im Erwartungswert unter Kramstand 111,64 €/Tag; eigene Schicht > vierter Auftrag; Tipp-Preise +43 %; Standortvergleich; Laden Altstadt 308,27 €/Tag; Aushilfe lohnt sich; Payback 5,9 Tage; Werkzeuge ohne direkten Umsatzbonus; Tag 1 Level 3 erreichbar; 30-Tage-Simulation (Kramstand Tag 1, Level 5 Tag 5, Laden Tag 12, zweiter Laden Tag 23, Kasse 3.021 €, Level 13).
+  - Oberfläche: Startbildschirm und Onboarding, kompletter Durchlauf Auftrag → Kramstand → Tag abschließen → Tagesziel wählen → Speichern, Live-Vorschau-Regler mit Übernahme, Werkzeug freischalten.
+- `npm run build`: bestanden (JS ca. 278 kB, gzip ca. 85 kB; CSS ca. 12 kB, gzip ca. 3 kB).
+- **Browser-Durchlauf** auf der Vorschau (Port 3000): Start, zwei sichere Aufträge, Kramstand am Wochenmarkt, Sprechblase „Kein Platz!“, Preisregler 115 % (Kundenstrom −15, Zufriedenheit −18 %, Gewinn −11 €), Übernehmen (Preise 4,85 € / 3,50 €), Tag abschließen, Bericht mit Bremse, Tagesziel wählen. Danach Midgame-Stand geladen: Kundenmix, Standortwechsel zur Parkwiese (80 €, Prognose, Umbenennung), Kassenblick-Knopf „Aushilfe einstellen (45 €)“ im Bericht. Mobil bei 390 px ohne Überlauf geprüft.
+- Screenshots neu aufgenommen: `docs/screenshots/uebersicht-desktop.png`, `auftraege-desktop.png`, `betriebe-desktop.png`, `feierabend-desktop.png`, `charakter-desktop.png`, `uebersicht-mobil.png`, `betriebe-mobil.png`, `auftraege-mobil.png`.
+
+### Was gepusht wurde
+
+- Alle Quell-, Test- und Dokumentationsdateien, `package-lock.json` und die Screenshots auf `main` in `donnerkrawall/ladenreich` (Stand v0.2).
 
 ### Was als Nächstes kommt
 
-1. Umzug eines Betriebs an einen anderen Standort (bekannte Schwäche: Laden am Wochenmarkt ist schnell eine Fehlinvestition).
-2. Onboarding in 5 geführten Schritten.
-3. Verlauf der letzten 14 Tage (Umsatz/Gewinn) als kleine Grafik.
-4. Onboarding-/Spieltest mit echten Spielern und danach Feinjustierung der Zahlen.
-5. Export/Import des Spielstands als JSON.
+1. A3 Sichtbarer Umbau (konkrete Projekte mit Vorher/Nachher statt Deko-Stufe).
+2. B2 Kontaktkarten aus Aufträgen.
+3. D3 Stadtpuls (Event-Tag mit Ankündigung).
+4. D4 Wochenprojekt mit eigener Ware.
+5. Export/Import des Spielstands als Text.
 
 ---
 
-## Runde 2 – offen
+## Runde 1 (16.12.2026) – v0.1
 
-- Onboarding und Standortwechsel umsetzen, danach Tests und Fortschritt aktualisieren.
+- Spielbarer Prototyp mit Engine, React-Oberfläche, 10 Standorten, 4 Produkten, Personal, Aufmachung, Umbau, Offline-Fortschritt, Speichern.
+- 61 Tests, Build erfolgreich, Browser-Durchlauf mit Offline-Test.
+- Design-Dokument, README, Roadmap, agent.md angelegt, GitHub-Repo `donnerkrawall/ladenreich` angelegt.
+- Offen geblieben und in Runde 2 nachgeholt: `package-lock.json` und Screenshots im Repo.

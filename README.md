@@ -1,68 +1,59 @@
-# Ladenreich 🛒
+# Ladenreich
 
-Ladenreich ist ein Browser-Wirtschaftsspiel: Du startest mit 300 € und einem Traum. Aufträge bringen Startkapital, ein Kramstand bringt den ersten täglichen Gewinn, und mit Preisen, Sortiment, Aufmachung, Personal und Skills baust du daraus ein kleines Handelsimperium.
+Browser-Wirtschaftssimulation als React-Web-App. Du startest mit einem kleinen Kramstand, erledigst Aufträge für Startkapital, optimierst Preise, Aufmachung und Personal und baust dir mit der Zeit größere Betriebe auf. Alles läuft ohne Server und speichert im Browser.
 
-> Bildschirmfotos der Oberfläche liegen lokal unter `docs/screenshots/` (Betriebe-Ansicht und Übersicht).
+**Demo:** Vorschau-Panel des Coding-Chats (Port 3000) oder lokal `npm install && npm run dev`.
 
-## Was dich erwartet
+## Spielidee in drei Säulen
 
-- **Aufträge (Freelancing):** Fünf Auftragstypen kosten Energie und bringen Geld und Erfahrung. Jeder Skill schaltet einen passenden Auftrag frei und erhöht dessen Bezahlung.
-- **Betriebe:** Kramstand oder Laden an zehn Standorten mit eigener Miete, Laufkundschaft, Preisniveau und Konkurrenz.
-- **Laden optimieren:** Preise pro Produkt, Sortiment (begrenzte Regalplätze), Aufmachung, Personal und deine eigene Schicht. Jede Änderung zeigt sofort eine Prognose für den heutigen Gewinn.
-- **Charakter:** Vier Skillzweige (Verkauf, Handwerk, Logistik, Finanzen) mit je drei Stufen. Skillpunkte gibt es nur durch Levelaufstiege, nie gegen Geld.
-- **Tagesabrechnung:** Jeder Tag endet mit einer klaren Abrechnung pro Betrieb. Verpasste Tage werden beim Zurückkommen automatisch nachsimuliert (maximal 7).
-- **Kein Pay-to-Win, kein Kampf, kein Zwang zu Discord.** Der Spielstand liegt lokal im Browser (`localStorage`).
+- **Aufträge (Freelancing):** Fokus-Auftragsbrett mit drei Karten pro Tag. Jeder Auftrag kostet 1 Fokus (max. 4, +1 alle 30 Minuten). Du wählst **sicher** (10 €, 12 XP) oder **riskant** (60 % für 24 € und 18 XP, 40 % für 3 € und 10 XP).
+- **Betriebe:** Kramstand (320 €) und Laden (1.400 €, Umbau 1.150 €) an 10 Standorten. Drei Kundenarten (Eilig, Genießer, Schnäppchenjäger) reagieren verschieden auf Preis, Aufmachung und Tempo. Die Live-Vorschau zeigt vor dem Übernehmen, was Preisniveau, Aufmachung und deine Schicht ändern.
+- **Charakter:** Ein Levelaufstieg gibt 1 Werkzeugpunkt. Vier Startwerkzeuge ändern eine Regel oder Anzeige, sie geben keinen Prozentbonus auf den Umsatz: Kundenblick, Sauberer Aufbau, Lieferfenster, Kassenblick.
 
-## Schnellstart
+## Funktionen (v0.2)
 
-Voraussetzung: Node.js 20 oder neuer (getestet mit Node 24).
+- **Live-Vorschau** an jedem Betrieb: Regler ziehen, Kundenstrom, Zufriedenheit und Gewinn sofort sehen, dann übernehmen.
+- **Kundenstimmen und Bedarfskarten:** Sprechblasen wie „Zu teuer!“, „Alles weg!“, „Kein Platz!“, „Zu langsam!“ reagieren live auf die Regler. Mit Kundenblick siehst du den Kundenmix und die Hauptbremse.
+- **Feierabendbericht:** Gelaufen, Bremse und die Wahl eines Tagesziels für morgen (Umsatz oder 2 Aufträge, je +15 XP). Mit Kassenblick nennt der Bericht den Verlust in Euro und bietet einen Ein-Klick-Knopf.
+- **Standortwechsel** für bestehende Betriebe mit Kosten, neuer Prognose und automatischer Preisanpassung.
+- **Onboarding** in fünf Schritten, überspringbar.
+- **Offline-Fortschritt:** max. 7 Tage werden nachgeholt, ohne XP. Der Fokus füllt sich auf.
+- **Speichern** im Browser (`ladenreich-save-v2`). Alte v1-Spielstände werden übernommen.
+- **Ruhige, schlichte Oberfläche** ohne Verläufe, Emojis oder Karten-Overkill, bedienbar auf Handy und Desktop.
+
+## Entwicklung
 
 ```bash
 npm install
-npm run dev       # http://localhost:3000
-npm test          # 61 Tests (Engine, Balance, Oberfläche)
-npm run build     # Typprüfung + Produktions-Build
-npm run preview   # Produktions-Build auf Port 3000 ansehen
+npm run dev        # http://localhost:3000
+npm test           # 68 Tests (Engine, Balance, Oberfläche)
+npm run build      # Typprüfung und Produktions-Build
+npm run typecheck
 ```
 
-## Erste Schritte im Spiel
-
-1. Öffne den Tab **Aufträge** und mache zwei- bis dreimal die Aushilfe im Café.
-2. Öffne **Betriebe** und eröffne am **Wochenmarkt** einen Kramstand (320 €).
-3. Stelle im Tab **Betriebe** den Preis ein (der Tipp-Knopf zeigt den gewinnbesten Preis) und schließe den Tag ab.
-4. Mit Level 3 baust du den Stand für 1.150 € zum **Laden** aus. Ab Level 5 ist ein zweiter Betrieb erlaubt.
-5. Investiere Skillpunkte im Tab **Charakter**, stelle Personal ein und eröffne weitere Betriebe.
-
-## Projektstruktur
+## Struktur
 
 ```
-src/
-  game/
-    data.ts          Alle Zahlen: Produkte, Standorte, Personal, Skills, Aufträge, Level
-    types.ts         Datentypen des Spielstands
-    engine.ts        Reine Spiellogik (Tages-Simulation, Aktionen, Offline-Fortschritt)
-    save.ts          Speichern/Laden im localStorage
-    engine.test.ts   Unit-Tests der Spiellogik
-    balance.test.ts  Balancing-Tests inkl. 30-Tage-Simulation
-  components/        React-Oberfläche (Übersicht, Betriebe, Aufträge, Charakter, Dialoge)
-  App.tsx            Zustand, Tabs, Tag abschließen, Speichern
-  App.test.tsx       Oberflächen-Tests (Klick-Durchlauf)
-  styles.css         Gestaltung (Salbeipapier, dunkelgrün, Tomate)
-docs/
-  DESIGN-DOKUMENT.md Konzept, Formeln, Zahlen und Balance
-  screenshots/       Bilder der Oberfläche
-Roadmap.md           Geplante Ausbaustufen
-agent.md             Leitfaden für AI-Agenten und Mitwirkende
-Fortschritt.md       Arbeitsprotokoll: fertig, getestet, als Nächstes
+src/game/types.ts      Datenmodelle
+src/game/data.ts       alle Zahlen und Texte (Produkte, Standorte, Kundenarten, Werkzeuge, Jobs, XP)
+src/game/engine.ts     reine Spiellogik (Simulation, Aufträge, Betriebe, Werkzeuge, Tagesabschluss, Offline)
+src/game/save.ts       Laden, Speichern, Migration v1 → v2
+src/components/        Übersicht, Betriebe, Aufträge, Charakter, Dialoge
+src/styles.css         schlichtes Design (wenige Farben, klare Schrift, einfache Flächen)
+docs/DESIGN-DOKUMENT.md  Formeln, Zahlen, Balance-Messwerte, Entscheidungen
+docs/screenshots/      Screenshots der aktuellen Oberfläche
 ```
 
-## Dokumentation
+## Doku
 
-- [Design-Dokument](docs/DESIGN-DOKUMENT.md) – Konzept, Mechanik, Formeln, Tabellen und Balance-Ziele
-- [Roadmap](Roadmap.md) – geplante Ausbaustufen
-- [Fortschritt](Fortschritt.md) – was fertig ist, was getestet wurde, was als Nächstes kommt
-- [agent.md](agent.md) – Regeln und Befehle für die Weiterentwicklung
+- [Design-Dokument](docs/DESIGN-DOKUMENT.md)
+- [Roadmap](Roadmap.md)
+- [Fortschritt](Fortschritt.md)
+- [Hinweise für Agenten](agent.md)
+- Ideen-Grundlage: `IDEEN.md` aus dem Chat „Neue Ideen für Sim Game“ (A1, B1, C1/C2, A4, A2 und Standortwechsel + Onboarding sind umgesetzt)
 
-## Status
+## Grenzen der Demo
 
-Prototyp **v0.1** (16.12.2026). Der Kern-Loop ist spielbar und getestet: Aufträge → Kramstand → Optimieren → Laden → Personal → zweiter Betrieb. Es gibt noch kein Backend und keinen echten Spielermarkt; siehe [Roadmap](Roadmap.md).
+- Spielstand liegt nur in diesem Browser. Leeren der Browserdaten löscht ihn.
+- Kein Server, kein Login, kein Spielermarkt. Das kommt erst, wenn der Einzelspieler-Kern Spaß macht.
+- Screenshots zeigen den Stand v0.2; die Werte stammen aus einer Test-Sitzung.

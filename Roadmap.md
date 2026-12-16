@@ -1,80 +1,38 @@
 # Roadmap
 
-Stand: 16.12.2026 · Version 0.1 (Prototyp)
+## Erledigt
 
-Die Roadmap ist in Ausbaustufen gegliedert. Jede Stufe soll spielbar und getestet sein, bevor die nächste beginnt. Reihenfolge und Umfang können sich ändern, wenn Spieltests etwas anderes zeigen.
+### Runde 1 (v0.1) – spielbarer Kern
+- Engine, Datenmodell, Speichern, Offline-Fortschritt, 10 Standorte, 4 Produkte, Personal, Deko, Umbau.
+- React-Oberfläche, 61 Tests, Design-Dokument, GitHub-Repo.
 
-## M0 – Prototyp v0.1 ✅ (fertig)
+### Runde 2 (v0.2) – Demo-Ideen, Design, Richtung
+- **A1 Live-Vorschau:** Preisniveau, Aufmachung und eigene Schicht ziehen, Wirkung auf Kundenstrom, Zufriedenheit und Gewinn sehen, dann übernehmen.
+- **B1 Fokus-Auftragsbrett:** drei Aufträge pro Tag, sicher oder riskant, Fokus 4/4 mit +1 alle 30 Minuten.
+- **C1 + C2 Werkzeuge und XP:** vier Startwerkzeuge statt Prozentbaum, XP-Anzeige, schnelle Level, +XP an Aktionen.
+- **A4 Feierabendbericht:** Gelaufen, Bremse, ein Tagesziel für morgen.
+- **A2 Kundenarten und Kundenstimmen:** drei Kundenarten mit Standortmix, Preissensitivität, Sprechblasen; Kundenblick zeigt Mix und Hauptbremse.
+- **Standortwechsel** für bestehende Betriebe.
+- **Onboarding** in fünf Schritten.
+- **Design:** schlicht und aufgeräumt (eine Akzentfarbe, keine Verläufe, keine Emojis in Überschriften, einfache Flächen, mobil geprüft).
+- Doku und Tests auf Stand v0.2.
 
-Ziel: Der Kern-Loop ist im Browser anklickbar und automatisch getestet.
+## Als Nächstes (Runde 3)
 
-- [x] Spiellogik als reine Funktionen (Tages-Simulation, Nachfrage, Kapazität, Kosten)
-- [x] 4 Produkte, 10 Standorte, 2 Betriebstypen (Kramstand, Laden)
-- [x] Preise pro Produkt, Sortiment mit Regalplätzen, Tipp-Preis
-- [x] Aufmachung (Deko), Personal (3 Stufen), eigene Schicht
-- [x] 5 Freelance-Aufträge mit Energie, Level- und Skill-Voraussetzungen
-- [x] 4 Skillzweige mit je 3 Stufen, Skillpunkte nur über Level
-- [x] Tagesabrechnung, Tagesbericht, Offline-Fortschritt (max. 7 Tage)
-- [x] Speichern im localStorage, Zurücksetzen
-- [x] Prognose vor jeder Entscheidung (Gewinn, Verkäufe, Nachfrage, Kapazität)
-- [x] 61 automatisierte Tests (Engine, Balance, Oberfläche)
-- [x] Dokumentation: Design-Dokument, README, Roadmap, agent.md, Fortschritt
+1. **A3 Sichtbarer Umbau:** konkrete Projekte (Kreidetafel, Sitzbank, zweite Kaffeemaschine) mit Vorher/Nachher und Payback-Anzeige, statt reiner Deko-Stufe.
+2. **B2 Kontaktkarten:** zwei erfolgreiche Aufträge derselben Art geben eine Karte, die im Laden eine konkrete Aktion öffnet.
+3. **D3 Stadtpuls:** ein angekündigtes Event pro Woche verschiebt Kundenmix und Aufträge an ein bis zwei Standorten.
+4. **D4 Wochenprojekt mit eigener Ware:** ein Stadtauftrag pro Woche, selbst liefern oder Partner.
+5. **Export/Import des Spielstands** als Text (Absicherung gegen gelöschte Browserdaten).
+6. Weitere Werkzeuge pro Zweig (max. 3), Meisterwege ab Level 4.
 
-## M1 – Spielbarkeit und Feinschliff (nächste Stufe)
+## Danach
 
-Ziel: Neue Spieler verstehen das Spiel ohne Erklärung, und die erste Woche fühlt sich rund an.
+- **D2 Nebenbetrieb Rösterei:** drei Regler, liefert günstigeren Kaffee für den eigenen Laden.
+- **D1 Filialleitung:** zweiter Standort läuft mit Leitplanken und Ausnahme-Karten statt Mikromanagement.
+- **E1 NPC-Konkurrenz** mit sichtbaren Preisen und kleinen Überlauf-Aufträgen.
+- **E2 Spieler-Auftragsbörse** erst mit Server, Login und Betrugsschutz, wenn die Einzelspieler-Version regelmäßig gespielt wird.
 
-- [ ] Geführtes Onboarding in 5 Schritten mit hervorgehobenen Knöpfen
-- [ ] Erfolge/Meilensteine („Erster Laden“, „Erster 500-€-Tag“) als kleines Feedback
-- [ ] Preisverlauf und Gewinndiagramm der letzten 14 Tage (Sparkline)
-- [ ] Standortwechsel für einen bestehenden Betrieb (Umzug mit Kosten)
-- [ ] Mehrere Speicherplätze oder Export/Import des Spielstands (JSON)
-- [ ] Tageszusammenfassung im Dashboard um Wochenvergleich erweitern
-- [ ] Barrierefreiheit: Fokusführung im Dialog, Tastaturkürzel, Kontraste prüfen
-- [ ] Mobile Ansicht auf echten Geräten prüfen und nachbessern
-- [ ] Kleinere Balance-Feinjustierung nach ersten Spieltests
+## Bewusst nicht
 
-## M2 – Tiefe im Laden und in der Wirtschaft
-
-Ziel: Langfristige Motivation ohne Grind. Der Spieler hat echte Strategieentscheidungen.
-
-- [ ] Lieferketten: eigene Rösterei/Bäckerei als Vorproduktion, Vorprodukte lagern und verarbeiten
-- [ ] Einkauf mit Mengenrabatt und Verträgen (billig aber unzuverlässig vs. teuer und sicher)
-- [ ] Lagerbestand und Lieferzeiten (Kapitalbindung als Entscheidung)
-- [ ] Qualitätsstufen für Produkte (z. B. „hausgemacht“) mit höherer Marge
-- [ ] Events und Nachfrageschwankungen (Feiertage, Uni-Ferien, Wetter, Straßenfest)
-- [ ] Mitarbeiter-Aufgaben: Einkauf, Preisgestaltung, Reinigung – erst selbst, später delegiert
-- [ ] Filialleiter als teure Automatisierung
-- [ ] Standort-Interaktion: Rabattaktionen, Schaufenster, Nachbarschaftseffekte
-
-## M3 – Echter Multiplayer
-
-Ziel: Die „Spielerwirtschaft“ wird echt. Voraussetzung: Backend und Konten.
-
-- [ ] Backend mit Konten (E-Mail/Google), Spielstand auf dem Server
-- [ ] Globaler Spielermarkt für Waren mit echten Preisen
-- [ ] Andere Spieler als Konkurrenz am selben Standort (Formel ist vorbereitet)
-- [ ] Handelsverträge und Lieferungen zwischen Spielern
-- [ ] Städte-Rat mit kleinen Wahlen (freiwillig, kein Zwang)
-- [ ] Anti-Cheat: Rate-Limits, Server-autoritative Simulation, Botschutz
-- [ ] Faire Startbedingungen für Neue: Startplätze, Aufholmechanik, saisonale Welten
-
-## M4 – Langzeit und Ausbau
-
-- [ ] Weitere Städte oder Stadtteile auf einer Karte
-- [ ] Markenaufbau und Reputation
-- [ ] Saisonale Welten mit Abschluss-Rangliste und Neustart
-- [ ] Kosmetik (Laden-Aussehen) als einzige optionale Bezahlmöglichkeit – nie Vorteile
-
-## Bewusst keine Ziele
-
-- Kein Kampf, keine Raubzüge, kein Krieg um Gebiete
-- Keine Echtgeld-Vorteile (Zeit, Skillpunkte, Waren, Kapazität)
-- Kein Pflicht-Discord, keine Pflicht-Allianz
-
-## Bekannte Schwächen der aktuellen Version
-
-- Ein Laden am falschen Standort (z. B. Wochenmarkt) bringt kaum mehr als ein Kramstand. Die App weist darauf hin, aber ein Umzug fehlt noch.
-- Es gibt noch keinen echten Spielermarkt; Preise und Nachfrage sind simuliert.
-- Die 30-Tage-Simulation nutzt eine feste Spielweise. Echte Spieltests stehen aus.
-- Die mobile Darstellung ist per CSS vorbereitet, aber nicht auf echten Geräten geprüft.
+Server im MVP, echte Karte, PvP, Premiumwährung, Bau-Timer, Login-Serien, freie Preisgestaltung zwischen Spielern, viele Produkte und Lieferketten vor der Demo.
