@@ -231,7 +231,7 @@ function LivePreview({ state, shop, act, current }: LivePreviewProps) {
   let decorCost = 0;
   if (decor > shop.decor) {
     for (let i = shop.decor; i < decor; i++) {
-      decorCost += decorUpgradeCost({ ...shop, decor: i }, state.tools) ?? 0;
+      decorCost += decorUpgradeCost({ ...shop, decor: i }, state.tools, state.extraTools.craftKit) ?? 0;
     }
     decorCost = Math.round(decorCost * 100) / 100;
   }

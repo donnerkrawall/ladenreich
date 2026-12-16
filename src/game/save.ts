@@ -86,10 +86,11 @@ export function normalizeState(raw: unknown, now: number = Date.now()): GameStat
     roastery = { quantity, quality, roast };
   }
 
-  const extraTools = { marginEye: false };
+  const extraTools = { marginEye: false, craftKit: false };
   if (data.extraTools && typeof data.extraTools === 'object') {
     const rawExtra = data.extraTools as Partial<typeof extraTools>;
     extraTools.marginEye = rawExtra.marginEye === true;
+    extraTools.craftKit = rawExtra.craftKit === true;
   }
 
   const shops = (data.shops as Shop[]).map((s) => ({

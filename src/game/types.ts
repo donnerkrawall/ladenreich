@@ -130,7 +130,7 @@ export interface WeeklyProjectStatus {
   mode: 'self' | 'partner';
 }
 
-export type ExtraToolId = 'marginEye';
+export type ExtraToolId = 'marginEye' | 'craftKit';
 
 export type RoasteryQuality = 'einfach' | 'fein' | 'premium';
 export type RoasteryRoast = 'hell' | 'mittel' | 'dunkel';

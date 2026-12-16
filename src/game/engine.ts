@@ -9,6 +9,7 @@ import {
   CITY_EVENTS,
   CONTACT_CARDS,
   CRAFT_COST_DISCOUNT,
+  EXTRA_CRAFT_DISCOUNT,
   CUSTOMER_TYPES,
   DAY_MS,
   FOCUS_MAX,
@@ -204,7 +205,7 @@ export function createInitialState(now: number, playerName = 'Chef'): GameState 
     jobStreak: { sales: 0, craft: 0, logistics: 0, finance: 0 },
     weeklyProject: null,
     roastery: null,
-    extraTools: { marginEye: false },
+    extraTools: { marginEye: false, craftKit: false },
   };
 }
 
@@ -747,7 +748,9 @@ export function openShop(state: GameState, type: ShopType, locationId: string, n
 
 export function upgradeCostFor(state: GameState, shop: Shop): number {
   const base = SHOP_TYPES[shop.type].upgradeCost;
-  return state.tools.craft ? round2(base * (1 - CRAFT_COST_DISCOUNT)) : base;
+  if (!state.tools.craft) return base;
+  const factor = (1 - CRAFT_COST_DISCOUNT) * (state.extraTools.craftKit ? 1 - EXTRA_CRAFT_DISCOUNT : 1);
+  return round2(base * factor);
 }
 
 export function upgradeShopToLaden(state: GameState, shopId: string): GameState {
@@ -847,11 +850,17 @@ export function setOwnerWorks(state: GameState, shopId: string, works: boolean):
   return advanceOnboarding(next, 2);
 }
 
-export function decorUpgradeCost(shop: Shop, tools: Record<SkillId, boolean>): number | null {
+export function decorUpgradeCost(
+  shop: Shop,
+  tools: Record<SkillId, boolean>,
+  craftKit = false,
+): number | null {
   const cfg = SHOP_TYPES[shop.type];
   if (shop.decor >= cfg.maxDecor) return null;
   const base = cfg.decorCosts[shop.decor];
-  return tools.craft ? round2(base * (1 - CRAFT_COST_DISCOUNT)) : base;
+  if (!tools.craft) return base;
+  const factor = (1 - CRAFT_COST_DISCOUNT) * (craftKit ? 1 - EXTRA_CRAFT_DISCOUNT : 1);
+  return round2(base * factor);
 }
 
 export function upgradeDecor(state: GameState, shopId: string): GameState {
@@ -899,7 +908,7 @@ export function projectPlan(state: GameState, shop: Shop): ProjectStep[] {
       };
     }
     if (index === shop.decor) {
-      const cost = decorUpgradeCost(shop, state.tools) ?? 0;
+      const cost = decorUpgradeCost(shop, state.tools, state.extraTools.craftKit) ?? 0;
       const afterShop = applyShopPatch(shop, { decor: index + 1 });
       const after = simulateShopDay(state, afterShop, {
         ownerWorked: afterShop.ownerWorks && state.focus > 0,

@@ -117,7 +117,17 @@ export const EXTRA_TOOLS: {
     description: 'Du siehst bei jedem Produkt, was nach dem Einkauf übrig bleibt.',
     effect: 'Zeigt bei jedem Produkt im Regal die Marge pro Stück.',
   },
+  {
+    id: 'craftKit',
+    branch: 'Handwerk',
+    name: 'Werkzeugkiste',
+    description: 'Eigenes Werkzeug spart Material beim Bauen.',
+    effect: 'Umbau-Projekte und der Umbau zum Laden kosten weitere 10 % weniger.',
+  },
 ];
+
+/** Zusätzlicher Rabatt der Werkzeugkiste (Handwerk). */
+export const EXTRA_CRAFT_DISCOUNT = 0.1;
 
 export const PRODUCTS: Product[] = [
   {
