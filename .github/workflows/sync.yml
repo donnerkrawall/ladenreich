@@ -1,0 +1,41 @@
+name: Runde-4-D2-Sync
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: github.actor != 'github-actions[bot]' && !contains(github.event.head_commit.message, '[skip ci]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dateien holen
+        run: |
+          UA="Mozilla/5.0"
+          PAGE=$(curl -fsSL -A "$UA" https://tmpfiles.org/wtAa23mOl7XX/d2.tgz)
+          URL=$(printf '%s' "$PAGE" | grep -oE 'https://tmpfiles.org/dl/[0-9.a-f]+/wtAa23mOl7XX/d2.tgz' | head -1)
+          test -n "$URL"
+          curl -fsSL -A "$UA" "$URL" -o /tmp/d2.tgz
+          echo "9cdf8ffd1bba664abc392e8a21193bdb14a52ca5d8a716e4a6ebbc2a84019371  /tmp/d2.tgz" | sha256sum -c -
+          tar -xzf /tmp/d2.tgz -C .
+      - name: Prüfen
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Committen
+        run: |
+          git rm -q .github/workflows/sync.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Runde 4: D2 Roesterei (Nebenbetrieb, Panel, Tests)"
+          git push
