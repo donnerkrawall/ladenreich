@@ -1,4 +1,4 @@
-# Betrieb der Demo (Runde 6)
+# Betrieb der Demo (Runde 7)
 
 Kurzreferenz für den laufenden Betrieb des MMO-Umbaus.
 
@@ -35,5 +35,5 @@ npm run dev      # http://localhost:3000 (App), http://localhost:8787 (API)
 ## CI
 
 - `Lockfile` hält `package-lock.json` aktuell.
-- `Screenshots` startet Server + Datenbank vor der Vorschau, legt ein Testkonto mit Passwort an, nimmt die Screenshots inkl. Welt-Tab auf und committet sie.
+- `Screenshots` startet Server + Datenbank vor der Vorschau, legt ein Testkonto mit Passwort an, meldet den Admin mit Name und Passwort an, nimmt die Screenshots inkl. Welt-Tab auf und committet sie.
 - Hinweis: Ein Commit des Bots `github-actions[bot]` löst wegen `if: github.actor != 'github-actions[bot]'` keine neuen Läufe aus. Nach einem Sync daher einen normalen Commit (oder `workflow_dispatch`) auslösen, damit Screenshots auf dem neuen Stand laufen.
