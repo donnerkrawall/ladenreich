@@ -19,7 +19,9 @@ jobs:
           node-version: 22
       - name: Archiv laden und prüfen
         run: |
-          curl -fsSL -o /tmp/sync.tgz https://tmpfiles.org/dl/wTASG1abUZhk/mmo3.tgz
+          URL=$(curl -fsSL -A 'Mozilla/5.0' https://tmpfiles.org/wTASG1abUZhk/mmo3.tgz | grep -oE 'https://tmpfiles.org/dl/[^\"]+mmo3.tgz' | head -1)
+          echo "Download: $URL"
+          curl -fsSL "$URL" -o /tmp/sync.tgz
           echo '3bd509cbe1309e3b45d8e330d89183c94b1cce6e999c94f67fe8c69478658fae  /tmp/sync.tgz' | sha256sum -c -
           tar xzf /tmp/sync.tgz -C .
       - run: npm ci
