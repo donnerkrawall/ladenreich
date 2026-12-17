@@ -1,0 +1,39 @@
+name: Einmaliger Sync Runde 6
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Archiv laden und prüfen
+        run: |
+          curl -fsSL -o /tmp/sync.tgz https://tmpfiles.org/dl/wTASG1abUZhk/mmo3.tgz
+          echo '3bd509cbe1309e3b45d8e330d89183c94b1cce6e999c94f67fe8c69478658fae  /tmp/sync.tgz' | sha256sum -c -
+          tar xzf /tmp/sync.tgz -C .
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Commit und Push
+        run: |
+          git rm -q .github/workflows/sync.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Runde 6: echte Anmeldung mit Passwort (scrypt, Login-Route, Abmelden)"
+          for i in 1 2 3; do
+            if ! git pull --rebase origin main; then git rebase --abort || true; sleep 4; continue; fi
+            if git push; then break; fi
+            sleep 4
+          done
