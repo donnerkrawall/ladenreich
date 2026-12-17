@@ -2,53 +2,65 @@
 
 ## Projekt
 
-Ladenreich ist ein Browser-Wirtschaftsspiel (React 19, TypeScript 7, Vite 8, Vitest 5). Ein Spieltag entspricht 24 Stunden Echtzeit. Der Spielstand liegt im `localStorage` (`ladenreich-save-v2`), alte v1-Spielstände werden übernommen. Version 0.3 (Runde 3 plus Runde-4-Nachträge: Hinweis bei unrentablem Umbau, Rösterei, Preisblick, Werkzeugkiste).
+Ladenreich ist ein Browser-MMO-Wirtschaftsspiel: React 19, TypeScript 7, Vite 8, Vitest 5 im Browser; Node-Server (ohne Framework, `tsx`) mit PostgreSQL-Datenbank (lokal PGlite als WASM, gehostet `pg`/Supabase). Version 0.4 (Runde 5: MMO-Umbau auf v0.3).
+
+## Architektur in einem Satz
+
+Der Browser (`src/App.tsx`, `src/components/*`, `src/api.ts`) zeigt nur an und schickt benannte Aktionen an den Server (`server/app.ts`); die Engine (`src/game/engine.ts`) rechnet auf dem Server; gespeichert wird über Repositories (`server/db/repos.ts`) in Postgres (`server/db/migrations/*.sql`).
 
 ## Regeln
 
-- **Engine rein halten:** `src/game/engine.ts` enthält die komplette Spiellogik ohne React. Oberfläche und Tests rufen nur Engine-Funktionen auf.
-- **Alle Zahlen in `src/game/data.ts`.** Keine Magic Numbers in Komponenten oder der Engine.
-- **Fehler auf Deutsch werfen**, `act()` in `App.tsx` zeigt sie als Toast.
-- **Reihenfolge der Prüfungen** in Aktionen beibehalten: Level, Standort/Belegung, Maximum, Geld.
-- **Kein Werkzeug als reiner Umsatzmultiplikator.** Vorteile sind 10–25 % oder eine konkrete Aktion/Anzeige.
-- **Freelancing bleibt Nebenverdienst:** max. 4 Fokus, 1 Punkt pro 30 Minuten, nicht kaufbar.
-- **Offline:** max. 7 Tage, kein XP, Fokus füllt sich, keine eigene Schicht.
-- **Neue Spielstandfelder** immer in `normalizeState` in `save.ts` mit Standardwert ergänzen, damit alte Spielstände weiter laden.
-- **Umbau-Projekte ehrlich anzeigen:** Nur wenn der Gewinnzuwachs > 0 ist, gibt es Payback; sonst steht der Hinweis „Lohnt sich am aktuellen Stand gerade nicht“ im Panel.
-- **Design schlicht halten:** eine Akzentfarbe (#1f5c3f), neutrale Flächen, keine Verläufe, keine Glows, keine Emojis in Überschriften oder Buttons, keine Pill-Badges, keine bunten Karten. Schrift: System-Sans. Mobil bedienbar (Breakpoint 680 px). Neue Ansichten nutzen vorhandene Klassen (`panel`, `row`, `subsection`, `actions`, `btn`, `muted`, `small`, `warn-line`).
-- **Sprache:** kurze, klare deutsche Sätze. Keine internen Begriffe in der Oberfläche, wo es ein einfaches Wort gibt.
-- **Fortschritt.md nach jedem Arbeitsschritt aktualisieren:** was fertig ist, was getestet wurde, was als Nächstes kommt.
+- **Spiellogik bleibt rein in `src/game/`** (engine.ts, actions.ts, market.ts). Kein React, kein SQL, kein Node-spezifischer Code dort.
+- **Kein SQL außerhalb von `server/db/`** (repos.ts, db.ts, migrate.ts) und `server/marketService.ts` (Transaktionen). Keine Spiellogik in Repositories.
+- **Neue Spieleraktion:** Typ in `PlayerAction` (`src/game/actions.ts`) + Fall in `applyPlayerAction` + Aufrufstelle im Baustein über `act({type: ...})`. Keine lokale Zustandsänderung im Browser.
+- **Neue DB-Felder/Tabellen:** neue Migration `server/db/migrations/002_...sql` (nie 001 ändern), dazu Passendes in `repos.ts`. Standardwerte für alte Spielstände in `normalizeState` (`src/game/save.ts`).
+- **Alle Spielzahlen in `src/game/data.ts`** und Marktregeln in `MARKET` (`src/game/market.ts`).
+- **Fehler auf Deutsch werfen**, der Server gibt `{error: message}` zurück, der Client zeigt sie als Toast.
+- **Datenbankwechsel:** nur `DATABASE_URL` setzen. SQL muss auf PGlite und Postgres laufen (Standard-SQL, `$1`-Parameter, JSONB mit `::jsonb`, keine Extensions).
+- **Bots** sind normale `players` mit `is_bot = true` und Eintrag in `bot_configs`. Sie nutzen dieselben Engine-Funktionen wie Menschen. Steuerung über `PATCH /api/admin/bots/:id` und `POST /api/admin/bots/:id/action` erweitern, nicht über Sonderwege in der Engine.
+- **Admin-Zugriff** nur über Header `x-admin-key` (Env `ADMIN_KEY`, Standard `ladenreich-admin`). Keine Admin-Rechte im Client prüfen, immer auf dem Server.
+- **Design schlicht halten:** eine Akzentfarbe (#1f5c3f), neutrale Flächen, keine Verläufe, keine Glows, keine Emojis in Überschriften oder Buttons, keine Pill-Badges. Neue Ansichten nutzen vorhandene Klassen (`panel`, `row`, `subsection`, `actions`, `btn`, `muted`, `small`, `warn-line`) und die Welt-Klassen (`welt-row`, `welt-input`, `welt-form`). Mobil 390 px ohne Überlauf.
+- **Sprache:** kurze, klare deutsche Sätze in der Oberfläche.
+- **Fortschritt.md nach jedem Arbeitsschritt aktualisieren.**
 
 ## Befehle
 
 ```bash
 npm install
-npm run dev        # 0.0.0.0:3000
-npm test           # Vitest
+npm run db:migrate   # Migrationen auf PGlite (.data/pglite) oder DATABASE_URL
+npm run dev          # Server 8787 + Vite 3000 zusammen (scripts/dev.mjs)
+npm run server       # nur API + Bots
+npm run dev:web      # nur Vite (Proxy /api → 8787)
+npm run build && npm start   # gebaute App über den Server auf 8787
+npm test             # Vitest: src-Tests + server/helpers.test.ts (echte DB + HTTP)
 npm run typecheck
 npm run build
 ```
 
-Nach jeder Logikänderung: `npm test` und `npm run build`. Bei Oberflächenänderungen zusätzlich im Browser prüfen und mobil (390 px) auf Überlauf achten.
+Nach jeder Logikänderung: `npm test` und `npm run build`. Bei Oberflächenänderungen im Browser prüfen (Vorschau), mobil 390 px auf Überlauf achten.
+
+## Tests
+
+- `src/game/*.test.ts`: reine Engine- und Balance-Tests (historisch, bleiben gültig).
+- `server/helpers.test.ts`: **die echten Tests** – je Test frische PGlite-Datenbank (`memory://`), `migrate()`, `createApp()`, `listen(0)`, echte `fetch`-Aufrufe. Decken Spieltag, Bots über mehrere Tage, Markthandel Spieler↔Bots, Admin-Steuerung und Neustart mit Datei-Datenbank ab.
+- `src/App.test.tsx`: Oberfläche im jsdom gegen einen echten Testserver; `globalThis.fetch` leitet relative `/api`-Aufrufe auf `http://127.0.0.1:<port>` um. Sitzung wird in `localStorage` (`ladenreich-mmo-session-v1`) abgelegt.
+- Test-Datenbank wird pro Test frisch aufgesetzt (Speicher) bzw. in einem Temp-Ordner (Neustart-Test). Keine Mocks für Datenbank oder HTTP.
 
 ## GitHub und CI
 
-Repo: `donnerkrawall/ladenreich`, Branch `main`. Der Sandbox-Ordner hat keinen Push-Zugang; Dateien werden über die GitHub-Integration committet, oder als Archiv über einen einmaligen Workflow (Runde 3 und 4; der Workflow prüft `npm ci`, `npm test`, `npm run build`, löscht sich danach selbst). Der Stand auf GitHub muss vollständig und baubar sein.
+Repo: `donnerkrawall/ladenreich`, Branch `main`. Die Sandbox hat keinen Git-Push-Zugang: Dateien werden über die GitHub-Integration committet oder als Archiv über einen einmaligen Workflow (tmpfiles.org-Upload, SHA256-Prüfung, `npm ci`, `npm test`, `npm run build`, dann Workflow selbst löschen). Stand auf GitHub muss vollständig und baubar sein.
 
 Workflows:
-- `lockfile.yml`: erzeugt `package-lock.json` bei Push, falls sie fehlt oder veraltet ist.
-- `screenshots.yml`: gleicht das Lockfile ab, baut die App, startet `vite preview` und nimmt mit `scripts/screenshots.mjs` die 8 Screenshots in `docs/screenshots/` auf. Commit mit `[skip ci]`.
+- `lockfile.yml`: erzeugt `package-lock.json` bei Push, falls nötig.
+- `screenshots.yml`: `npm ci`, baut, startet **Server mit PGDATA=/tmp/ladenreich-ci-db auf 8787**, startet `vite preview` auf 4173 (Proxy auf 8787), nimmt mit `scripts/screenshots.mjs` die Screenshots inkl. Welt-Tab auf (Spieler anlegen, Import für Fortgeschritten-Stand, Admin anmelden), committet `docs/screenshots` + Lockfile mit `[skip ci]`.
 
 ## Stand
 
-- Ressourcen: Kasse, Fokus (4/4, +1/30 Min), XP, Werkzeugpunkte.
-- Auftragsbrett: 3 rotierende Aufträge pro Tag, sicher oder riskant. Am Event-Tag +6 € und +4 XP.
-- Kontaktkarten: 2 erfolgreiche Aufträge je Zweig geben eine Karte; einsetzbar in einem Betrieb, gilt für einen Tagesabschluss (`shop.dayBoost`).
-- Umbau: `PROJECTS` je Betriebstyp, `projectPlan()` liefert Status, Kosten, Gewinn vorher/nachher, Payback. Panel zeigt bei fehlendem Zuwachs einen Hinweis statt Payback.
-- Werkzeuge: vier Startwerkzeuge (`tools`) plus `EXTRA_TOOLS` (`extraTools.marginEye` = Preisblick, `extraTools.craftKit` = Werkzeugkiste), Freischaltung mit `unlockTool` / `unlockExtraTool`, je 1 Werkzeugpunkt. `marginFor(state, shopId, productId)` liefert die Marge pro Stück. Werkzeugkiste: `EXTRA_CRAFT_DISCOUNT = 0.1` in `data.ts`; `decorUpgradeCost(shop, tools, craftKit)` und `upgradeCostFor(state, shop)` geben den Extra-Rabatt nur zusammen mit `tools.craft`.
-- Rösterei (D2): `ROASTERY` in `data.ts`, `GameState.roastery`, `openRoastery`, `setRoastery`, `closeRoastery`, `roasteryUnlockBlock`, `roastCostPerCup`, `roasteryAppealBonus`, `roasteryCupsPerShop`; wirkt in `simulateShopDay`.
-- Stadtpuls: `CITY_EVENTS`, `cityPulseForDay()`, `locationMixForDay()`; aktiv an Tag 4, 11, 18, 25 …
-- Wochenprojekt: `WEEKLY_PROJECTS`, `weeklyProjectForDay()`, `deliverWeeklyProject(state, 'self' | 'partner')`.
-- Export/Import: `exportState` / `importState` in `save.ts`.
-- Offen: zweites Werkzeug für Logistik und Finanzen, drittes Werkzeug je Zweig, Meisterwege ab Level 4, D1 Filialleitung, E1 NPC-Konkurrenz, danach Lieferketten.
-- Tests: `engine.test.ts`, `balance.test.ts`, `round3.test.ts`, `round4.test.ts`, `round5.test.ts`, `App.test.tsx` (92 Tests).
+- `server/app.ts` Routen: `/api/health`, `/api/players`, `/api/session`, `/api/player/{action,export,import,reset}`, `/api/world`, `/api/market/listings[/:id[/buy]]`, `/api/admin/{bots,bots/:id,bots/:id/action,tick,advance}`.
+- `server/bots.ts`: `BOT_SEEDS` (5 Profile), `seedBots`, `tickBots`, `runAdminBotAction`, `setBotCash`; Produktion/Angebot einmal pro Spieltag, Käufe max. 3 je Tick, je Produkt einmal.
+- `server/marketService.ts`: `createListing`, `cancelListing`, `buyListing` (Transaktion, `for update`, Komplettverkauf → `listing_id = null`).
+- `src/game/actions.ts`: 24 `PlayerAction`-Typen, `applyPlayerAction(state, action, now, rng)`.
+- `src/game/market.ts`: `MARKET`-Regeln, `marketTargetPrice`, `botBuyLimit`, `validateListingInput`, `normalizeStock`, `normalizeBehavior`.
+- `src/components/WeltPanel.tsx`: Spielerliste, Markt, Lager, Verkaufen, Geschäfte, Admin-Panel.
+- Tests: 101 (Engine 50, Balance 14, Runde 3 13, Runde 4 5, Runde 5 6, Server 6, App 7).
+- Offen: echte Anmeldung, Bot-Feinschliff (Kassenreserve, Rösterei), Markt-Ware in Betrieben, Werkzeuge/Meisterwege, D1, E1, Lieferketten.

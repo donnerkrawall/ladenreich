@@ -1,182 +1,117 @@
 # Ladenreich – Design-Dokument
 
-Stand: Runde 4 (v0.3 mit Rösterei, Preisblick, Werkzeugkiste und Umbau-Hinweis). Alle Zahlen stehen in `src/game/data.ts`.
+Stand: Runde 5 (v0.4, MMO-Umbau auf v0.3). Alle Spielzahlen stehen in `src/game/data.ts`, Marktregeln in `src/game/market.ts`.
 
 ## 1. Leitlinien
 
-- Kein PvP, kein Pay-to-Win, kein Warte-Simulator, kein Discord-Zwang.
-- Drei Säulen (Aufträge, Betrieb, Charakter) greifen ineinander: Aufträge geben Geld und XP, Betriebe geben Geld und XP, Werkzeuge ändern Regeln oder Anzeigen.
-- Jede neue Funktion muss eine Entscheidung sichtbar verändern. Keine versteckten Formeln.
-- Ruhige, sachliche Oberfläche: wenige Farben, klare Schrift, einfache Flächen, viel Weißraum.
+- Kein Kampf, kein Pay-to-Win, kein Warte-Simulator. Wirtschaftlicher Wettbewerb („PvP“) heißt: Preise, Standorte und Handel zwischen Spielern.
+- Eine geteilte Welt auf einem Server mit Datenbank. Browser ist Anzeige, nicht Quelle der Wahrheit.
+- Jede Funktion muss eine Entscheidung sichtbar verändern. Keine versteckten Formeln.
+- Ruhige, sachliche Oberfläche: eine Akzentfarbe (#1f5c3f), neutrale Flächen, klare Schrift, viel Weißraum, keine Verläufe oder Emojis. Neue Welt- und Admin-Ansichten halten sich daran.
 
-## 2. Ressourcen und Tagesziel
+## 2. Architektur (MMO)
 
-| Ressource | Start | Regel |
+```
+Browser (src/)
+  App.tsx, components/*      nur Anzeige, lokale UI-Zustände (Regler, Formulare)
+  api.ts                     fetch-Client: Sitzung, Aktionen, Markt, Admin, Welt
+        │  HTTP /api/...  (JSON, benannte Befehle)
+        ▼
+Server (server/, Node + tsx)
+  app.ts                     Routen, Auth (Spieler-Token, Admin-Schlüssel), Fehler → {error}
+  bots.ts                    Bot-KI + Admin-Aktionen
+  marketService.ts           Marktkäufe als Datenbank-Transaktionen
+  world.ts                   Welt-Snapshot (Spieler, Bots, Angebote, Geschäfte, Protokoll)
+  db/db.ts                   Db-Schnittstelle, Treiber: PGlite (lokal) | pg (gehostet)
+  db/migrate.ts              Migrationen aus server/db/migrations/*.sql
+  db/repos.ts                SQL-Zugriff (PlayerRepo, MarketRepo, BotRepo, WorldRepo, ActionLogRepo)
+        ▼
+PostgreSQL (lokal PGlite/WASM in .data/pglite, gehostet z. B. Supabase)
+```
+
+**Trennung:** Reine Spiellogik in `src/game/` (engine, actions, market). SQL nur in `server/db/` und `marketService.ts`. Treiberwechsel nur über `DATABASE_URL`; PGlite und `pg` nutzen dieselben Abfragen und Migrationen.
+
+**Aktionen:** Der Browser kennt keine Mutationen am Spielstand. Jede Änderung ist ein `PlayerAction`-Befehl (`src/game/actions.ts`) an `POST /api/player/action`, ausgeführt von `applyPlayerAction()` mit der Engine auf dem Server und gespeichert in `players.state`. Die vollständige Liste umfasst Aufträge, Preise, Live-Vorschau-Übernahme, Aufmachung, Personal, Umbau, Umzug, Öffnen/Schließen, Rösterei, Wochenprojekt, Werkzeuge, Tagesziel, Tag abschließen, Onboarding.
+
+**Sitzung:** `POST /api/players {name}` legt einen Spieler an und liefert `playerId` + `token`; der Browser speichert beides (`ladenreich-mmo-session-v1`). Weitere Aufrufe senden `x-player-id` und `x-player-token`. Beim Fortsetzen holt `advanceOffline` verpasste Tage nach (max. 7, kein XP).
+
+**Weltuhr:** `world_state.clock_offset_ms` verschiebt die Spielzeit für alle. `worldNow = Date.now() + offset`. Admin-Vorspulen erhöht den Versatz um Tage × 24 h; Spieler- und Bot-Zustände holen die Tage über die bestehende Offline-Logik nach. `world_state.tick` zählt Bot-Ticks.
+
+## 3. Datenbankschema (`001_init.sql`)
+
+| Tabelle | Spalten (wesentlich) | Zweck |
 |---|---|---|
-| Kasse | 300 € | Geld für Betriebe, Aufmachung, Personal, Umzüge, Rösterei |
-| Fokus | 4 / 4 | +1 alle 30 Minuten (auch offline), nicht kaufbar. 1 Auftrag oder 1 eigene Schicht kostet 1 Fokus |
-| XP | 0 | nur für abgeschlossene Aktionen, kein Offline-XP |
-| Werkzeugpunkte | 0 | 1 pro Levelaufstieg |
+| `players` | `id uuid pk`, `name unique`, `is_bot`, `session_token`, `cash`, `day`, `level` (gespiegelt aus `state`), `state jsonb`, `stock jsonb`, Zeitstempel | Spieler und Bots; `state` = kompletter GameState (Version 2), `stock` = Handelslager `{produkt: menge}` |
+| `bot_configs` | `player_id pk → players`, `enabled`, `behavior jsonb`, `last_produced_day`, `last_tick_at` | Steuerung der Bots |
+| `market_listings` | `id`, `seller_id`, `product_id`, `quantity > 0`, `price_per_unit > 0`, `created_at`; Index (product_id, price_per_unit) | Angebote |
+| `market_trades` | `id`, `listing_id` (null bei Komplettverkauf), `buyer_id`, `seller_id`, `product_id`, `quantity`, `price_per_unit`, `total`, `world_day`, `created_at` | jeder Kauf |
+| `action_log` | `id bigserial`, `player_id`, `type`, `payload jsonb`, `created_at` | Protokoll (Spieler, Bots, Admin, Markt) |
+| `world_state` | `id = 1`, `clock_offset_ms`, `tick`, `updated_at` | Weltuhr |
+| `schema_migrations` | `version pk`, `name`, `applied_at` | Migrationen |
 
-Tagesziel im Feierabendbericht: Umsatz ca. 5 % über dem Vortag (mind. 60 €) oder 2 erledigte Aufträge. Erreicht: +15 XP.
+Migrationen laufen in einer eigenen Transaktion, werden in `schema_migrations` vermerkt und sind wiederholbar. Gehostet: `DATABASE_URL=postgresql://... npm run db:migrate` und `npm run server` (Supabase: Verbindungsstring aus Project Settings → Database).
 
-## 3. Level und Werkzeuge
+## 4. Spielermarkt
 
-Levelschwellen (kumulierte XP): 0, 25, 60, 110, 200, 290, 400, 530, 680, 850, 1040, … danach etwa +40 XP pro Stufe. Level 3 = 60 XP (Umbau zum Laden ab Level 3), Level 4 = 110 XP (Rösterei), Level 5 (200 XP) = zweiter Betrieb, Level 8 (680 XP) = dritter Betrieb.
+- Regeln: max. 4 offene Angebote je Spieler, 1–50 Stück je Angebot, Preis 0,05–999 €, Menge muss im Handelslager liegen (`src/game/market.ts`).
+- **Kauf** (`MarketService.buyListing`) ist eine Transaktion: Angebot mit `for update` sperren, eigenes Angebot ablehnen, Käufer- und Verkäuferzustand laden, Kasse prüfen und buchen, Lager fortschreiben, Angebotsmenge kürzen oder löschen, Handel eintragen, Protokoll schreiben. Bei Komplettverkauf wird `listing_id` im Handel `null` (Angebot existiert nicht mehr).
+- **Anbieten/Zurückziehen** sind ebenfalls Transaktionen. Zurückziehen bringt die Menge ins Lager zurück.
+- **Spieler** erhalten Lager nur durch Käufe (starten mit leerem Lager).
+- **Bots:** einmal pro eigenem Spieltag produzieren sie eine Charge von `10 + 4 × Handelsfreude` Stück eines Produkts (`(Bot-Index + Spieltag) mod 4`) und stellen sie ein. Angebotspreis = `Einkaufspreis × (1 + 0,08 + 0,07 × Preisverhalten)`, unterbietet aber ein günstigeres Angebot bis zur Untergrenze `Einkaufspreis × 1,04` um 0,05 €. Kaufgrenze = `Einkaufspreis × (1 + 0,05 + 0,10 × Handelsfreude)`. Bots kaufen günstigste Angebote anderer Spieler zuerst, höchstens 3 Käufe je Tick, je Produkt höchstens einer, bis 8 Stück im Lager.
+- **Wirtschaftliche Bedeutung:** Einkaufspreis der Betriebe bleibt fest; der Markt ist zusätzliche Einnahmequelle (billig kaufen, teurer an bots verkaufen). Anbindung an den Wareneinsatz der Betriebe ist als nächster Schritt geplant.
 
-| Zweig | Werkzeug | Kosten | Wirkung |
-|---|---|---|---|
-| Verkauf | Kundenblick | 1 Punkt | Kundenmix des Standorts und Hauptbremse sichtbar |
-| Verkauf | Preisblick | 1 Punkt | Marge pro Stück in jeder Preiszeile eines Produkts im Regal |
-| Handwerk | Sauberer Aufbau | 1 Punkt | Aufmachung und Umbau kosten 15 % weniger |
-| Handwerk | Werkzeugkiste | 1 Punkt | Zusammen mit Sauberer Aufbau kosten Projekte und Umbau zum Laden weitere 10 % weniger (Faktor 0,85 × 0,90 = 0,765; ohne Sauberer Aufbau wirkungslos) |
-| Logistik | Lieferfenster | 1 Punkt | +1 Regalplatz, +10 % Kapazität |
-| Finanzen | Kassenblick | 1 Punkt | Feierabendbericht nennt Verlust in € und bietet einen Ein-Klick-Knopf |
+## 5. Bots
 
-Kein Werkzeug erhöht den Umsatz direkt. `EXTRA_TOOLS` und `EXTRA_CRAFT_DISCOUNT` in `data.ts`; Freischaltung über `unlockExtraTool()`; Marge pro Stück = `marginFor()` = Preis − Einkaufspreis; `decorUpgradeCost(shop, tools, craftKit)` und `upgradeCostFor()` wenden den Extra-Rabatt an. Beispiele: Projekt 35 € → 29,75 € → 26,78 €; Umbau zum Laden 1.150 € → 977,50 € → 879,75 €. Weitere Werkzeuge (Logistik, Finanzen, drittes je Zweig) und Meisterwege ab Level 4 sind offen.
+| Bot | Preisverhalten | Handelsfreude | Arbeitsfleiß | bevorzugte Standorte |
+|---|---|---|---|---|
+| Mara Kessler | 0,6 | 1,3 | 1,2 | Wohnviertel Süd, Parkwiese, Altstadtgasse |
+| Tobias Brandt | 1,4 | 0,7 | 1,0 | Uni-Campus, Bahnhofsvorplatz, Büroviertel |
+| Yusuf Demir | 1,0 | 1,0 | 1,4 | Altstadtgasse, Wochenmarkt, Uni-Campus |
+| Lena Hoffmann | 0,8 | 1,6 | 0,9 | Hafenpromenade, Parkwiese, Wohnviertel Süd |
+| Piet Sanders | 1,2 | 0,8 | 1,1 | Gewerbehof, Einkaufsmeile, Büroviertel |
 
-## 4. Fokus-Auftragsbrett (B1) und Kontaktkarten (B2)
+- Start wie ein Mensch: `createInitialState` mit 300 €, Level 1, gleiche Regeln und Engine-Funktionen.
+- **Tick** (alle 5 s, `BOT_TICK_MS`): verpasste Tage nachholen → Aufträge (riskant ab Arbeitsfleiß ≥ 1,1, Anzahl abhängig vom Arbeitsfleiß) → Kramstand eröffnen, wenn Kasse ≥ 330 €, sonst später; ab Level 3 und Kasse ≥ 1.520 € auch Laden; Personal (Aushilfe, wenn Platz und Geld), Aufmachung (wenn Kasse ≥ Kosten + 220 €), Umbau zum Laden ab 2.400 € → Preise an Nachfrage und Verhalten setzen (`Tipp × (0,88 + 0,14 × Preisverhalten)`, mind. Einkauf × 1,05) und Konkurrenz am selben Standort um 0,05 € unterbieten → Markt (Produktion, Angebot, Käufe).
+- **Sichtbare Steuerung:** Admin-UI im Welt-Tab (an/aus, Kasse, Verhalten niedrig/mittel/hoch = 0,5/1/1,5, Aktionen Auftrag/Betrieb/Preise/Markt, Bots handeln lassen, 1–3 Tage vorspulen) und Admin-API mit Header `x-admin-key` (Env `ADMIN_KEY`, Standard lokal `ladenreich-admin`).
+- **Grenzen:** Bots nutzen noch keine Rösterei und keine Kontaktkarten; Kasse kann durch Investitionen kurzfristig negativ werden. Beides ist offen.
 
-Drei von vier Auftragsarten pro Tag (Verkauf, Handwerk, Logistik, Finanzen), rotierend. Jeder Auftrag kostet 1 Fokus.
+## 6. Spielregeln (unverändert aus v0.2/v0.3)
 
-| Weg | Ergebnis | Geld | XP |
-|---|---|---|---|
-| Sicher | immer | 10 € | 12 |
-| Riskant | 60 % Erfolg | 24 € | 18 |
-| Riskant | 40 % Fehlschlag | 3 € | 10 |
+**Ressourcen:** Kasse 300 € Start, Fokus 4/4 (+1 alle 30 Min, Auftrag oder eigene Schicht kostet 1), XP (Levelschwellen 0, 25, 60, 110, 200, 290, 400, 530, 680, 850, 1040, …), Werkzeugpunkte 1 pro Levelaufstieg. Tagesziel: Umsatz ca. 5 % über Vortag (min. 60 €) oder 2 Aufträge → +15 XP.
 
-**Kontaktkarten:** Jeder erfolgreiche Auftrag erhöht den Kontaktstand seiner Art um 1 (sicher immer, riskant nur bei Erfolg). Bei 2 gibt es eine Karte, der Stand beginnt neu bei 0. Eine Karte gilt für genau einen Tagesabschluss in einem Betrieb und ist dann verbraucht; pro Betrieb ist nur eine Karte aktiv.
+**Werkzeuge:** Kundenblick, Sauberer Aufbau (15 % weniger Aufmachung/Umbau), Lieferfenster (+1 Regalplatz, +10 % Kapazität), Kassenblick (Verlust in € und Knopf im Bericht); weitere Werkzeuge: Preisblick (Marge pro Stück), Werkzeugkiste (mit Sauberer Aufbau weitere 10 % Rabatt: Faktor 0,85 × 0,90). Kein Werkzeug erhöht den Umsatz direkt.
 
-| Karte | Zweig | Wirkung für einen Tag |
-|---|---|---|
-| Stammkunden-Tipp | Verkauf | +25 % Kundenstrom |
-| Bauhilfe | Handwerk | +10 % Anziehung |
-| Extra-Lieferung | Logistik | +20 % Kapazität |
-| Mietnachlass | Finanzen | −20 % Miete |
+**Aufträge:** 3 von 4 Arten täglich; sicher 10 € / 12 XP, riskant 60 %: 24 € / 18 XP, 40 %: 3 € / 10 XP. Zwei erfolgreiche Aufträge derselben Art → Kontaktkarte (Stammkunden-Tipp +25 % Kundenstrom, Bauhilfe +10 % Anziehung, Extra-Lieferung +20 % Kapazität, Mietnachlass −20 % Miete; gilt einen Tagesabschluss in einem Betrieb).
 
-## 5. Betrieb, Kundenarten und Stadtpuls (A1, A2, D3)
+**Betrieb:**
 
 ```
 Besucher = footTraffic * (1 - 0.1 * competition) / (1 + 0.5 * weitere eigene Betriebe) * Eventfaktor
-Anziehung = 1 + 0.07 * Aufmachung + Service der Belegschaft - 0.05 (unbesetzt) + 0.06 (eigene Schicht) + Rösterei-Bonus
+Anziehung = 1 + 0.07 * Aufmachung + Service - 0.05 (unbesetzt) + 0.06 (eigene Schicht) + Rösterei-Bonus
 Kapazität = (Basis + Personal * Bonus) * 1.1 (Logistik) * 0.75 (unbesetzt, ohne Schicht) * 1.1 (eigene Schicht)
-Nachfrage Produkt = Besucher * Anziehung * Produktanteil * Preisfaktor
-Verkäufe = Nachfrage * min(1, Kapazität / Summe Nachfrage)
-Wareneinsatz = Σ Verkäufe * Einkaufspreis − Rösterei-Ersparnis
-Gewinn = Umsatz - Wareneinsatz - Miete - Löhne - Aufmachungskosten (3 €/Stufe Kramstand, 6 €/Stufe Laden)
+Verkäufe = Nachfrage * min(1, Kapazität / Summe Nachfrage);  Wareneinsatz = Σ Verkäufe * Einkaufspreis − Rösterei-Ersparnis
+Gewinn = Umsatz - Wareneinsatz - Miete - Löhne - Aufmachungskosten
 ```
 
-Standortmix (Summe je Standort = 1):
+Produkte (Einkauf / Basis / Beliebtheit): Kaffee 1,55 / 3,80 / 1,2; Gebäck 1,05 / 2,80 / 1,0; Sandwich 2,55 / 5,60 / 0,8; Limonade 1,25 / 3,20 / 0,9. 10 Standorte (Wochenmarkt bis Einkaufsmeile) mit Mix aus Eilig/Genießer/Schnäppchenjäger, Miete, Laufkundschaft, Preisniveau. Preisfaktor = `clamp(2.1 - (Preis/Referenz) * Sensitivität, 0.2, 1.6)`. Tipp-Preis = `Referenz + Einkauf/2` auf 5 Cent.
 
-| Standort | Eilig | Genießer | Schnäppchenjäger |
-|---|---|---|---|
-| Wochenmarkt | 25 % | 30 % | 45 % |
-| Gewerbehof | 35 % | 20 % | 45 % |
-| Wohnviertel Süd | 25 % | 45 % | 30 % |
-| Parkwiese | 20 % | 55 % | 25 % |
-| Uni-Campus | 35 % | 20 % | 45 % |
-| Altstadtgasse | 30 % | 50 % | 20 % |
-| Büroviertel | 60 % | 25 % | 15 % |
-| Hafenpromenade | 35 % | 40 % | 25 % |
-| Bahnhofsvorplatz | 60 % | 15 % | 25 % |
-| Einkaufsmeile | 35 % | 35 % | 30 % |
+**Stadtpuls:** Event an Tag 4, 11, 18, 25 … (4 Events im Wechsel), Event-Standorte +30 % Kundenstrom, anderer Mix, Aufträge +6 € / +4 XP. **Wochenprojekt:** ein Stadtauftrag pro Woche (Frist Tag 7, 14, …), selbst liefern (Einkauf abgezogen, mehr Gewinn/XP) oder Partner (feste Kosten). **Umbau-Projekte:** Aufmachung +7 % Anziehung je Stufe, Vorher/Nachher, Payback nur bei Zuwachs, sonst Hinweis „Lohnt sich am aktuellen Stand gerade nicht“. **Rösterei (D2):** ab Level 4, 750 €, Menge 20/40/60 Tassen, Qualität Einfach 0,65 €/Fein 0,80 € (+2 %)/Premium 1,15 € (+4 %), Röstung Hell ×0,95 (+0)/Mittel ×1,00 (+1 %)/Dunkel ×1,10 (+2 %), Ersparnis = min(verkaufte Kaffeetassen, Tassen je Betrieb) × (1,55 € − Röstpreis).
 
-Produkte: Kaffee (Einkauf 1,55 €, Basis 3,80 €, Beliebtheit 1,2), Gebäck (1,05 / 2,80 / 1,0), Sandwich (2,55 / 5,60 / 0,8), Limonade (1,25 / 3,20 / 0,9). Affinitäten: Kaffee 0,9/1,0/0,6; Gebäck 0,6/1,0/0,9; Sandwich 1,0/0,5/0,7; Limonade 0,7/0,8/0,8.
+**Feierabendbericht:** Gelaufen / Bremse (mit Kassenblick in € und Knopf) / Morgen (Tagesziel). Offline max. 7 Tage, kein XP, keine eigene Schicht.
 
-Preisfaktor je Kundenart: `clamp(2.1 - (Preis / Referenzpreis) * Sensitivität, 0.2, 1.6)`, Sensitivität Eilig 1.0, Genießer 0.9, Schnäppchenjäger 1.3, gewichtet mit `mix * affinität`.
+**Balance-Messwerte (Tag 1–3, unverändert):** Kramstand Wochenmarkt Tipp 111,64 €/Tag; Kramstand Wochenmarkt Referenz 77,79 €/Tag; Laden Altstadtgasse 308,27 €/Tag. Die 30-Tage-Simulation läuft durch.
 
-Zufriedenheit = `clamp(68 + (Anziehung - 1) * 100 - Anteil verlorener Verkäufe * 45 - max(0, Preisverhältnis - 1.15) * 100 - 8 (unbesetzt), 0, 100)`. Sprechblasen: „Alles weg!“/„Zu langsam!“ bei verlorenen Verkäufen oder unbesetzt, „Zu teuer!“ bei Preisverhältnis > 1.25, „Kein Platz!“ bei Aufmachung 0 und Genießeranteil ≥ 30 %, sonst positive Stimmen.
+## 7. Tests und CI
 
-Tipp-Preis = `Referenzpreis + Einkaufspreis / 2`, gerundet auf 5 Cent. Referenzpreis = `basePrice * priceIndex`.
+- `server/helpers.test.ts`: frische PGlite-Datenbank (`memory://`) je Test, Migrationen, `createApp`, `listen(0)`, echte `fetch`-Aufrufe; Spieltag, Bots über mehrere Tage, Markthandel, Admin, Neustart mit Datei-Datenbank in Temp-Ordner.
+- `src/App.test.tsx`: echte Oberfläche im jsdom, relative `/api`-Aufrufe auf den Testserver umgeleitet; Start, Spieltag, Live-Vorschau, Werkzeug, Welt-Tab/Admin/Marktkauf, Sitzung fortsetzen.
+- `src/game/*.test.ts`: Engine-, Balance- und Runden-Tests (reine Funktionen, weiter gültig).
+- CI: `screenshots.yml` baut, startet Server (PGDATA in `/tmp`) + `vite preview`, nimmt Screenshots inkl. Welt-Tab und Mobilansichten auf. `lockfile.yml` hält das Lockfile aktuell.
 
-**Stadtpuls (D3):** Ein Event pro Woche, aktiv an Tag 4 der Woche (Tag 4, 11, 18, 25 …), wechselt wöchentlich.
+## 8. Entscheidungen und Abweichungen
 
-| Woche | Event | Standorte | Mix-Verschiebung |
-|---|---|---|---|
-| 1 | Wochenmarkt-Fest | Wochenmarkt, Parkwiese | Eilig +0.10, Schnäppchen +0.10, Genießer −0.20 |
-| 2 | Bürofrühstück | Büroviertel, Bahnhofsvorplatz | Eilig +0.20, Genießer −0.10, Schnäppchen −0.10 |
-| 3 | Campusfest | Uni-Campus, Altstadtgasse | Eilig +0.05, Schnäppchen +0.15, Genießer −0.20 |
-| 4 | Hafenfest | Hafenpromenade, Altstadtgasse | Genießer +0.20, Eilig −0.10, Schnäppchen −0.10 |
-
-Event-Standorte: Kundenstrom × 1.3, verschobener Mix (Summe 1). Am Event-Tag: jeder Auftrag +6 € und +4 XP. Ankündigung ab Tag 1 der Woche in der Übersicht.
-
-## 6. Umbau-Projekte (A3), Personal, Umbau zum Laden, Umzug
-
-Jede Aufmachungsstufe ist ein konkretes Projekt mit +7 % Anziehung. Das Panel zeigt Gewinn pro Tag vorher → nachher und Payback = Kosten / Gewinnzuwachs (nur bei Zuwachs > 0). Bei Zuwachs ≤ 0 (z. B. Sitzbank am kapazitätsgebremsten Kramstand) steht: „Lohnt sich am aktuellen Stand gerade nicht“ mit Grund.
-
-| | Kramstand | Laden |
-|---|---|---|
-| Eröffnung | 320 € | 1.400 € (ab Level 3) |
-| Umbau zum Laden | 1.150 € (mit Handwerk 977,50 €, mit Werkzeugkiste 879,75 €) | – |
-| Kapazität | 55 | 110 |
-| Regalplätze | 2 (mit Logistik 3) | 4 (mit Logistik 5) |
-| Projekte | Kreidetafel 35 €, Sitzbank 60 €, Sonnenschirm 90 € | Kreidetafel 80 €, Sitzbank 130 €, Pflanzenkübel 190 €, Glasaufsatz 260 €, warme Beleuchtung 340 € |
-| Personal | max. 1 | max. 3 |
-| Umzug | 80 € | 250 € |
-
-Personal: Aushilfe 45 € / 22 € pro Tag / +16 Kapazität / +5 % Service; Verkäufer:in 100 € / 32 € / +24 / +8 %; Profi 200 € / 46 € / +34 / +12 %. XP: 5 pro Projekt, 10 pro Eröffnung, 20 pro Umbau, 10 pro Betrieb mit Umsatz, 8 pro eigener Schicht, 15 fürs Tagesziel, 10–18 pro Auftrag (+4 am Event-Tag).
-
-## 7. Feierabendbericht (A4) und Onboarding
-
-Bericht: „Gelaufen“ (Gewinn, Umsatz, Aufträge, Kunden, meistverkauftes Produkt, XP, Tagesziel), „Bremse“ (größter Engpass, mit Kassenblick in Euro und Knopf: Aushilfe, eigene Schicht, Tipp-Preise, Umbau), „Morgen“ (Tagesziel wählen). Genau eine Entscheidung: das Tagesziel. Schicht kostet 1 Fokus am Tagesende, danach wird abgerechnet; aktive Kontaktkarten werden entfernt. Offline: max. 7 Tage, kein XP, keine eigene Schicht, Fokus füllt sich, Events laufen mit.
-
-Onboarding in fünf Schritten: Auftrag → Kramstand eröffnen → Preis/Aufmachung mit Live-Vorschau einstellen → ersten Tag abschließen → erstes Werkzeug freischalten. Ausblendbar.
-
-## 8. Wochenprojekt (D4)
-
-Ein Stadtauftrag pro Woche, Frist Tag 7 der Woche (Tag 7, 14, 21 …).
-
-| Woche | Projekt | Ware | Bedarf | Auftragswert | Partner kostet | XP selbst / Partner |
-|---|---|---|---|---|---|---|
-| 1 | Stadtfest am Markt | Gebäck | 40 | 96 € | 52 € | 25 / 10 |
-| 2 | Bürowoche | Kaffee | 30 | 130 € | 76 € | 25 / 10 |
-| 3 | Schulfest | Limonade | 45 | 140 € | 82 € | 25 / 10 |
-| 4 | Stadtlauf | Sandwich | 25 | 150 € | 88 € | 25 / 10 |
-
-Selbst liefern: Einkauf = Menge × Einkaufspreis (42 / 46,50 / 56,25 / 63,75 €), Gewinn = Auftragswert − Einkauf (54 / 83,50 / 83,75 / 86,25 €), braucht die Ware im Sortiment. Partner: Gewinn = Auftragswert − Partnerkosten (44 / 54 / 58 / 62 €). Einmal pro Woche.
-
-## 9. Rösterei (D2)
-
-Nebenbetrieb ab Level 4, 750 €, kein täglicher Unterhalt, Schließen ohne Rückerstattung, Regler jederzeit ohne Strafe änderbar.
-
-| Regler | Werte |
-|---|---|
-| Menge | 20, 40 oder 60 Tassen pro Tag |
-| Qualität | Einfach 0,65 € (+0), Fein 0,80 € (+2 %), Premium 1,15 € (+4 %) |
-| Röstung | Hell ×0,95 (+0), Mittel ×1,00 (+1 %), Dunkel ×1,10 (+2 %) |
-
-Röstpreis pro Tasse = Qualitätspreis × Röstfaktor (0,62–1,27 €). Anziehungsbonus = Qualität + Röstung (0–6 %). Ein Betrieb nutzt eigenen Kaffee, wenn er Kaffee im Sortiment hat; Tassen pro Betrieb = abgerundet Menge / Anzahl der Betriebe mit Kaffee. Ersparnis = min(verkaufte Kaffeetassen, Tassen pro Betrieb) × (1,55 € − Röstpreis), dazu der Anziehungsbonus.
-
-## 10. Export und Import
-
-Spielstand als JSON-Text; fehlende Felder werden ergänzt, v1-Stände übernommen, ungültiger Text abgelehnt („Der Text ist kein gültiger Spielstand.“).
-
-## 11. Balance-Messwerte (v0.2, an Tag 1–3 unverändert)
-
-| Situation | Gewinn/Tag |
-|---|---|
-| Kramstand Wochenmarkt, Tipp-Preise, eigene Schicht | 111,64 € |
-| Kramstand Wochenmarkt, Referenzpreise | 77,79 € |
-| Kramstand Wochenmarkt, 4 Aufträge, unbesetzt | 71,33 € |
-| Kramstand Parkwiese | 88,61 € |
-| Kramstand Uni-Campus | 69,59 € |
-| Kramstand Einkaufsmeile | −40,61 € |
-| Laden Altstadtgasse, eigene Schicht | 308,27 € |
-| Laden Altstadtgasse, eine Aushilfe | 282,47 € |
-| Laden Altstadtgasse, unbesetzt | 194,67 € |
-| Laden Altstadtgasse, Aufmachung 2 | 315,28 € |
-
-Umbau-Payback: ca. 5,9 Tage. Rösterei: 750 € bezahlen sich bei gut laufendem Kramstand in etwa zwei bis drei Wochen, beim Laden schneller. Die 30-Tage-Simulation und alle Balance-Tests laufen durch.
-
-## 12. Entscheidungen und Abweichungen zu IDEEN.md
-
-- Tag bleibt 24 Stunden Echtzeit; Offline max. 7 Tage statt 8 Stunden, kein Offline-XP, Fokus füllt sich auf.
-- Start bleibt 300 €; erster Kramstand mit 2 sicheren Aufträgen oder 1 riskanten Erfolg erreichbar.
-- Werkzeugpunkte statt Skillpunkte; Startwerkzeuge statt Prozentbaum, kein direkter Umsatzbonus.
-- A3: Projekte auf den Aufmachungsstufen statt paralleler Deko-Leiste; Vorher/Nachher, Payback und Hinweis bei fehlendem Zuwachs.
-- B2: Karten gelten einen Tag in einem Betrieb.
-- D3: Ein Event pro Woche an festen Tagen, angekündigt ab Tag 1.
-- D4: „Selbst liefern“ braucht die Ware im Sortiment, Einkauf wird abgezogen; kein Lager in der Demo.
-- D2: Tassen statt Kilogramm, kein Lager; Qualität/Röstung tauschen Ersparnis gegen Anziehung.
-- Preisblick ist eine reine Anzeige (Marge pro Stück). Werkzeugkiste ist ein zweiter, kleiner Rabatt (10 %) und wirkt nur mit Sauberer Aufbau.
-- Offen: weitere Werkzeuge für Logistik und Finanzen, drittes Werkzeug je Zweig, Meisterwege, D1 Filialleitung, E1 NPC-Konkurrenz, Lieferketten.
+- Lokale Datenbank ist PGlite (eingebettetes PostgreSQL) statt einer separaten Postgres-Installation: kein Setup auf dem PC des Besitzers, gleiches SQL, ein Treiberwechsel auf `pg`/Supabase genügt.
+- Sitzung per Token im Browser statt Passwort: für die Demo mit Bots ausreichend, echte Anmeldung ist der nächste Schritt.
+- Admin-Schlüssel kommt aus der Umgebung (`ADMIN_KEY`); in der Demo standardmäßig `ladenreich-admin` und im Admin-Panel erklärt.
+- Markt als eigene Ebene mit Handelslager; Betriebe behalten zunächst den festen Einkaufspreis.
+- Browser-Spielstand (`ladenreich-save-v2`) wird nicht mehr verwendet; Server ist die einzige Quelle. Import/Export bleiben als Text über den Server erhalten.

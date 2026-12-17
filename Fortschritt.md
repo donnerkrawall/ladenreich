@@ -1,55 +1,79 @@
 # Fortschritt
 
-## Runde 4 (16./17.12.2026, Nacht) – v0.3 mit Rösterei und weiteren Werkzeugen
+## Runde 5 (MMO-Umbau) – v0.4, aufgebaut auf v0.3
+
+### Auftrag
+
+Alles als MMO mit Server und Datenbank bauen, 5 steuerbare Bots, lokale Datenbank mit Migrationen und Wechselmöglichkeit auf Postgres/Supabase, realitätsnahe Tests, lokal und in der Cloud startbar, schlichtes Design, Doku.
 
 ### Was fertig ist
 
-**Werkzeugkiste (zweites Werkzeug im Zweig Handwerk)**
-- Neues Werkzeug im Charakter-Tab unter „Weitere Werkzeuge“, kostet 1 Werkzeugpunkt, einmalig.
-- Wirkung: Zusammen mit Sauberer Aufbau kosten Umbau-Projekte und der Umbau zum Laden weitere 10 % weniger (Handwerk-Rabatt also 15 % + 10 % statt nur 15 %). Ohne Sauberer Aufbau wirkt die Werkzeugkiste nicht; das steht in der Beschreibung.
-- Gilt überall: Umbau-Projekte im Panel, Payback im Projektplan und die Live-Vorschau. `EXTRA_CRAFT_DISCOUNT = 0.1` in `data.ts`, `decorUpgradeCost(shop, tools, craftKit)` und `upgradeCostFor()` in `engine.ts`.
+**Server und Datenbank**
+- Node-HTTP-Server in `server/` (kein Framework): `app.ts` mit allen Routen, `index.ts` liefert auch den gebauten Client (`dist/`) aus.
+- Datenbank-Schnittstelle `server/db/db.ts` mit zwei Treibern: **PGlite** (PostgreSQL als WASM, lokal eingebettet in `.data/pglite`, in Tests `memory://`) und **`pg`** (jede echte Postgres-Instanz, z. B. Supabase). Umschalten nur über `DATABASE_URL`, kein Code-Umbau.
+- Migrationen `server/db/migrations/001_init.sql` + Runner `migrate.ts` (Transaktion je Migration, `schema_migrations`, wiederholbar). `npm run db:migrate`, automatisch beim Serverstart.
+- Schema: `players` (Spieler/Bots, `state` JSONB + Spiegelspalten cash/day/level, `stock`), `bot_configs`, `market_listings`, `market_trades`, `action_log`, `world_state` (Weltuhr + Tick), `schema_migrations`.
+- Datenzugriff getrennt in `server/db/repos.ts` (nur SQL). Spiellogik bleibt rein in `src/game/`.
 
-**Preisblick (zweites Werkzeug im Zweig Verkauf)**
-- Kostet 1 Werkzeugpunkt. Zeigt jeder Preiszeile eines Produkts im Regal „Marge X € pro Stück“ (Preis minus Einkaufspreis). Kein Umsatzbonus.
-- `EXTRA_TOOLS` (Preisblick, Werkzeugkiste), `GameState.extraTools`, `unlockExtraTool()`, `marginFor()`.
+**Browser ist nur Anzeige**
+- `src/api.ts` als schmaler Client. `src/App.tsx` hält keine Spiellogik mehr: jede Aktion ist ein benannter Befehl (`src/game/actions.ts`, 24 Aktionen) an `POST /api/player/action`. Alle Bausteine (Dashboard, ShopsPanel, JobsPanel, SkillsPanel) schicken Befehle statt lokaler Mutationen.
+- Startbildschirm mit Spielername; Sitzung (`playerId` + Token) im Browser gespeichert, Server setzt sie fort. Export/Import/Neustart laufen über den Server. Alte lokale Spielstände werden nicht mehr gelesen (bewusst, Server ist jetzt die Quelle).
 
-**D2 Nebenbetrieb Rösterei**
-- Ab Level 4, einmalig 750 €. Regler: Menge (20/40/60 Tassen pro Tag, geteilt auf alle Betriebe mit Kaffee), Qualität (Einfach/Fein/Premium), Röstung (Hell/Mittel/Dunkel). Eigener Kaffee kostet 0,62–1,27 € pro Tasse statt 1,55 €; Qualität und Röstung heben die Anziehung (+0 bis +6 %), kosten aber mehr pro Tasse. Schließen ohne Rückerstattung.
+**5 Bots**
+- `server/bots.ts`, Profile in `BOT_SEEDS`: Mara Kessler, Tobias Brandt, Yusuf Demir, Lena Hoffmann, Piet Sanders. Start wie ein Mensch (300 €, Level 1), gleiche Engine-Funktionen.
+- Verhalten je Tick (alle 5 s): Aufträge (riskant bei hohem Arbeitsfleiß), Kramstand/Laden eröffnen, Preise an Tipp-Preis × Verhalten setzen und Konkurrenz am selben Standort knapp unterbieten, Personal/Aufmachung/Umbau, einmal pro Spieltag Handelsware produzieren und anbieten, günstige Angebote anderer Spieler kaufen.
+- Weltuhr (`world_state.clock_offset_ms`): Admin kann Tage vorspulen; Bots holen ihre verpassten Tage per Engine-Offline nach.
+- Steuerung vorbereitet und nutzbar: `PATCH /api/admin/bots/:id` (enabled, behavior, cash), `POST /api/admin/bots/:id/action` (work, openShop, price, market), `POST /api/admin/tick`, `POST /api/admin/advance`; Admin-Schlüssel per Header `x-admin-key` (Env `ADMIN_KEY`, Standard `ladenreich-admin`).
 
-**Hinweis bei unrentablem Umbau-Projekt**
-- Steigt der Gewinn mit dem nächsten Projekt nicht (z. B. Sitzbank am vollen Kramstand), steht im Panel: „Lohnt sich am aktuellen Stand gerade nicht: Der Betrieb ist schon ausgelastet, mehr Aufmachung bringt kaum zusätzliche Verkäufe, kostet aber Unterhalt jeden Tag.“ Im Browser geprüft.
+**Spielermarkt (wirtschaftliches PvP)**
+- `src/game/market.ts` (Regeln, reine Funktionen), `server/marketService.ts` (atomare Käufe in Datenbank-Transaktionen).
+- Spieler und Bots haben ein Handelslager (`players.stock`). Anbieten, kaufen (einzeln/alles), zurückziehen. Bots reagieren auf Preise (Kaufgrenze abhängig von Handelsfreude, unterbieten Angebote).
+- Jeder Kauf protokolliert (`market_trades`), Anzeige „Letzte Geschäfte“.
 
-### Was getestet wurde
+**Welt-Tab im Browser**
+- Spielerliste (Mensch/Bot, Level, Tag, Betriebe, Kasse), Marktplatz mit Angeboten nach Produkt gruppiert, Handelslager, Formular „Ware anbieten“, letzte Geschäfte, Admin-Panel (Schlüssel eingeben, Bot listen, Aktiv-Häkchen, Kasse setzen, drei Verhaltensregler, vier Aktionsknöpfe, „Bots handeln lassen“, 1/3 Tag vorspulen).
+- Schlichtes Design mit vorhandenen Klassen und wenigen neuen (`welt-row`, `welt-input`, `welt-form`), eine Akzentfarbe, kein neues Muster.
 
-- `npx tsc --noEmit`, `npm test` (**92 Tests bestanden**, 6 Dateien; `round4.test.ts` 5 Tests, `round5.test.ts` 6 Tests) und `npm run build` bestanden – lokal und im CI-Workflow vor jedem Commit.
-- Werkzeugkiste-Tests: in der Liste und gesperrt, 10 % Extra-Rabatt nur mit Sauberer Aufbau (Projekt 35 € → 29,75 € → 26,78 €; Umbau zum Laden 1.150 € → 879,75 €), Projektplan und Upgrade-Kosten.
-- Preisblick-Tests: gesperrter Start, Freischaltung kostet 1 Punkt und nur einmal, Marge nur für Produkte im Regal, alte Spielstände mit Standardwerten (`extraTools` = false/false).
-- Die Panels wurden nicht im Browser durchgeklickt; Engine-Tests, CI-Build und CI-Screenshots decken sie ab. Mobil 390 px: keine Layout-Änderung, nur vorhandene Klassen.
-- CI-Screenshots nach jedem Push neu erzeugt.
+**Tests (realitätsnah)**
+- `server/helpers.test.ts` (6 Tests): pro Test frische PGlite-Datenbank im Speicher + echte Migrationen + echter HTTP-Server auf freiem Port + echte `fetch`-Aufrufe. Abgedeckt: Seed von 5 Bots, kompletter Spieltag über HTTP, Bots spielen mehrere Tage (Aufträge, Betriebe, Angebote, Geschäfte), Markthandel Spieler↔Bots (kaufen, einstellen, Bot kauft, zurückziehen, Fehlerfälle), Admin-Steuerung (pausieren, Kasse, Verhalten, Aktionen), **Neustart-Test** mit Datei-Datenbank (Server und DB schließen, neu öffnen, Spieler/Bots/Markt/Protokoll erhalten).
+- `src/App.test.tsx` (7 Tests): echte Oberfläche im jsdom gegen echten Server mit echter Datenbank – Start, Aufträge, Betrieb eröffnen, Tag abschließen, Live-Vorschau übernehmen, Werkzeug freischalten, Welt-Tab mit Admin-Anmeldung und Marktkauf, Sitzung fortsetzen.
+- 101 Tests bestanden; `npx tsc --noEmit` und `npm run build` bestanden.
+- Zwei echte Fehler, die die Tests gefunden haben: PGlite legte fehlende Elternordner nicht an; ein Komplettkauf löschte das Angebot vor dem Handels-Eintrag (Fremdschlüssel) – behoben (`listing_id` wird bei Komplettverkauf `null`).
 
-### Was gepusht wurde
+**CI und lokal starten**
+- `scripts/dev.mjs` startet Server (8787) und Vite (3000, `/api`-Proxy) mit `npm run dev`. `npm start` liefert die gebaute App auf 8787 aus. `npm run db:migrate`, `npm run server`, `npm run dev:web`.
+- Screenshots-Workflow startet jetzt Server + Datenbank vor der Vorschau und nimmt zusätzlich den Welt-Tab auf (Desktop + mobil); `scripts/screenshots.mjs` legt den Spieler an und nutzt den echten Import.
+- In der Cloud-Vorschau geprüft: Startbildschirm, Spielstart, Welt-Tab mit 5 Bots (4 hatten nach wenigen Ticks Kramstände eröffnet), Admin-Anmeldung, „1 Tag vorspulen“ (Bots Tag 2, alle 5 mit Betrieb), kein Überlauf bei 500 px Breite.
 
-- `src/game/types.ts`, `src/game/data.ts`, `src/game/engine.ts`, `src/game/save.ts`, `src/game/round4.test.ts`, `src/game/round5.test.ts`, `src/components/ShopsPanel.tsx`, `src/components/SkillsPanel.tsx`, Doku, Screenshots. `package-lock.json` 0.3.0, keine temporären Workflows mehr im Repo. GitHub-Stand = lokal.
+### Was ehrlich offen ist
 
-### Was als Nächstes kommt (in dieser Reihenfolge)
+- Echte Mitspieler: Anmeldung ist Name + Token, kein Passwort/Login. Für echte Spieler später Auth (z. B. Supabase Auth) ergänzen.
+- Bot-Feintuning: Bots geben ihr Geld schnell für Personal/Aufmachung aus (Kasse zeitweise nahe 0, ein Bot kurzzeitig negativ). Das ist Regelverhalten, sollte aber beobachtet und mit Verhaltensreglern nachjustiert werden.
+- Bots bauen noch keine Rösterei und nutzen keine Kontaktkarten; sie spielen den Kern (Aufträge, Betriebe, Preise, Markt).
+- Der Markt ist zusätzliches Einkommen/Spekulation; Waren aus dem Handelslager fließen noch nicht in die Betriebe ein (Einkauf der Betriebe bleibt beim festen Einkaufspreis).
+- Spielstand-Import überschreibt nur den GameState, nicht das Handelslager.
+- Offen aus Runde 4: zweites Werkzeug für Logistik und Finanzen, drittes Werkzeug je Zweig, Meisterwege ab Level 4, D1 Filialleitung, E1 NPC-Konkurrenz, Lieferketten.
+- Kein Rate-Limit, keine Transaktionssperre über Postgres-Advisory-Locks; parallele Käufe desselben Spielers sind fachlich geschützt (Guthabenprüfung in der Transaktion), aber nicht gegen doppeltes gleichzeitiges Absenden im Browser optimiert.
 
-1. **Rest von „mehr Werkzeuge pro Zweig und Meisterwege“:** zweites Werkzeug für Logistik und Finanzen, drittes Werkzeug je Zweig (Verkauf und Handwerk haben 2 von 3) sowie Meisterwege ab Level 4 mit konkreten Regeln statt Prozentboni.
-2. **D1 Filialleitung:** zweiter Standort läuft mit Leitplanken (Preisband, Schichtregel, Mindestqualität) und Ausnahme-Karten statt Mikromanagement.
-3. **E1 NPC-Konkurrenz:** sichtbare Preise der Nachbarn, kleine Überlauf-Aufträge, Reaktion auf eigene Preise.
-4. **Danach:** Lieferketten und tieferes Wirtschaftssystem.
+### Wie man es startet und testet
+
+Siehe README: `npm install`, `npm run db:migrate`, `npm run dev`, Browser auf http://localhost:3000. Tests: `npm test` (101 Tests, frische Datenbank je Testdatei). Admin-Schlüssel lokal: `ladenreich-admin`.
 
 ---
 
+## Runde 4 (16./17.12.2026, Nacht) – v0.3 mit Rösterei und weiteren Werkzeugen
+
+- D2 Rösterei (ab Level 4, 750 €, Tassen, Qualität/Röstung, Ersparnis + Anziehung), Preisblick (Marge pro Stück), Werkzeugkiste (10 % Extra-Rabatt mit Sauberer Aufbau), Hinweis bei unrentablem Umbau-Projekt.
+- 92 Tests, CI grün, Screenshots 8 PNG.
+
 ## Runde 3 (16.12.2026, Nacht) – v0.3
 
-- A3 Sichtbarer Umbau (Projekte mit Vorher/Nachher und Payback), B2 Kontaktkarten, D3 Stadtpuls (Event an Tag 4, 11, 18 …), D4 Wochenprojekt (selbst liefern oder Partner), Export/Import als Text.
-- 81 Tests, Browser-Durchlauf an Tag 4, Mobil 390 px ohne Überlauf.
+- A3 Sichtbarer Umbau, B2 Kontaktkarten, D3 Stadtpuls, D4 Wochenprojekt, Export/Import als Text. 81 Tests.
 
 ## Runde 2 (16.12.2026, Abend) – v0.2
 
-- Schlichtes Design, A1 Live-Vorschau, B1 Fokus-Auftragsbrett, C1/C2 Werkzeuge und XP, A4 Feierabendbericht, A2 Kundenarten und Kundenstimmen, Standortwechsel, Onboarding.
-- 68 Tests, Lockfile und Screenshots per CI ins Repo.
+- Schlichtes Design, A1 Live-Vorschau, B1 Auftragsbrett, C1/C2 Werkzeuge und XP, A4 Feierabendbericht, A2 Kundenarten/Kundenstimmen, Standortwechsel, Onboarding, Lockfile und Screenshots per CI. 68 Tests.
 
 ## Runde 1 (16.12.2026) – v0.1
 
-- Spielbarer Prototyp mit Engine, React-Oberfläche, 10 Standorten, 4 Produkten, Personal, Aufmachung, Umbau, Offline-Fortschritt, Speichern. 61 Tests.
+- Spielbarer Prototyp: Engine, React-Oberfläche, 10 Standorte, 4 Produkte, Personal, Aufmachung, Umbau, Offline-Fortschritt, Speichern. 61 Tests.

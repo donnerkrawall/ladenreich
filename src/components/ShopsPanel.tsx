@@ -9,27 +9,18 @@ import {
   STARTER_PRODUCTS,
 } from '../game/data';
 import {
-  applyPriceMultiplier,
   cardInfo,
-  closeRoastery,
-  closeShop,
   customerVoices,
   decorUpgradeCost,
-  downgradeDecor,
   eventForLocationOnDay,
-  fireStaff,
   formatMoney,
   formatPrice,
   getLocation,
   getProduct,
   getStaffTier,
-  hireStaff,
   levelFromXp,
   listedProductIds,
   mainBrake,
-  moveShop,
-  openRoastery,
-  openShop,
   previewShopToday,
   previewShopWith,
   projectPlan,
@@ -38,21 +29,15 @@ import {
   roasteryCupsPerShop,
   roasteryUnlockBlock,
   roundTo5Cents,
-  setOwnerWorks,
-  setPrice,
-  setRoastery,
   simulateShopDay,
   slotsForShop,
   suggestedPrice,
   upgradeCostFor,
-  upgradeDecor,
-  upgradeShopToLaden,
-  useContactCard,
 } from '../game/engine';
 import type { GameState, Location, Shop, ShopDayResult, ShopType } from '../game/types';
 import type { Tab } from '../App';
 
-type Act = (mutator: (state: GameState) => GameState) => void;
+import type { Act } from '../game/actions';
 
 interface PanelProps {
   state: GameState;
@@ -114,12 +99,8 @@ function PriceRow({ state, shop, productId, act }: PriceRowProps) {
   }, [listed, current]);
 
   const apply = (value: number) => {
-    try {
-      act((s) => setPrice(s, shop.id, productId, value));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ungültiger Preis');
-    }
+    setError(null);
+    act({ type: 'setPrice', shopId: shop.id, productId, price: value });
   };
 
   const applyDraft = () => {
@@ -165,7 +146,7 @@ function PriceRow({ state, shop, productId, act }: PriceRowProps) {
           <button className="btn btn-mini btn-secondary" onClick={() => apply(tip)}>
             Tipp {formatPrice(tip)}
           </button>
-          <button className="btn btn-mini btn-ghost" onClick={() => act((s) => setPrice(s, shop.id, productId, null))}>
+          <button className="btn btn-mini btn-ghost" onClick={() => act({ type: 'setPrice', shopId: shop.id, productId, price: null })}>
             Entfernen
           </button>
         </div>
@@ -238,16 +219,12 @@ function LivePreview({ state, shop, act, current }: LivePreviewProps) {
   const canAfford = decor <= shop.decor || state.cash >= decorCost;
 
   const apply = () => {
-    act((s) => {
-      let nextState = s;
-      if (priceMult !== 1) nextState = applyPriceMultiplier(nextState, shop.id, priceMult);
-      if (decor > shop.decor) {
-        for (let i = shop.decor; i < decor; i++) nextState = upgradeDecor(nextState, shop.id);
-      } else if (decor < shop.decor) {
-        for (let i = shop.decor; i > decor; i--) nextState = downgradeDecor(nextState, shop.id);
-      }
-      if (ownerDraft !== shop.ownerWorks) nextState = setOwnerWorks(nextState, shop.id, ownerDraft);
-      return nextState;
+    act({
+      type: 'applyShopDraft',
+      shopId: shop.id,
+      priceMultiplier: priceMult !== 1 ? priceMult : undefined,
+      decorTo: decor !== shop.decor ? decor : undefined,
+      ownerWorks: ownerDraft !== shop.ownerWorks ? ownerDraft : undefined,
     });
   };
 
@@ -471,7 +448,7 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
             <button
               className="btn btn-secondary btn-mini"
               disabled={shop.dayBoost !== null}
-              onClick={() => act((s) => useContactCard(s, shop.id, card.id))}
+              onClick={() => act({ type: 'useContactCard', shopId: shop.id, cardId: card.id })}
             >
               Einsetzen
             </button>
@@ -525,7 +502,7 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
               <button
                 className="btn btn-secondary btn-mini"
                 disabled={!step.canAfford}
-                onClick={() => act((s) => upgradeDecor(s, shop.id))}
+                onClick={() => act({ type: 'upgradeDecor', shopId: shop.id })}
               >
                 Bauen ({formatMoney(step.cost)})
               </button>
@@ -533,7 +510,7 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
             {step.status === 'built' && step.index === shop.decor - 1 && (
               <button
                 className="btn btn-ghost btn-mini"
-                onClick={() => act((s) => downgradeDecor(s, shop.id))}
+                onClick={() => act({ type: 'downgradeDecor', shopId: shop.id })}
               >
                 Zurückbauen
               </button>
@@ -551,7 +528,7 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
             </div>
             <button
               className="btn btn-ghost btn-mini"
-              onClick={() => act((s) => fireStaff(s, shop.id, member.id))}
+              onClick={() => act({ type: 'fireStaff', shopId: shop.id, memberId: member.id })}
             >
               Entlassen
             </button>
@@ -564,7 +541,7 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
               <button
                 key={tier.tier}
                 className="btn btn-secondary btn-mini"
-                onClick={() => act((s) => hireStaff(s, shop.id, tier.tier))}
+                onClick={() => act({ type: 'hireStaff', shopId: shop.id, tier: tier.tier })}
               >
                 {tier.label} einstellen ({formatMoney(tier.hireCost)}, {formatMoney(tier.wage)}/Tag)
               </button>
@@ -589,7 +566,7 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
             <button
               className="btn btn-secondary btn-mini"
               disabled={upgradeBlocked !== null}
-              onClick={() => act((s) => upgradeShopToLaden(s, shop.id))}
+              onClick={() => act({ type: 'upgradeShopToLaden', shopId: shop.id })}
             >
               Ausbauen
             </button>
@@ -628,7 +605,7 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
                     <button
                       className="btn btn-secondary btn-mini"
                       onClick={() => {
-                        act((s) => moveShop(s, shop.id, target.id));
+                        act({ type: 'moveShop', shopId: shop.id, locationId: target.id });
                         setMoveOpen(false);
                       }}
                     >
@@ -650,7 +627,7 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
             <div className="actions">
               <button
                 className="btn btn-danger btn-mini"
-                onClick={() => act((s) => closeShop(s, shop.id))}
+                onClick={() => act({ type: 'closeShop', shopId: shop.id })}
               >
                 Wirklich schließen
               </button>
@@ -697,7 +674,7 @@ function RoasterySection({ state, act }: { state: GameState; act: Act }) {
             <button
               className="btn btn-secondary btn-mini"
               disabled={block !== null}
-              onClick={() => act((s) => openRoastery(s))}
+              onClick={() => act({ type: 'openRoastery' })}
             >
               Rösterei eröffnen ({formatMoney(ROASTERY.setupCost)})
             </button>
@@ -719,7 +696,7 @@ function RoasterySection({ state, act }: { state: GameState; act: Act }) {
                 <button
                   key={q}
                   className={`btn btn-mini ${r.quantity === q ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => act((s) => setRoastery(s, { quantity: q }))}
+                  onClick={() => act({ type: 'setRoastery', patch: { quantity: q } })}
                 >
                   {q} Tassen
                 </button>
@@ -736,7 +713,7 @@ function RoasterySection({ state, act }: { state: GameState; act: Act }) {
                 <button
                   key={q.id}
                   className={`btn btn-mini ${r.quality === q.id ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => act((s) => setRoastery(s, { quality: q.id }))}
+                  onClick={() => act({ type: 'setRoastery', patch: { quality: q.id } })}
                 >
                   {q.label} ({formatMoney(q.cost)})
                 </button>
@@ -753,7 +730,7 @@ function RoasterySection({ state, act }: { state: GameState; act: Act }) {
                 <button
                   key={ro.id}
                   className={`btn btn-mini ${r.roast === ro.id ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => act((s) => setRoastery(s, { roast: ro.id }))}
+                  onClick={() => act({ type: 'setRoastery', patch: { roast: ro.id } })}
                 >
                   {ro.label}
                 </button>
@@ -766,7 +743,7 @@ function RoasterySection({ state, act }: { state: GameState; act: Act }) {
               : `Wirkt in ${coffeeShops} ${coffeeShops === 1 ? 'Betrieb' : 'Betrieben'} mit Kaffee im Sortiment.`}
           </div>
           <div className="actions">
-            <button className="btn btn-ghost btn-mini" onClick={() => act((s) => closeRoastery(s))}>
+            <button className="btn btn-ghost btn-mini" onClick={() => act({ type: 'closeRoastery' })}>
               Rösterei schließen
             </button>
           </div>
@@ -851,14 +828,14 @@ function NewShopSection({ state, act, shopLimit }: NewShopProps) {
                   <div className="actions">
                     <button
                       className="btn btn-secondary btn-mini"
-                      onClick={() => act((s) => openShop(s, 'cart', loc.id))}
+                      onClick={() => act({ type: 'openShop', shopType: 'cart', locationId: loc.id })}
                     >
                       Kramstand eröffnen ({formatMoney(SHOP_TYPES.cart.setupCost)})
                     </button>
                     {shopRes && (
                       <button
                         className="btn btn-secondary btn-mini"
-                        onClick={() => act((s) => openShop(s, 'shop', loc.id))}
+                        onClick={() => act({ type: 'openShop', shopType: 'shop', locationId: loc.id })}
                       >
                         Laden eröffnen ({formatMoney(SHOP_TYPES.shop.setupCost)})
                       </button>

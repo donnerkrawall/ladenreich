@@ -1,8 +1,7 @@
 import { EXTRA_TOOLS } from '../game/data';
-import { unlockExtraTool, unlockTool, xpProgress, xpThresholdForLevel } from '../game/engine';
+import { xpProgress, xpThresholdForLevel } from '../game/engine';
+import type { Act } from '../game/actions';
 import type { GameState, ToolInfo } from '../game/types';
-
-type Act = (mutator: (state: GameState) => GameState) => void;
 
 interface Props {
   state: GameState;
@@ -52,7 +51,7 @@ export function SkillsPanel({ state, act, tools }: Props) {
                     <button
                       className="btn btn-secondary btn-mini"
                       disabled={state.skillPoints < 1}
-                      onClick={() => act((s) => unlockTool(s, tool.id))}
+                      onClick={() => act({ type: 'unlockTool', toolId: tool.id })}
                     >
                       Freischalten
                     </button>
@@ -87,7 +86,7 @@ export function SkillsPanel({ state, act, tools }: Props) {
                     <button
                       className="btn btn-secondary btn-mini"
                       disabled={state.skillPoints < 1}
-                      onClick={() => act((s) => unlockExtraTool(s, tool.id))}
+                      onClick={() => act({ type: 'unlockExtraTool', toolId: tool.id })}
                     >
                       Freischalten
                     </button>

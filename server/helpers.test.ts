@@ -1,0 +1,402 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openPgliteDb, type Db } from './db/db';
+import { migrate } from './db/migrate';
+import { createApp, DEFAULT_ADMIN_KEY, listen, type App } from './app';
+import { repos } from './db/repos';
+import { getProduct } from '../src/game/engine';
+
+const ADMIN = { 'x-admin-key': DEFAULT_ADMIN_KEY, 'content-type': 'application/json' };
+
+interface TestServer {
+  base: string;
+  app: App;
+  close: () => Promise<void>;
+}
+
+async function boot(db: Db, now: () => number): Promise<TestServer> {
+  const app = createApp({ db, now });
+  await app.ensureSeed();
+  const srv = await listen(app, 0);
+  return {
+    base: `http://127.0.0.1:${srv.port}`,
+    app,
+    close: async () => {
+      await srv.close();
+    },
+  };
+}
+
+async function call<T = Record<string, unknown>>(
+  base: string,
+  path: string,
+  opts: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+): Promise<{ status: number; data: T }> {
+  const res = await fetch(base + path, {
+    method: opts.method ?? 'GET',
+    headers: { 'content-type': 'application/json', ...(opts.headers ?? {}) },
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  });
+  const data = (await res.json()) as T;
+  return { status: res.status, data };
+}
+
+async function createPlayer(base: string, name: string) {
+  const res = await call<{ playerId: string; token: string; state: any }>(base, '/api/players', {
+    method: 'POST',
+    body: { name },
+  });
+  expect(res.status).toBe(201);
+  const auth = { 'x-player-id': res.data.playerId, 'x-player-token': res.data.token };
+  return { id: res.data.playerId, token: res.data.token, auth, state: res.data.state };
+}
+
+async function act(base: string, auth: Record<string, string>, action: unknown) {
+  return call<any>(base, '/api/player/action', { method: 'POST', headers: auth, body: { action } });
+}
+
+describe('MMO-Server mit echter Datenbank (PGlite/Postgres)', () => {
+  let db: Db;
+  let srv: TestServer;
+  let clock: number;
+
+  beforeEach(async () => {
+    clock = Date.UTC(2026, 11, 17, 10, 0, 0);
+    db = await openPgliteDb('memory://');
+    const applied = await migrate(db);
+    expect(applied.length).toBeGreaterThan(0);
+    // Zweiter Lauf darf nichts mehr anwenden (Migrationen sind wiederholbar).
+    expect((await migrate(db)).length).toBe(0);
+    srv = await boot(db, () => clock);
+  });
+
+  afterEach(async () => {
+    await srv.close();
+    await db.close();
+  });
+
+  it('startet mit Schema, 5 Bots gleicher Regeln und Gesundheitsprüfung', async () => {
+    const health = await call<{ ok: boolean; db: string }>(srv.base, '/api/health');
+    expect(health.data).toMatchObject({ ok: true, db: 'pglite' });
+
+    const world = await call<any>(srv.base, '/api/world');
+    expect(world.data.world.players.filter((p: any) => p.isBot)).toHaveLength(5);
+    for (const bot of world.data.world.bots) {
+      expect(bot.isBot).toBe(true);
+      expect(bot.botEnabled).toBe(true);
+      expect(bot.level).toBeGreaterThanOrEqual(1);
+    }
+
+    const player = await createPlayer(srv.base, 'Testchef');
+    expect(player.state.cash).toBe(300);
+    expect(player.state.day).toBe(1);
+
+    // Gleicher Name ist vergeben.
+    const dup = await call(srv.base, '/api/players', { method: 'POST', body: { name: 'Testchef' } });
+    expect(dup.status).toBe(409);
+  });
+
+  it('ein Spieltag des Spielers läuft über echte HTTP-Aufrufe und wird gespeichert', async () => {
+    const player = await createPlayer(srv.base, 'Anna');
+    // 1) Auftrag sicher erledigen
+    const job = await act(srv.base, player.auth, { type: 'doJob', jobId: 'sales', mode: 'safe' });
+    expect(job.status).toBe(200);
+    expect(job.data.state.focus).toBe(3);
+    expect(job.data.state.cash).toBeGreaterThan(300);
+
+    // 2) Genug Geld für einen Kramstand? Falls nicht, weitere Aufträge.
+    let state = job.data.state;
+    let guard = 0;
+    while (state.cash < 320 && guard < 8) {
+      const board = ['sales', 'craft', 'logistics', 'finance'];
+      const j = board[guard % 4];
+      clock += 31 * 60 * 1000; // Fokus regeneriert
+      const r = await act(srv.base, player.auth, { type: 'doJob', jobId: j, mode: 'safe' });
+      state = r.data.state;
+      guard += 1;
+    }
+    expect(state.cash).toBeGreaterThanOrEqual(320);
+
+    const opened = await act(srv.base, player.auth, { type: 'openShop', shopType: 'cart', locationId: 'markt' });
+    expect(opened.status).toBe(200);
+    expect(opened.data.state.shops).toHaveLength(1);
+
+    const day = await act(srv.base, player.auth, { type: 'endDay' });
+    expect(day.status).toBe(200);
+    expect(day.data.report.day).toBe(1);
+    expect(day.data.state.day).toBe(2);
+
+    // Ein Fehler kommt als deutscher Klartext zurück und ändert nichts.
+    const bad = await act(srv.base, player.auth, { type: 'setPrice', shopId: 'nein', productId: 'coffee', price: 3 });
+    expect(bad.status).toBe(400);
+    expect(bad.data.error).toContain('Betrieb');
+
+    const session = await call<any>(srv.base, '/api/session', { method: 'POST', body: { playerId: player.id, token: player.token } });
+    expect(session.status).toBe(200);
+    expect(session.data.state.day).toBe(2);
+    expect(session.data.state.shops).toHaveLength(1);
+  });
+
+  it('Bots spielen mehrere Tage mit: arbeiten, eröffnen Betriebe, bieten an und handeln', async () => {
+    await createPlayer(srv.base, 'Beobachter');
+    // Tag 1: Bots arbeiten und eröffnen Kramstände
+    for (let i = 0; i < 6; i++) {
+      const t = await call(srv.base, '/api/admin/tick', { method: 'POST', headers: ADMIN });
+      expect(t.status).toBe(200);
+    }
+    let world = (await call<any>(srv.base, '/api/world')).data.world;
+    const withShopDay1 = world.bots.filter((b: any) => b.shops > 0);
+    expect(withShopDay1.length).toBeGreaterThanOrEqual(3);
+
+    // Drei weitere Spieltage simulieren: Admin spult vor, Bots handeln weiter.
+    const adv = await call<any>(srv.base, '/api/admin/advance', { method: 'POST', headers: ADMIN, body: { days: 3 } });
+    expect(adv.status).toBe(200);
+    for (let i = 0; i < 4; i++) await call(srv.base, '/api/admin/tick', { method: 'POST', headers: ADMIN });
+
+    world = (await call<any>(srv.base, '/api/world')).data.world;
+    expect(world.worldDay).toBeGreaterThan(1);
+    for (const bot of world.bots) {
+      expect(bot.day).toBeGreaterThanOrEqual(4);
+      expect(bot.shops).toBeGreaterThanOrEqual(1);
+    }
+    expect(world.listings.length).toBeGreaterThan(0);
+    expect(world.trades.length).toBeGreaterThan(0);
+
+    // Preise der Bots entstehen aus Engine + Verhalten (nicht identisch, aber in der Nähe der Tipps).
+    const dbPlayers = await repos(db).players.list();
+    const shopStates = [];
+    for (const p of dbPlayers.filter((x) => x.isBot)) {
+      const rec = await repos(db).players.findById(p.id);
+      if (rec) shopStates.push(...rec.state.shops);
+    }
+    const prices = new Set(shopStates.flatMap((s) => Object.values(s.prices).map((v) => v.toFixed(2))));
+    expect(prices.size).toBeGreaterThan(2);
+  });
+
+  it('Handel zwischen Spieler und Bots: kaufen, einstellen, Bot kauft, zurückziehen', async () => {
+    const player = await createPlayer(srv.base, 'Händler');
+    await call(srv.base, '/api/admin/tick', { method: 'POST', headers: ADMIN });
+    const world = (await call<any>(srv.base, '/api/world')).data.world;
+    expect(world.listings.length).toBeGreaterThan(0);
+
+    // 1) Spieler kauft 3 Stück vom günstigsten Angebot eines Bots.
+    const cheapest = world.listings
+      .filter((l: any) => l.quantity >= 3)
+      .sort((a: any, b: any) => a.pricePerUnit - b.pricePerUnit)[0];
+    expect(cheapest).toBeDefined();
+    const buyQty = 3;
+    const total = Math.round(cheapest.pricePerUnit * buyQty * 100) / 100;
+    const bought = await call<any>(srv.base, `/api/market/listings/${cheapest.id}/buy`, {
+      method: 'POST',
+      headers: player.auth,
+      body: { quantity: buyQty },
+    });
+    expect(bought.status).toBe(200);
+    expect(bought.data.trade.total).toBeCloseTo(total, 2);
+    expect(bought.data.buyerState.cash).toBeCloseTo(300 - total, 2);
+    expect(bought.data.stock[cheapest.productId]).toBe(buyQty);
+    expect(bought.data.world.trades[0].buyerId).toBe(player.id);
+
+    // 2) Spieler stellt zwei Angebote ein: eines teuer (bleibt liegen), eines günstig unter der Kaufgrenze der Bots.
+    const product = getProduct(cheapest.productId);
+    const cheapPrice = Math.round(product.cost * 1.02 * 100) / 100;
+    const expensive = await call<any>(srv.base, '/api/market/listings', {
+      method: 'POST',
+      headers: player.auth,
+      body: { productId: cheapest.productId, quantity: 1, pricePerUnit: 9.5 },
+    });
+    expect(expensive.status).toBe(201);
+    const own = await call<any>(srv.base, '/api/market/listings', {
+      method: 'POST',
+      headers: player.auth,
+      body: { productId: cheapest.productId, quantity: 2, pricePerUnit: cheapPrice },
+    });
+    expect(own.status).toBe(201);
+
+    // Eigenes Angebot kaufen ist verboten.
+    const selfBuy = await call<any>(srv.base, `/api/market/listings/${own.data.listing.id}/buy`, {
+      method: 'POST',
+      headers: player.auth,
+      body: { quantity: 1 },
+    });
+    expect(selfBuy.status).toBe(400);
+
+    // Damit Bots überhaupt Geld haben (Tag 1, Kasse nach der Betriebseröffnung klein), setzt der Admin Kasse.
+    const worldNow = (await call<any>(srv.base, '/api/world')).data.world;
+    for (const bot of worldNow.bots.slice(0, 3)) {
+      await call<any>(srv.base, `/api/admin/bots/${bot.id}`, { method: 'PATCH', headers: ADMIN, body: { cash: 400 } });
+    }
+    const playerListing = own.data.listing;
+    let sold = false;
+    for (let i = 0; i < 8 && !sold; i++) {
+      const tick = await call<any>(srv.base, '/api/admin/tick', { method: 'POST', headers: ADMIN });
+      const trade = tick.data.world.trades.find(
+        (t: any) => t.listingId === playerListing.id || (t.sellerId === player.id && t.buyerId !== player.id && t.productId === cheapest.productId),
+      );
+      if (trade) sold = true;
+    }
+    expect(sold).toBe(true);
+    const after = await call<any>(srv.base, '/api/world', { headers: player.auth });
+    const playerAfter = after.data.world.players.find((p: any) => p.id === player.id);
+    expect(playerAfter.cash).toBeCloseTo(300 - total + 2 * cheapPrice, 2);
+    // Das teure Angebot steht noch, das günstige ist verkauft.
+    expect(after.data.world.listings.some((l: any) => l.id === expensive.data.listing.id)).toBe(true);
+    expect(after.data.world.listings.some((l: any) => l.id === own.data.listing.id)).toBe(false);
+
+    // 3) Angebot zurückziehen bringt die Ware ins Lager zurück.
+    const listing = expensive;
+    const cancel = await call<any>(srv.base, `/api/market/listings/${listing.data.listing.id}`, { method: 'DELETE', headers: player.auth });
+    expect(cancel.status).toBe(200);
+    expect(cancel.data.stock[cheapest.productId]).toBe(1);
+
+    // Zurückgezogenes Angebot ist weg.
+    const gone = await call<any>(srv.base, `/api/market/listings/${listing.data.listing.id}/buy`, {
+      method: 'POST',
+      headers: player.auth,
+      body: { quantity: 1 },
+    });
+    expect(gone.status).toBe(404);
+  });
+
+  it('Admin steuert Bots: pausieren, Geld setzen, Verhalten ändern, Aktion auslösen', async () => {
+    const world0 = (await call<any>(srv.base, '/api/world')).data.world;
+    const bots = world0.bots;
+    expect(bots).toHaveLength(5);
+    const [b1, b2] = bots;
+
+    // Ohne Schlüssel kein Zugriff.
+    expect((await call(srv.base, '/api/admin/bots')).status).toBe(403);
+
+    // Pausieren: Bot arbeitet nicht mehr.
+    const before1 = (await repos(db).players.findById(b1.id))!;
+    const paused = await call<any>(srv.base, `/api/admin/bots/${b1.id}`, {
+      method: 'PATCH',
+      headers: ADMIN,
+      body: { enabled: false },
+    });
+    expect(paused.status).toBe(200);
+    await call(srv.base, '/api/admin/tick', { method: 'POST', headers: ADMIN });
+    const after1 = (await repos(db).players.findById(b1.id))!;
+    expect(after1.state.jobsDone).toBe(before1.state.jobsDone);
+    expect(after1.state.day).toBe(before1.state.day);
+    expect(paused.data.world.bots.find((b: any) => b.id === b1.id).botEnabled).toBe(false);
+
+    // Geld setzen.
+    const rich = await call<any>(srv.base, `/api/admin/bots/${b2.id}`, {
+      method: 'PATCH',
+      headers: ADMIN,
+      body: { cash: 5000, behavior: { priceAggression: 0.2, tradeActivity: 1.8, workEthic: 1.5 } },
+    });
+    expect(rich.status).toBe(200);
+    const b2rec = (await repos(db).players.findById(b2.id))!;
+    expect(b2rec.state.cash).toBe(5000);
+    const b2cfg = rich.data.world.bots.find((b: any) => b.id === b2.id);
+    expect(b2cfg.behavior).toMatchObject({ priceAggression: 0.2, tradeActivity: 1.8, workEthic: 1.5 });
+
+    // Aktion auslösen: Betrieb eröffnen.
+    const sp = await call<any>(srv.base, `/api/admin/bots/${b2.id}/action`, {
+      method: 'POST',
+      headers: ADMIN,
+      body: { action: 'openShop' },
+    });
+    expect(sp.status).toBe(200);
+    const b2after = (await repos(db).players.findById(b2.id))!;
+    expect(b2after.state.shops.length).toBeGreaterThanOrEqual(1);
+    // Mit 5000 € und Level ohne Laden: Kramstand am ersten Wunschstandort.
+    expect(b2after.state.shops[0].locationId).toBe('campus');
+
+    // Auftrag auslösen.
+    const work = await call<any>(srv.base, `/api/admin/bots/${b2.id}/action`, {
+      method: 'POST',
+      headers: ADMIN,
+      body: { action: 'work' },
+    });
+    expect(work.status).toBe(200);
+    const b2worked = (await repos(db).players.findById(b2.id))!;
+    expect(b2worked.state.jobsDone).toBeGreaterThan(b2after.state.jobsDone);
+
+    // Unbekannte Aktion wird abgelehnt.
+    const bad = await call<any>(srv.base, `/api/admin/bots/${b2.id}/action`, {
+      method: 'POST',
+      headers: ADMIN,
+      body: { action: 'explode' },
+    });
+    expect(bad.status).toBe(400);
+  });
+});
+
+describe('Spielstand bleibt nach Server-Neustart erhalten', () => {
+  it('Spieler, Bots, Markt und Protokoll überleben Schließen und Neuöffnen der Datenbank', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ladenreich-db-'));
+    const clock = Date.UTC(2026, 11, 17, 12, 0, 0);
+    try {
+      // Erster Serverlauf mit Datei-Datenbank (wie lokal mit PGlite-Ordner).
+      let db = await openPgliteDb(dir);
+      await migrate(db);
+      let app = createApp({ db, now: () => clock });
+      await app.ensureSeed();
+      let srv = await listen(app, 0);
+      const base = `http://127.0.0.1:${srv.port}`;
+
+      const player = await createPlayer(base, 'Neustart');
+      await act(base, player.auth, { type: 'doJob', jobId: 'sales', mode: 'safe' });
+      for (let i = 0; i < 2; i++) await call(base, '/api/admin/tick', { method: 'POST', headers: ADMIN });
+      const world1 = (await call<any>(base, '/api/world')).data.world;
+      expect(world1.listings.length).toBeGreaterThan(0);
+      const cheap = world1.listings
+        .filter((l: any) => l.quantity >= 2)
+        .sort((a: any, b: any) => a.pricePerUnit - b.pricePerUnit)[0];
+      expect(cheap).toBeDefined();
+      const bought = await call<any>(base, `/api/market/listings/${cheap.id}/buy`, {
+        method: 'POST',
+        headers: player.auth,
+        body: { quantity: 2 },
+      });
+      expect(bought.status).toBe(200);
+      const listing = await call<any>(base, '/api/market/listings', {
+        method: 'POST',
+        headers: player.auth,
+        body: { productId: cheap.productId, quantity: 1, pricePerUnit: 12.5 },
+      });
+      expect(listing.status).toBe(201);
+      await call(base, '/api/admin/tick', { method: 'POST', headers: ADMIN });
+      const beforeWorld = (await call<any>(base, '/api/world')).data.world;
+
+      await srv.close();
+      await db.close();
+
+      // Zweiter Serverlauf auf demselben Ordner.
+      db = await openPgliteDb(dir);
+      await migrate(db);
+      app = createApp({ db, now: () => clock });
+      await app.ensureSeed();
+      srv = await listen(app, 0);
+      const base2 = `http://127.0.0.1:${srv.port}`;
+
+      const session = await call<any>(base2, '/api/session', { method: 'POST', body: { playerId: player.id, token: player.token } });
+      expect(session.status).toBe(200);
+      expect(session.data.state.jobsDone).toBe(1);
+      expect(session.data.state.playerName).toBe('Neustart');
+      expect(session.data.stock[cheap.productId]).toBeGreaterThanOrEqual(1);
+
+      const afterWorld = (await call<any>(base2, '/api/world')).data.world;
+      expect(afterWorld.players.filter((p: any) => p.isBot)).toHaveLength(5);
+      expect(afterWorld.trades.length).toBe(beforeWorld.trades.length);
+      // Das eigene Angebot (12,50 €, zu teuer für Bots) steht nach dem Neustart noch.
+      expect(afterWorld.listings.some((l: any) => l.id === listing.data.listing.id)).toBe(true);
+      expect(afterWorld.listings.length).toBeGreaterThanOrEqual(beforeWorld.listings.length - 0);
+      for (const botBefore of beforeWorld.bots) {
+        const botAfter = afterWorld.bots.find((b: any) => b.id === botBefore.id);
+        expect(botAfter).toBeDefined();
+        expect(botAfter.shops).toBe(botBefore.shops);
+      }
+
+      await srv.close();
+      await db.close();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

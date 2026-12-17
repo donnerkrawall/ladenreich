@@ -1,7 +1,10 @@
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 
+// Nimmt Screenshots gegen die echte App mit Server und Datenbank auf.
+// Der Server muss laufen und /api bereichbar sein (CI startet ihn vorher, lokal: npm run dev).
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:4173';
+const ADMIN_KEY = process.env.ADMIN_KEY ?? 'ladenreich-admin';
 const OUT = 'docs/screenshots';
 await mkdir(OUT, { recursive: true });
 
@@ -12,15 +15,23 @@ const page = await context.newPage();
 await page.goto(BASE, { waitUntil: 'networkidle' });
 await page.evaluate(() => localStorage.clear());
 await page.reload({ waitUntil: 'networkidle' });
+
+// 1) Startbildschirm: neuen Spieler auf dem Server anlegen.
+await page.getByLabel('Spielername').fill('Chef');
+await page.getByRole('button', { name: 'Spiel starten' }).click();
 await page.waitForSelector('.hint-text');
 await page.screenshot({ path: `${OUT}/uebersicht-desktop.png`, fullPage: true });
 
+// 2) Auftragsbrett mit einem erledigten Auftrag.
 await page.getByRole('button', { name: 'Aufträge', exact: true }).click();
 await page.waitForSelector('.job-card');
 const first = page.locator('.job-card').first();
 await first.getByRole('button', { name: /Sicher/ }).click();
+await page.waitForSelector('.job-result');
 await page.screenshot({ path: `${OUT}/auftraege-desktop.png`, fullPage: true });
 
+// 3) Für die weiteren Ansichten einen fortgeschrittenen Spielstand über die echte Import-Schnittstelle laden.
+const session = await page.evaluate(() => JSON.parse(localStorage.getItem('ladenreich-mmo-session-v1') ?? '{}'));
 const now = Date.now();
 const state = {
   version: 2,
@@ -32,6 +43,7 @@ const state = {
   xp: 210,
   skillPoints: 1,
   tools: { sales: true, craft: false, logistics: false, finance: true },
+  extraTools: { marginEye: true, craftKit: false },
   shops: [
     {
       id: 'shop-a',
@@ -39,6 +51,7 @@ const state = {
       type: 'cart',
       locationId: 'markt',
       decor: 1,
+      dayBoost: null,
       prices: { coffee: 4.2, pastry: 3.05 },
       staff: [],
       ownerWorks: true,
@@ -48,17 +61,28 @@ const state = {
   history: [],
   jobsDone: 10,
   jobsDoneToday: 0,
+  jobIncomeToday: 0,
+  xpToday: 0,
   totalRevenue: 0,
   totalProfit: 0,
   lastSimAt: now,
-  jobIncomeToday: 0,
-  xpToday: 0,
   dailyGoal: null,
   onboardingStep: 5,
   lastJobResult: null,
+  jobStreak: { sales: 0, craft: 0, logistics: 0, finance: 0 },
+  cards: [],
+  weeklyProject: null,
+  roastery: null,
 };
-await page.evaluate((s) => localStorage.setItem('ladenreich-save-v2', JSON.stringify(s)), state);
+const imported = await fetch(`${BASE}/api/player/import`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', 'x-player-id': session.playerId, 'x-player-token': session.token },
+  body: JSON.stringify({ text: JSON.stringify(state) }),
+});
+if (!imported.ok) throw new Error(`Import für Screenshots fehlgeschlagen: ${imported.status} ${await imported.text()}`);
 await page.reload({ waitUntil: 'networkidle' });
+await page.waitForSelector('.hint-text');
+
 await page.locator('.tab', { hasText: 'Betriebe' }).click();
 await page.waitForSelector('.shop-card');
 await page.getByLabel('Preisniveau').fill('1.15');
@@ -74,6 +98,18 @@ await page.locator('.tab', { hasText: 'Charakter' }).click();
 await page.waitForSelector('.tool-row');
 await page.screenshot({ path: `${OUT}/charakter-desktop.png`, fullPage: true });
 
+// 4) Welt-Tab: Bots, Markt und Admin-Steuerung. Erst Bots handeln lassen.
+await page.locator('.tab', { hasText: 'Welt' }).click();
+await page.waitForSelector('text=Spieler in dieser Welt');
+await page.getByLabel('Admin-Schlüssel').fill(ADMIN_KEY);
+await page.getByRole('button', { name: 'Anmelden' }).click();
+await page.waitForSelector('text=Bots handeln lassen');
+await page.getByRole('button', { name: 'Bots handeln lassen' }).click();
+await page.waitForSelector('text=Angebote');
+await page.waitForTimeout(400);
+await page.screenshot({ path: `${OUT}/welt-desktop.png`, fullPage: false });
+
+// 5) Mobil 390 px.
 await page.setViewportSize({ width: 390, height: 844 });
 await page.locator('.tab', { hasText: 'Übersicht' }).click();
 await page.waitForSelector('.hint-text');
@@ -84,6 +120,10 @@ await page.screenshot({ path: `${OUT}/betriebe-mobil.png`, fullPage: true });
 await page.locator('.tab', { hasText: 'Aufträge' }).click();
 await page.waitForSelector('.job-card');
 await page.screenshot({ path: `${OUT}/auftraege-mobil.png`, fullPage: true });
+await page.locator('.tab', { hasText: 'Welt' }).click();
+await page.waitForSelector('text=Spieler in dieser Welt');
+await page.waitForTimeout(300);
+await page.screenshot({ path: `${OUT}/welt-mobil.png`, fullPage: false });
 
 await browser.close();
 console.log('Screenshots geschrieben nach', OUT);

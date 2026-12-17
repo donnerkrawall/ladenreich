@@ -1,15 +1,13 @@
 import { CARDS_PER_SKILL, FOCUS_MAX, TOOLS } from '../game/data';
 import {
   cityPulseForDay,
-  doJob,
   focusRegenRemainingMs,
   formatMoney,
   jobBoardForDay,
 } from '../game/engine';
 import type { GameState, JobType } from '../game/types';
+import type { Act } from '../game/actions';
 import type { Tab } from '../App';
-
-type Act = (mutator: (state: GameState) => GameState) => void;
 
 interface Props {
   state: GameState;
@@ -75,7 +73,7 @@ export function JobsPanel({ state, act, onGo, now }: Props) {
                 <button
                   className="btn btn-secondary job-btn"
                   disabled={noFocus}
-                  onClick={() => act((s) => doJob(s, job.id, 'safe', Date.now()))}
+                  onClick={() => act({ type: 'doJob', jobId: job.id, mode: 'safe' })}
                 >
                   <span className="job-btn-title">Sicher</span>
                   <span className="job-btn-sub">+{formatMoney(job.safePay)}, +{job.safeXp} XP</span>
@@ -83,7 +81,7 @@ export function JobsPanel({ state, act, onGo, now }: Props) {
                 <button
                   className="btn btn-secondary job-btn"
                   disabled={noFocus}
-                  onClick={() => act((s) => doJob(s, job.id, 'risky', Date.now()))}
+                  onClick={() => act({ type: 'doJob', jobId: job.id, mode: 'risky' })}
                 >
                   <span className="job-btn-title">Riskant</span>
                   <span className="job-btn-sub">

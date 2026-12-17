@@ -1116,3 +1116,130 @@ input:focus-visible {
     animation: none !important;
   }
 }
+
+/* Welt-Tab: Spielerliste, Markt, Admin */
+.start-panel {
+  max-width: 560px;
+  margin: 4rem auto 0;
+}
+
+.start-panel .brand {
+  margin-bottom: 0.75rem;
+}
+
+.start-row {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0.9rem 0;
+}
+
+.start-row .welt-input {
+  flex: 1 1 220px;
+}
+
+.welt-input {
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.welt-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.welt-input-small {
+  width: 6.5rem;
+}
+
+.welt-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.welt-row:last-child {
+  border-bottom: none;
+}
+
+.welt-row .actions {
+  margin: 0;
+}
+
+.markt-group {
+  margin-bottom: 0.9rem;
+}
+
+.markt-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0.45rem 0 0.25rem;
+}
+
+.welt-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 0.9rem;
+  align-items: flex-end;
+  margin: 0.5rem 0;
+}
+
+.welt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.welt-inline {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.welt-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+
+.admin-actions {
+  margin: 0.4rem 0;
+}
+
+.admin-bot {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-bot:last-child {
+  border-bottom: none;
+}
+
+.admin-bot .welt-row {
+  border-bottom: none;
+  padding-bottom: 0.2rem;
+}
+
+@media (max-width: 680px) {
+  .welt-row {
+    align-items: flex-start;
+  }
+
+  .welt-input-small {
+    width: 5.5rem;
+  }
+}

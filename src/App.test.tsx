@@ -1,71 +1,130 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
-import { SAVE_KEY } from './game/save';
+import { openPgliteDb, type Db } from '../server/db/db';
+import { migrate } from '../server/db/migrate';
+import { createApp, listen, type App as ServerApp } from '../server/app';
+import { repos } from '../server/db/repos';
 import { createInitialState } from './game/engine';
+import type { GameState } from './game/types';
 
-beforeEach(() => {
+/**
+ * Oberflächen-Test gegen den echten Server mit echter Datenbank (PGlite/Postgres).
+ * Der Browser-Teil schickt echte HTTP-Aufrufe an /api, die hier auf den Testserver zeigen.
+ */
+
+let db: Db;
+let server: ServerApp;
+let closeServer: () => Promise<void>;
+let baseUrl = '';
+const realFetch = globalThis.fetch.bind(globalThis);
+
+beforeAll(() => {
+  // Relative /api-Aufrufe des Browsers auf den echten Testserver umleiten.
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    if (typeof input === 'string' && input.startsWith('/')) return realFetch(baseUrl + input, init);
+    return realFetch(input as RequestInfo, init);
+  }) as typeof fetch;
+});
+
+beforeEach(async () => {
   localStorage.clear();
+  db = await openPgliteDb('memory://');
+  await migrate(db);
+  server = createApp({ db });
+  await server.ensureSeed();
+  const started = await listen(server, 0);
+  baseUrl = `http://127.0.0.1:${started.port}`;
+  closeServer = started.close;
+  // Vor dem ersten Klick einmal Bots handeln lassen, damit die Welt lebt.
+  await server.tick();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
-  vi.restoreAllMocks();
+  await closeServer();
+  await db.close();
 });
 
-function savedState(overrides: Record<string, unknown> = {}) {
-  const base = createInitialState(Date.now());
-  return {
-    ...base,
-    onboardingStep: 5,
-    ...overrides,
-  };
+async function registerPlayer(name: string, patch: Partial<GameState> = {}) {
+  const res = await realFetch(`${baseUrl}/api/players`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
+  const data = (await res.json()) as { playerId: string; token: string; playerName: string; state: GameState };
+  if (Object.keys(patch).length > 0) {
+    const { state } = data;
+    await repos(db).players.saveState(data.playerId, { ...state, ...patch });
+  }
+  localStorage.setItem(
+    'ladenreich-mmo-session-v1',
+    JSON.stringify({ playerId: data.playerId, token: data.token, playerName: data.playerName }),
+  );
+  return data;
 }
 
-describe('App: erster Durchlauf im Browser', () => {
-  it('zeigt den Startbildschirm mit Marke, Hinweis und Erste-Schritte-Liste', () => {
+async function serverState(playerId: string): Promise<GameState> {
+  const rec = await repos(db).players.findById(playerId);
+  if (!rec) throw new Error('Spieler fehlt');
+  return rec.state;
+}
+
+describe('App gegen echten Server und echte Datenbank', () => {
+  it('zeigt zuerst den Startbildschirm und startet ein neues Spiel auf dem Server', async () => {
     render(<App />);
-    expect(screen.getAllByText('Ladenreich').length).toBeGreaterThan(0);
+    const startBtn = (await screen.findByRole('button', { name: 'Spiel starten' })) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText('Spielername'), { target: { value: 'Lena Test' } });
+    fireEvent.click(startBtn);
+
+    expect(await screen.findByText('Erste Schritte')).toBeTruthy();
     expect(screen.getByText(/Verdiene Startkapital mit Aufträgen/)).toBeTruthy();
-    expect(screen.getByText('Erste Schritte')).toBeTruthy();
-    expect(screen.getByText('Erledige deinen ersten Auftrag')).toBeTruthy();
+    expect(screen.getByText('Prototyp 0.4 · Lena Test')).toBeTruthy();
+    const stored = JSON.parse(localStorage.getItem('ladenreich-mmo-session-v1') ?? '{}');
+    expect(typeof stored.playerId).toBe('string');
+    const rec = await repos(db).players.findById(stored.playerId);
+    expect(rec?.name).toBe('Lena Test');
+    expect(rec?.isBot).toBe(false);
   });
 
-  it('Auftrag erledigen, Kramstand eröffnen, Tagesziel wählen und Tag abschließen', () => {
+  it('Aufträge erledigen, Kramstand eröffnen, Tagesziel wählen und Tag abschließen – alles über den Server', async () => {
+    const player = await registerPlayer('Anna', { onboardingStep: 5 });
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Aufträge' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Aufträge' }));
     const jobCard = screen.getByText('Verkaufsaktion').closest('.job-card') as HTMLElement;
     fireEvent.click(within(jobCard).getByRole('button', { name: /Sicher/ }));
+    expect(await screen.findByText(/sicher erledigt/)).toBeTruthy();
     fireEvent.click(within(jobCard).getByRole('button', { name: /Sicher/ }));
-    expect(screen.getByText(/sicher erledigt/)).toBeTruthy();
+    await waitFor(async () => expect((await serverState(player.playerId)).cash).toBe(320));
 
-    fireEvent.click(screen.getByRole('button', { name: /^Betriebe/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^Betriebe/ })[0]);
     const markt = screen.getByText('Wochenmarkt').closest('.location-row') as HTMLElement;
     fireEvent.click(within(markt).getByRole('button', { name: /Kramstand eröffnen/ }));
-
-    expect(screen.getByText('Stand Wochenmarkt')).toBeTruthy();
-    expect(document.querySelector('.shop-card')).toBeTruthy();
+    expect(await screen.findByText('Stand Wochenmarkt')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Tag 1 abschließen/ }));
-    expect(screen.getByText('Tag 1 ist geschlossen')).toBeTruthy();
+    expect(await screen.findByText('Tag 1 ist geschlossen')).toBeTruthy();
     expect(screen.getByText('Bremse')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Aufträge: 2 erledigen/ }));
     fireEvent.click(screen.getByRole('button', { name: /Weiter mit Tag 2/ }));
+    expect(await screen.findByRole('button', { name: /Tag 2 abschließen/ })).toBeTruthy();
 
-    expect(screen.getByRole('button', { name: /Tag 2 abschließen/ })).toBeTruthy();
-    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}');
-    expect(saved.day).toBe(2);
-    expect(saved.shops).toHaveLength(1);
-    expect(saved.dailyGoal?.id).toBe('jobs');
+    await waitFor(async () => {
+      const state = await serverState(player.playerId);
+      expect(state.day).toBe(2);
+      expect(state.shops).toHaveLength(1);
+      expect(state.dailyGoal?.id).toBe('jobs');
+    });
   });
 
-  it('Live-Vorschau ändert die Prognose sofort und übernimmt den Preis', () => {
-    const state = savedState({
+  it('Live-Vorschau ändert die Prognose sofort und übernimmt den Preis auf dem Server', async () => {
+    const player = await registerPlayer('Ben', {
       day: 2,
       cash: 100,
+      onboardingStep: 5,
       shops: [
         {
           id: 'shop-test',
@@ -73,6 +132,7 @@ describe('App: erster Durchlauf im Browser', () => {
           type: 'cart',
           locationId: 'markt',
           decor: 0,
+          dayBoost: null,
           prices: { coffee: 4.2, pastry: 3.05 },
           staff: [],
           ownerWorks: true,
@@ -80,9 +140,8 @@ describe('App: erster Durchlauf im Browser', () => {
         },
       ],
     });
-    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
     render(<App />);
-    fireEvent.click(screen.getAllByRole('button', { name: /^Betriebe/ })[0]);
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Betriebe/ }))[0]);
 
     const before = document.querySelector('.preview-grid')?.textContent ?? '';
     const slider = screen.getByLabelText('Preisniveau') as HTMLInputElement;
@@ -92,22 +151,78 @@ describe('App: erster Durchlauf im Browser', () => {
     expect(screen.getByText('120 %')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }));
-    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}');
-    expect(saved.shops[0].prices.coffee).toBe(5.05);
+    await waitFor(async () => {
+      const state = await serverState(player.playerId);
+      expect(state.shops[0].prices.coffee).toBe(5.05);
+    });
   });
 
-  it('Werkzeug im Charakter-Tab freischalten', () => {
-    localStorage.setItem(
-      SAVE_KEY,
-      JSON.stringify(savedState({ skillPoints: 1, xp: 25, onboardingStep: 4 })),
-    );
+  it('Werkzeug im Charakter-Tab freischalten speichert auf dem Server', async () => {
+    const player = await registerPlayer('Cara', { skillPoints: 1, xp: 25, onboardingStep: 4 });
     render(<App />);
+    expect(await screen.findByText('Nächster Schritt')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Charakter/ }));
     const toolRow = screen.getByText('Kundenblick').closest('.tool-row') as HTMLElement;
     fireEvent.click(within(toolRow).getByRole('button', { name: 'Freischalten' }));
-    expect(within(toolRow).getByText('Freigeschaltet')).toBeTruthy();
-    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}');
-    expect(saved.tools.sales).toBe(true);
-    expect(saved.skillPoints).toBe(0);
+    expect(await within(toolRow).findByText('Freigeschaltet')).toBeTruthy();
+    await waitFor(async () => {
+      const state = await serverState(player.playerId);
+      expect(state.tools.sales).toBe(true);
+      expect(state.skillPoints).toBe(0);
+    });
+  });
+
+  it('Welt-Tab zeigt Bots, Markt und Admin-Steuerung; Kauf und Verkauf laufen über den Server', async () => {
+    const player = await registerPlayer('Dora', { onboardingStep: 5 });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Welt/ }));
+    expect(await screen.findByText('Spieler in dieser Welt')).toBeTruthy();
+    // Fünf Bots plus der Mensch.
+    expect(screen.getByText('Mara Kessler')).toBeTruthy();
+    expect(screen.getByText('Lena Hoffmann')).toBeTruthy();
+
+    // Admin anmelden.
+    fireEvent.change(screen.getByLabelText('Admin-Schlüssel'), { target: { value: 'ladenreich-admin' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
+    expect(await screen.findByRole('button', { name: 'Bots handeln lassen' })).toBeTruthy();
+
+    // Bots handeln lassen → Angebote erscheinen.
+    fireEvent.click(screen.getByRole('button', { name: 'Bots handeln lassen' }));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /Alle kaufen/ }).length).toBeGreaterThan(0));
+
+    // Der Spieler ist zu arm für die meisten Angebote? 300 € reichen für Kaffee. Erstes Angebot kaufen.
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Bots handeln lassen' }) as HTMLButtonElement).disabled).toBe(false));
+    const buyAll = screen.getAllByRole('button', { name: /Alle kaufen/ })[0] as HTMLButtonElement;
+    fireEvent.click(buyAll);
+    await waitFor(async () => {
+      const rec = await repos(db).players.findById(player.playerId);
+      const total = Object.values(rec?.stock ?? {}).reduce((a, b) => a + b, 0);
+      expect(total).toBeGreaterThan(0);
+    });
+  });
+
+  it('gespeicherte Sitzung wird nach einem Server-Neustart fortgesetzt', async () => {
+    const player = await registerPlayer('Emil', { onboardingStep: 5, day: 3, cash: 777 });
+    render(<App />);
+    expect(await screen.findByText('Prototyp 0.4 · Emil')).toBeTruthy();
+    expect(screen.getByText('777,00 €')).toBeTruthy();
+
+    // Neustart: anderer App-Start mit derselben Datenbank (Sitzung bleibt im Browser).
+    cleanup();
+    const res = await realFetch(`${baseUrl}/api/session`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ playerId: player.playerId, token: player.token }),
+    });
+    expect(res.status).toBe(200);
+    render(<App />);
+    expect(await screen.findByText('Prototyp 0.4 · Emil')).toBeTruthy();
+    expect(screen.getByText('777,00 €')).toBeTruthy();
+  });
+
+  it('neues Spiel ohne Datenbank-Spielstand startet mit frischem Zustand', async () => {
+    const fresh = createInitialState(Date.now());
+    expect(fresh.day).toBe(1);
+    expect(fresh.cash).toBe(300);
   });
 });

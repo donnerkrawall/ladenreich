@@ -1,61 +1,131 @@
 # Ladenreich
 
-Browser-Wirtschaftssimulation als React-Web-App. Du startest mit einem kleinen Kramstand, erledigst Aufträge für Startkapital, optimierst Preise, Aufmachung und Personal und baust dir mit der Zeit größere Betriebe auf. Alles läuft ohne Server und speichert im Browser.
+Browser-Wirtschaftssimulation als MMO: Ein Server mit PostgreSQL-Datenbank hält die Welt, der Browser ist nur die Anzeige und schickt Aktionen an den Server. Mehrere Spieler teilen sich eine Wirtschaft – aktuell fünf Bots, später echte Spieler. Handel zwischen Spielern ist das „PvP“ (wirtschaftlicher Wettbewerb, kein Kampf).
 
-**Demo:** Vorschau-Panel des Coding-Chats (Port 3000) oder lokal `npm install && npm run dev`.
+**Stand:** v0.4 – MMO-Grundlage mit Server, Datenbank, 5 Bots, Spielermarkt und Admin-Steuerung. Die Einzelspieler-Spielregeln (Betriebe, Aufträge, Umbau, Rösterei, Werkzeuge) bleiben vollständig erhalten.
 
-## Spielidee in drei Säulen
+## Schnellstart lokal (Windows, macOS, Linux)
 
-- **Aufträge (Freelancing):** Fokus-Auftragsbrett mit drei Karten pro Tag. Jeder Auftrag kostet 1 Fokus (max. 4, +1 alle 30 Minuten). Du wählst **sicher** (10 €, 12 XP) oder **riskant** (60 % für 24 € und 18 XP, 40 % für 3 € und 10 XP). Zwei erfolgreiche Aufträge derselben Art geben eine **Kontaktkarte**, die in einem Betrieb einen Tag lang eine konkrete Aktion auslöst.
-- **Betriebe:** Kramstand (320 €) und Laden (1.400 €, Umbau 1.150 €) an 10 Standorten. Drei Kundenarten (Eilig, Genießer, Schnäppchenjäger) reagieren verschieden auf Preis, Aufmachung und Tempo. Die Live-Vorschau zeigt vor dem Übernehmen, was Preisniveau, Aufmachung und deine Schicht ändern. Der Umbau besteht aus konkreten Projekten mit Vorher/Nachher, Payback und einem Hinweis, wenn sich ein Projekt nicht lohnt. Ab Level 4 kommt die **Rösterei** als Nebenbetrieb dazu: eigener Kaffee für die eigenen Betriebe.
-- **Charakter:** Ein Levelaufstieg gibt 1 Werkzeugpunkt. Vier Startwerkzeuge ändern eine Regel oder Anzeige, sie geben keinen Prozentbonus auf den Umsatz: Kundenblick, Sauberer Aufbau, Lieferfenster, Kassenblick. Unter „Weitere Werkzeuge“ kommen **Preisblick** (Verkauf: Marge pro Stück) und **Werkzeugkiste** (Handwerk: 10 % Extra-Rabatt auf Projekte und Umbau, zusammen mit Sauberer Aufbau) dazu.
-
-## Funktionen (v0.3)
-
-- **D2 Rösterei:** Nebenbetrieb ab Level 4 für 750 €. Regler: Menge (20/40/60 Tassen pro Tag), Qualität (Einfach, Fein, Premium), Röstung (Hell, Mittel, Dunkel). Eigener Kaffee kostet 0,62–1,27 € pro Tasse statt 1,55 €, wird auf alle Betriebe mit Kaffee aufgeteilt und erhöht je nach Qualität und Röstung die Anziehung.
-- **Weitere Werkzeuge:** Preisblick zeigt bei jedem Produkt im Regal die Marge pro Stück. Werkzeugkiste gibt zusammen mit Sauberer Aufbau 10 % Extra-Rabatt auf Umbau-Projekte und den Umbau zum Laden. Beide kosten 1 Werkzeugpunkt.
-- **A3 Sichtbarer Umbau:** Jede Aufmachungsstufe ist ein konkretes Projekt mit Beschreibung, Kosten, Gewinn vorher/nachher und Payback in Tagen. Lohnt sich das nächste Projekt am aktuellen Stand nicht, steht ein klarer Hinweis dabei.
-- **B2 Kontaktkarten:** Zwei erfolgreiche Aufträge derselben Art geben eine Karte. Karten wirken einen Tag in einem Betrieb: Stammkunden-Tipp (+25 % Kundenstrom), Bauhilfe (+10 % Anziehung), Extra-Lieferung (+20 % Kapazität), Mietnachlass (−20 % Miete).
-- **D3 Stadtpuls:** Ein angekündigtes Event pro Woche (Tag 4, 11, 18 …) mit wechselndem Motto, zwei Standorten, verschobenem Kundenmix, mehr Kundenstrom und Auftragszuschlag.
-- **D4 Wochenprojekt:** Ein Stadtauftrag pro Woche, selbst liefern (mehr Gewinn, mehr XP, Ware im Sortiment nötig) oder Partner beauftragen.
-- **Export/Import** des Spielstands als Text, Live-Vorschau, Kundenstimmen, Feierabendbericht, Standortwechsel, Onboarding, Offline-Fortschritt (max. 7 Tage, kein XP), Speichern im Browser.
-- **Ruhige, schlichte Oberfläche** ohne Verläufe, Emojis oder Karten-Overkill, bedienbar auf Handy und Desktop.
-
-## Entwicklung
+Voraussetzungen: Node.js 22 oder neuer und npm. Eine Datenbank-Installation ist **nicht** nötig: lokal läuft PostgreSQL eingebettet über PGlite (WASM) im Ordner `.data/pglite`.
 
 ```bash
-npm install
-npm run dev        # http://localhost:3000
-npm test           # 92 Tests (Engine, Balance, Runde 3, Runde 4, Oberfläche)
-npm run build      # Typprüfung und Produktions-Build
-npm run typecheck
+npm install          # Abhängigkeiten installieren
+npm run db:migrate   # Datenbank anlegen und Migrationen anwenden (passiert beim Serverstart auch automatisch)
+npm run dev          # startet Server (Port 8787) und App (Port 3000) zusammen
 ```
 
-## Struktur
+Dann im Browser öffnen: **http://localhost:3000**. Beim ersten Start fragt die App nach einem Spielernamen und legt den Spieler auf dem Server an. Fünf Bots spielen von Anfang an mit.
 
-```
-src/game/types.ts      Datenmodelle
-src/game/data.ts       alle Zahlen und Texte (Produkte, Standorte, Kundenarten, Projekte, Events, Wochenprojekte, Rösterei, Werkzeuge, Jobs, XP)
-src/game/engine.ts     reine Spiellogik (Simulation, Aufträge, Betriebe, Werkzeuge, Kontaktkarten, Stadtpuls, Wochenprojekt, Rösterei, Tagesabschluss, Offline)
-src/game/save.ts       Laden, Speichern, Migration v1 → v2, Export/Import
-src/components/        Übersicht, Betriebe, Aufträge, Charakter, Dialoge
-src/styles.css         schlichtes Design
-docs/DESIGN-DOKUMENT.md  Formeln, Zahlen, Balance-Messwerte, Entscheidungen
-docs/screenshots/      Screenshots der aktuellen Oberfläche (per CI erzeugt)
-scripts/screenshots.mjs Aufnahme-Skript für die Screenshots
-.github/workflows/     CI: Lockfile pflegen, Screenshots aktualisieren
+Getrennt starten geht auch:
+
+```bash
+npm run server       # nur API + Bots (http://localhost:8787)
+npm run dev:web      # nur Vite-Oberfläche (http://localhost:3000, /api wird an 8787 weitergeleitet)
+# oder Produktionsmodus in einem Prozess:
+npm run build && npm start   # Server liefert die gebaute App auf http://localhost:8787 aus
 ```
 
-## Doku
+Der Spielstand liegt in der Datenbank (`.data/pglite`) und bleibt nach einem Server-Neustart erhalten. `.data/` ist in `.gitignore` und gehört nicht ins Repo.
 
-- [Design-Dokument](docs/DESIGN-DOKUMENT.md)
-- [Roadmap](Roadmap.md)
-- [Fortschritt](Fortschritt.md)
-- [Hinweise für Agenten](agent.md)
-- Ideen-Grundlage: `IDEEN.md` aus dem Chat „Neue Ideen für Sim Game“ (A1, B1, C1/C2, A4, A2, A3, B2, D2, D3, D4 und Standortwechsel + Onboarding sind umgesetzt)
+### Testen
+
+```bash
+npm test             # 101 Tests, u. a. echte Datenbank, echte HTTP-Aufrufe, Bots über mehrere Tage, Neustart-Test
+npm run typecheck    # Typprüfung (Oberfläche + Server)
+npm run build        # Typprüfung und Produktions-Build
+```
+
+Die Server- und Oberflächentests starten jeweils eine frische PGlite-Datenbank im Speicher, wenden die Migrationen an, starten einen echten HTTP-Server und spielen über `fetch` mehrere Tage mit Bots und Markthandel durch. Der Neustart-Test nutzt eine Datei-Datenbank in einem Temp-Ordner, schließt Server und Datenbank und öffnet sie neu.
+
+### Auf eine gehostete Datenbank wechseln (z. B. Supabase/Postgres)
+
+```bash
+DATABASE_URL="postgresql://user:pass@host:5432/dbname" npm run db:migrate
+DATABASE_URL="postgresql://user:pass@host:5432/dbname" npm run server
+```
+
+Der Code ist identisch: `server/db/db.ts` wählt anhand von `DATABASE_URL` den Treiber `pg` (Postgres) statt PGlite. Alle Abfragen sind Standard-SQL, die Migrationen in `server/db/migrations/*.sql` laufen auf beiden gleich. Weitere Umgebungsvariablen: `PORT` (Standard 8787), `ADMIN_KEY` (Standard `ladenreich-admin`), `PGDATA` (Ordner der lokalen PGlite-Datenbank, Standard `.data/pglite`), `BOT_TICK_MS` (Bot-Takt, Standard 5000).
+
+## Wie das MMO aufgebaut ist
+
+```
+Browser (React, src/)
+   │  fetch /api/...  (nur Anzeige + benannte Aktionen, keine Spiellogik)
+   ▼
+Server (Node, server/)
+   ├─ app.ts            HTTP-Routen für Spieler, Markt, Admin, Welt
+   ├─ bots.ts           Bot-KI und Admin-Aktionen auf Bots
+   ├─ marketService.ts  atomarer Markthandel (Transaktionen)
+   ├─ world.ts          Welt-Snapshot für die Anzeige
+   └─ db/
+        ├─ db.ts        Db-Schnittstelle + Treiber PGlite / pg
+        ├─ migrate.ts   Migrationen aus migrations/*.sql
+        ├─ repos.ts     Datenzugriff (nur SQL, keine Spiellogik)
+        └─ migrations/001_init.sql
+   ▼
+PostgreSQL (lokal PGlite, gehostet z. B. Supabase)
+```
+
+Die Spiellogik bleibt in `src/game/` (reine Funktionen, von Server und Tests genutzt). Der Browser rechnet nichts mehr am Spielstand: Er schickt Aktionen wie `doJob`, `setPrice`, `openShop`, `endDay` an `POST /api/player/action`, der Server führt sie mit der Engine aus und speichert das Ergebnis.
+
+### Datenbankschema (Migration `001_init.sql`)
+
+| Tabelle | Inhalt |
+|---|---|
+| `players` | ein Spieler oder Bot: Name, `is_bot`, Sitzungstoken, gespiegelte Spalten `cash`, `day`, `level`, kompletter `state` (JSONB), `stock` (JSONB-Handelslager) |
+| `bot_configs` | Bot-Steuerung: `enabled`, `behavior` (JSONB: Preisverhalten, Handelsfreude, Arbeitsfleiß), `last_produced_day` |
+| `market_listings` | Angebote auf dem Spielermarkt (Verkäufer, Produkt, Menge, Stückpreis) |
+| `market_trades` | jeder Marktkauf mit Käufer, Verkäufer, Menge, Preis, Summe, Welt-Tag |
+| `action_log` | Protokoll aller Spieler-, Bot- und Admin-Aktionen |
+| `world_state` | Weltuhr (`clock_offset_ms` für Simulations-Tage) und Tick-Zähler |
+| `schema_migrations` | angewendete Migrationen |
+
+### Bots
+
+Fünf Bots starten wie ein Mensch mit 300 €, Level 1 und nutzen dieselben Engine-Funktionen: Aufträge erledigen, Kramstand eröffnen, Preise setzen (Tipp-Preis mal Verhalten, Konkurrenz am Standort knapp unterbieten), Personal/Aufmachung kaufen, zum Laden ausbauen, jeden Spieltag eine Charge Handelsware produzieren und auf den Markt stellen, günstige Angebote anderer Spieler kaufen. Der Server lässt sie alle 5 Sekunden einen Tick laufen; zusätzlich nach Admin-Aktionen und beim Vorspulen.
+
+**Admin-UI** (Welt-Tab, Abschnitt „Admin: Bots steuern“) und **Admin-API** (Header `x-admin-key`):
+
+| Aktion | UI | API |
+|---|---|---|
+| Bots pausieren/aktivieren | Häkchen „Aktiv“ | `PATCH /api/admin/bots/:id` `{enabled}` |
+| Kasse setzen | Feld „Kasse“ + Setzen | `PATCH /api/admin/bots/:id` `{cash}` |
+| Verhalten ändern | Auswahl Preisverhalten, Handelsfreude, Arbeitsfleiß (niedrig/mittel/hoch = 0,5/1/1,5) | `PATCH /api/admin/bots/:id` `{behavior}` |
+| Aktion auslösen | Auftrag, Betrieb, Preise, Markt | `POST /api/admin/bots/:id/action` `{action}` |
+| Bots handeln lassen | Knopf | `POST /api/admin/tick` |
+| Tage vorspulen | 1 Tag / 3 Tage | `POST /api/admin/advance` `{days: 1..7}` |
+
+### Spieler- und Markt-API
+
+| Route | Zweck |
+|---|---|
+| `POST /api/players` `{name}` | Spieler anlegen (Antwort enthält `playerId` und `token`) |
+| `POST /api/session` `{playerId, token}` | Sitzung fortsetzen, verpasste Tage nachholen |
+| `POST /api/player/action` `{action}` | Spieleraktion ausführen (Header `x-player-id`, `x-player-token`) |
+| `GET /api/player/export`, `POST /api/player/import`, `POST /api/player/reset` | Export/Import/Neustart über den Server |
+| `GET /api/world` | Spielerliste, Bots, Angebote, Geschäfte, Protokoll |
+| `POST /api/market/listings` `{productId, quantity, pricePerUnit}` | Ware aus dem Handelslager anbieten |
+| `POST /api/market/listings/:id/buy` `{quantity?}` | kaufen (ohne Menge: alles) |
+| `DELETE /api/market/listings/:id` | Angebot zurückziehen (Ware kommt ins Lager) |
+| `GET /api/health` | Gesundheitsprüfung |
+
+Marktregeln: höchstens 4 Angebote je Spieler, 1–50 Stück pro Angebot, Preis 0,05–999 €. Bots bieten zu `Einkaufspreis × (1 + 0,08 + 0,07 × Preisverhalten)` an, unterbieten aber günstigere Angebote bis zur Untergrenze `Einkaufspreis × 1,04`. Bots kaufen Angebote bis `Einkaufspreis × (1 + 0,05 + 0,10 × Handelsfreude)`, günstigste zuerst, je Produkt höchstens einmal pro Tick, bis 8 Stück im Lager. Jeder Kauf ist eine Datenbank-Transaktion.
+
+## Spielinhalt (unverändert aus v0.3)
+
+- **Aufträge:** Fokus-Auftragsbrett, sicher oder riskant, Kontaktkarten nach zwei erfolgreichen Aufträgen derselben Art.
+- **Betriebe:** Kramstand und Laden an 10 Standorten, Kundenarten, Live-Vorschau, Umbau-Projekte mit Vorher/Nachher und Hinweis, wenn sich ein Projekt nicht lohnt, Stadtpuls, Wochenprojekt, Rösterei ab Level 4.
+- **Charakter:** Werkzeuge (Kundenblick, Sauberer Aufbau, Lieferfenster, Kassenblick) und weitere Werkzeuge (Preisblick, Werkzeugkiste) für je 1 Werkzeugpunkt.
+- **Welt (neu):** Spielerliste, Marktplatz mit Angeboten, Handelslager, eigene Angebote, letzte Geschäfte, Admin-Steuerung.
+- **Design:** schlicht wie bisher – eine Akzentfarbe (#1f5c3f), neutrale Flächen, keine Verläufe oder Emojis, klare Schrift, viel Weißraum, mobil 390 px.
 
 ## Grenzen der Demo
 
-- Spielstand liegt nur in diesem Browser. Leeren der Browserdaten löscht ihn; Export/Import sichert ihn als Text.
-- Kein Server, kein Login, kein Spielermarkt.
-- Screenshots zeigen den Stand v0.3 (mit Runde-4-Nachträgen); die Werte stammen aus einer Test-Sitzung.
+- Noch keine echten Mitspieler: Registrierung ist ein Name plus Sitzungstoken im Browser, kein Passwort. Der Token ist die Anmeldung – nicht weitergeben.
+- Bots sind Spieler mit Flag `is_bot`; sie laufen nur, solange der Server läuft.
+- Kein Kampf, kein PvP außer Markt und Preiswettbewerb. Lieferketten und Meisterwege sind offen.
+
+## Doku
+
+- [Design-Dokument](docs/DESIGN-DOKUMENT.md) – Architektur, Schema, Markt, Bots, Spielformeln
+- [Roadmap](Roadmap.md) · [Fortschritt](Fortschritt.md) · [Hinweise für Agenten](agent.md)

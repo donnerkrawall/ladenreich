@@ -1,7 +1,6 @@
 import { ONBOARDING_STEPS, SHOP_TYPES } from '../game/data';
 import {
   cityPulseForDay,
-  deliverWeeklyProject,
   formatMoney,
   getLocation,
   getProduct,
@@ -15,13 +14,14 @@ import {
   xpProgress,
 } from '../game/engine';
 import type { GameState } from '../game/types';
+import type { Act } from '../game/actions';
 import type { Tab } from '../App';
 
 interface Props {
   state: GameState;
   hint: string;
   onGo: (tab: Tab) => void;
-  act: (mutator: (state: GameState) => GameState) => void;
+  act: Act;
   onboarding: { title: string; tab: Tab } | null;
   onSkipOnboarding: () => void;
 }
@@ -196,13 +196,13 @@ export function Dashboard({ state, hint, onGo, act, onboarding, onSkipOnboarding
                 <button
                   className="btn btn-secondary btn-mini"
                   disabled={!canSelf}
-                  onClick={() => act((s) => deliverWeeklyProject(s, 'self'))}
+                  onClick={() => act({ type: 'deliverWeekly', mode: 'self' })}
                 >
                   Selbst liefern: +{formatMoney(selfNet)} (Einkauf {formatMoney(selfCost)}), +{weekly.project.rewardXp} XP
                 </button>
                 <button
                   className="btn btn-secondary btn-mini"
-                  onClick={() => act((s) => deliverWeeklyProject(s, 'partner'))}
+                  onClick={() => act({ type: 'deliverWeekly', mode: 'partner' })}
                 >
                   Partner beauftragen: +{formatMoney(partnerNet)} (kostet {formatMoney(weekly.project.partnerCost)}), +{weekly.project.partnerXp} XP
                 </button>

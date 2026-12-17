@@ -1,54 +1,93 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import './styles.css';
 import { FOCUS_MAX, ONBOARDING_STEPS, TOOLS } from './game/data';
-import { clearSave, exportState, importState, loadGame, saveState } from './game/save';
 import {
-  applyBrakeAction,
-  createInitialState,
-  endDay,
-  focusRegenRemainingMs,
+  createPlayer,
+  exportText,
+  fetchWorld,
+  importText,
+  loadStoredSession,
+  resetPlayer,
+  resumeSession,
+  sendAction,
+  storeSession,
+  type PlayerResponse,
+  type Session,
+  type WorldBundle,
+  type WorldSnapshot,
+} from './api';
+import {
   formatMoney,
   levelFromXp,
   maxShops,
   nextStepHint,
-  refreshFocus,
-  setDailyGoal,
-  skipOnboarding,
+  focusRegenRemainingMs,
   xpProgress,
 } from './game/engine';
+import type { Act, PlayerAction } from './game/actions';
+import type { MarketStock } from './game/market';
 import type { BrakeAction, DailyGoal, DayReport, GameState } from './game/types';
 import { Dashboard } from './components/Dashboard';
 import { ShopsPanel } from './components/ShopsPanel';
 import { JobsPanel } from './components/JobsPanel';
 import { SkillsPanel } from './components/SkillsPanel';
+import { WeltPanel } from './components/WeltPanel';
 import { DayReportModal, WelcomeBackModal } from './components/Modals';
 
-export type Tab = 'overview' | 'shops' | 'jobs' | 'character';
+export type Tab = 'overview' | 'shops' | 'jobs' | 'character' | 'welt';
 
 export default function App() {
-  const [boot] = useState(() => loadGame(Date.now()));
-  const [state, setState] = useState<GameState>(boot.state);
+  const [booting, setBooting] = useState(true);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [state, setState] = useState<GameState | null>(null);
+  const [world, setWorld] = useState<WorldSnapshot | null>(null);
+  const [stock, setStock] = useState<MarketStock>({});
+  const [nameDraft, setNameDraft] = useState('');
+  const [starting, setStarting] = useState(false);
   const [tab, setTab] = useState<Tab>('overview');
   const [report, setReport] = useState<DayReport | null>(null);
-  const [offline, setOffline] = useState<DayReport[] | null>(
-    boot.offlineReports.length > 0 ? boot.offlineReports : null,
-  );
+  const [offline, setOffline] = useState<DayReport[] | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [transfer, setTransfer] = useState<'export' | 'import' | null>(null);
-  const [importText, setImportText] = useState('');
+  const [importValue, setImportValue] = useState('');
+  const [exportValue, setExportValue] = useState('');
   const [now, setNow] = useState(() => Date.now());
 
+  const applyResponse = useCallback((res: PlayerResponse, nextSession?: Session) => {
+    if (nextSession) setSession(nextSession);
+    setState(res.state);
+    setWorld(res.world);
+    setStock(res.stock ?? {});
+    if (res.report) setReport(res.report);
+    if (res.offlineReports && res.offlineReports.length > 0) setOffline(res.offlineReports);
+  }, []);
+
+  // Beim Start: gespeicherte Sitzung beim Server wieder aufnehmen.
   useEffect(() => {
-    saveState(state);
-  }, [state]);
+    const stored = loadStoredSession();
+    if (!stored) {
+      setBooting(false);
+      return;
+    }
+    resumeSession(stored)
+      .then((res) => {
+        applyResponse(res, stored);
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : 'Der Server ist nicht erreichbar.';
+        if (message.includes('Anmeldung ungültig')) {
+          storeSession(null);
+        } else {
+          setBootError(message);
+        }
+      })
+      .finally(() => setBooting(false));
+  }, [applyResponse]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      const t = Date.now();
-      setNow(t);
-      setState((current) => refreshFocus(current, t));
-    }, 20000);
+    const timer = window.setInterval(() => setNow(Date.now()), 20000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -58,44 +97,83 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const act = (mutator: (current: GameState) => GameState) => {
-    setState((current) => {
-      try {
-        return mutator(current);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Das hat nicht geklappt.';
-        setToast(message);
-        return current;
-      }
-    });
+  const refreshWorld = useCallback(async () => {
+    if (!session) return;
+    try {
+      const bundle = await fetchWorld(session);
+      setWorld(bundle.world);
+      setStock(bundle.stock);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Welt konnte nicht geladen werden.');
+    }
+  }, [session]);
+
+  // Solange der Welt-Tab offen ist, regelmäßig den Stand der anderen Spieler holen.
+  useEffect(() => {
+    if (tab !== 'welt' || !session) return;
+    void refreshWorld();
+    const timer = window.setInterval(() => void refreshWorld(), 12000);
+    return () => window.clearInterval(timer);
+  }, [tab, session, refreshWorld]);
+
+  const handleStart = async () => {
+    setStarting(true);
+    setBootError(null);
+    try {
+      const created = await createPlayer(nameDraft.trim());
+      const nextSession: Session = { playerId: created.playerId, token: created.token, playerName: created.playerName };
+      applyResponse(created.response, nextSession);
+      setTab('overview');
+    } catch (error) {
+      setBootError(error instanceof Error ? error.message : 'Start hat nicht geklappt.');
+    } finally {
+      setStarting(false);
+    }
   };
 
-  const handleEndDay = () => {
-    const result = endDay(state, Date.now());
-    setState(result.state);
-    setReport(result.report);
+  const act: Act = (action: PlayerAction) => {
+    if (!session) return;
+    void (async () => {
+      try {
+        const res = await sendAction(session, action);
+        setState(res.state);
+        setWorld(res.world);
+        setStock(res.stock ?? {});
+        if (res.report) setReport(res.report);
+      } catch (error) {
+        setToast(error instanceof Error ? error.message : 'Das hat nicht geklappt.');
+      }
+    })();
   };
 
   const handleChooseGoal = (goal: DailyGoal) => {
-    act((s) => setDailyGoal(s, goal));
+    act({ type: 'setDailyGoal', goal });
     setReport(null);
   };
 
   const handleBrakeAction = (action: BrakeAction) => {
-    try {
-      setState((current) => applyBrakeAction(current, action));
-      setReport(null);
-      setToast('Erledigt.');
-    } catch (error) {
-      setToast(error instanceof Error ? error.message : 'Das hat nicht geklappt.');
+    act({ type: 'brake', action });
+    setReport(null);
+    setToast('Erledigt.');
+  };
+
+  const openTransfer = async (kind: 'export' | 'import') => {
+    setImportValue('');
+    setExportValue('');
+    setTransfer(kind);
+    if (kind === 'export' && session) {
+      try {
+        setExportValue(await exportText(session));
+      } catch (error) {
+        setToast(error instanceof Error ? error.message : 'Export hat nicht geklappt.');
+      }
     }
   };
 
   const handleCopy = () => {
-    const text = exportState(state);
     if (navigator.clipboard?.writeText) {
       navigator.clipboard
-        .writeText(text)
+        .writeText(exportValue)
         .then(() => setToast('Spielstand kopiert.'))
         .catch(() => setToast('Kopieren hat nicht geklappt. Markiere den Text bitte selbst.'));
     } else {
@@ -103,12 +181,13 @@ export default function App() {
     }
   };
 
-  const handleImport = () => {
+  const handleImport = async () => {
+    if (!session) return;
     try {
-      const imported = importState(importText, Date.now());
-      setState(imported);
+      const res = await importText(session, importValue);
+      applyResponse(res);
       setTransfer(null);
-      setImportText('');
+      setImportValue('');
       setReport(null);
       setOffline(null);
       setTab('overview');
@@ -118,16 +197,78 @@ export default function App() {
     }
   };
 
-  const handleReset = () => {
-    if (!window.confirm('Wirklich neu starten? Dein Spielstand wird gelöscht.')) return;
-    clearSave();
-    const fresh = createInitialState(Date.now());
-    setState(fresh);
-    setReport(null);
-    setOffline(null);
-    setTab('overview');
-    setToast('Neues Spiel gestartet.');
+  const handleReset = async () => {
+    if (!session) return;
+    if (!window.confirm('Wirklich neu starten? Dein Spielstand auf dem Server wird gelöscht.')) return;
+    try {
+      const res = await resetPlayer(session);
+      applyResponse(res);
+      setReport(null);
+      setOffline(null);
+      setTab('overview');
+      setToast('Neues Spiel gestartet.');
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Zurücksetzen hat nicht geklappt.');
+    }
   };
+
+  const handleBundle = (bundle: WorldBundle) => {
+    setWorld(bundle.world);
+    setStock(bundle.stock);
+  };
+
+  if (booting) {
+    return (
+      <div className="app">
+        <main className="container">
+          <section className="panel start-panel">
+            <h2>Ladenreich</h2>
+            <p className="muted">Verbinde mit dem Server …</p>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  if (!session || !state) {
+    return (
+      <div className="app">
+        <main className="container">
+          <section className="panel start-panel">
+            <div className="brand">
+              <span className="brand-name">Ladenreich</span>
+              <span className="brand-sub">Prototyp 0.4 · MMO mit Server und Datenbank</span>
+            </div>
+            <p className="muted">
+              Du spielst zusammen mit fünf Bots in einer geteilten Welt. Sie arbeiten Aufträge, eröffnen Betriebe und
+              handeln mit dir auf dem Marktplatz. Wähle einen Namen für dein Konto auf diesem Server.
+            </p>
+            <div className="start-row">
+              <input
+                className="welt-input"
+                value={nameDraft}
+                onChange={(e) => setNameDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !starting) void handleStart();
+                }}
+                placeholder="Dein Name (leer = automatisch)"
+                aria-label="Spielername"
+                maxLength={24}
+              />
+              <button className="btn btn-primary" disabled={starting} onClick={() => void handleStart()}>
+                {starting ? 'Startet …' : 'Spiel starten'}
+              </button>
+            </div>
+            {bootError && <div className="inline-error small">{bootError}</div>}
+            <p className="muted small">
+              Dein Fortschritt liegt auf dem Server und bleibt nach einem Neustart erhalten. Der Spielstand nur in
+              diesem Browser ist nicht mehr nötig.
+            </p>
+          </section>
+        </main>
+      </div>
+    );
+  }
 
   const progress = xpProgress(state.xp);
   const level = levelFromXp(state.xp);
@@ -141,6 +282,7 @@ export default function App() {
     { id: 'shops', label: 'Betriebe', count: state.shops.length > 0 ? state.shops.length : undefined },
     { id: 'jobs', label: 'Aufträge' },
     { id: 'character', label: 'Charakter', count: state.skillPoints > 0 ? state.skillPoints : undefined, highlight: state.skillPoints > 0 },
+    { id: 'welt', label: 'Welt', count: world ? world.players.length : undefined },
   ];
 
   return (
@@ -149,13 +291,13 @@ export default function App() {
         <div className="topbar-inner">
           <div className="brand">
             <span className="brand-name">Ladenreich</span>
-            <span className="brand-sub">Prototyp 0.3</span>
+            <span className="brand-sub">Prototyp 0.4 · {session.playerName}</span>
           </div>
           <div className="topbar-actions">
             <button className="btn btn-ghost" onClick={() => setHelpOpen((v) => !v)} aria-expanded={helpOpen}>
               So funktioniert's
             </button>
-            <button className="btn btn-primary" onClick={handleEndDay}>
+            <button className="btn btn-primary" onClick={() => act({ type: 'endDay' })}>
               Tag {state.day} abschließen
             </button>
           </div>
@@ -167,13 +309,14 @@ export default function App() {
           <section className="panel help-box">
             <h2>So funktioniert Ladenreich</h2>
             <ul>
+              <li><strong>Eine Welt:</strong> Dein Spiel läuft auf einem Server mit Datenbank. Andere Spieler sind hier gerade fünf Bots. Sie nutzen dieselben Regeln wie du.</li>
               <li><strong>Fokus</strong> ist deine Tagesgrenze: 4 Punkte, alle 30 Minuten kommt einer dazu. Ein Auftrag oder deine eigene Schicht kostet 1 Fokus.</li>
               <li><strong>Aufträge</strong> stehen auf dem Brett. Wähle sicher oder riskant. Beide Wege geben Geld und XP.</li>
               <li><strong>Betriebe</strong> verkaufen jeden Tag so viel, wie Nachfrage und Kapazität zulassen. Die Live-Vorschau zeigt vorher, was ein Regler ändert.</li>
-              <li><strong>Kundenarten</strong> reagieren verschieden: Eilige wollen Tempo, Genießer wollen Aufmachung, Schnäppchenjäger achten auf den Preis.</li>
               <li><strong>Werkzeuge</strong> kosten 1 Punkt pro Levelaufstieg. Sie ändern eine Regel, sie geben keinen Prozentbonus auf den Umsatz.</li>
+              <li><strong>Welt-Tab:</strong> Dort siehst du alle Spieler, den Marktplatz (Handel mit Bots und später echten Spielern) und die Bot-Steuerung für den Admin.</li>
               <li><strong>Feierabend:</strong> Jeder Tag endet mit einem Bericht. Dort wählst du ein Tagesziel für morgen.</li>
-              <li>Deine Betriebe laufen weiter, wenn du nicht da bist. Maximal 7 Tage werden nachgeholt, ohne XP. Der Fokus füllt sich dabei auf.</li>
+              <li>Deine Betriebe laufen weiter, wenn du nicht da bist. Maximal 7 Tage werden nachgeholt, ohne XP.</li>
             </ul>
           </section>
         )}
@@ -187,11 +330,11 @@ export default function App() {
             {transfer === 'export' ? (
               <>
                 <p className="muted small">
-                  Kopiere diesen Text und bewahre ihn auf. Mit „Importieren“ kannst du ihn in einem anderen Browser wieder laden.
+                  Kopiere diesen Text und bewahre ihn auf. Mit „Importieren“ kannst du ihn in einem anderen Browser laden.
                 </p>
                 <textarea
                   readOnly
-                  value={exportState(state)}
+                  value={exportValue}
                   rows={6}
                   aria-label="Spielstand als Text"
                   style={{ width: '100%', fontFamily: 'inherit', fontSize: '0.85rem' }}
@@ -202,17 +345,17 @@ export default function App() {
               </>
             ) : (
               <>
-                <p className="muted small">Füge einen exportierten Spielstand ein. Dein aktueller Spielstand wird ersetzt.</p>
+                <p className="muted small">Füge einen exportierten Spielstand ein. Dein aktueller Spielstand auf dem Server wird ersetzt.</p>
                 <textarea
-                  value={importText}
-                  onChange={(e) => setImportText(e.target.value)}
+                  value={importValue}
+                  onChange={(e) => setImportValue(e.target.value)}
                   rows={6}
                   aria-label="Spielstand als Text"
                   placeholder="Spielstand hier einfügen"
                   style={{ width: '100%', fontFamily: 'inherit', fontSize: '0.85rem' }}
                 />
                 <div className="actions">
-                  <button className="btn btn-primary btn-mini" onClick={handleImport}>Importieren</button>
+                  <button className="btn btn-primary btn-mini" onClick={() => void handleImport()}>Importieren</button>
                 </div>
               </>
             )}
@@ -278,21 +421,33 @@ export default function App() {
             onGo={setTab}
             act={act}
             onboarding={onboarding}
-            onSkipOnboarding={() => act((s) => skipOnboarding(s))}
+            onSkipOnboarding={() => act({ type: 'skipOnboarding' })}
           />
         )}
         {tab === 'shops' && <ShopsPanel state={state} act={act} onGo={setTab} shopLimit={shopLimit} />}
         {tab === 'jobs' && <JobsPanel state={state} act={act} onGo={setTab} now={now} />}
         {tab === 'character' && <SkillsPanel state={state} act={act} tools={TOOLS} />}
+        {tab === 'welt' && world && (
+          <WeltPanel
+            session={session}
+            state={state}
+            world={world}
+            stock={stock}
+            onBundle={handleBundle}
+            onState={(next) => setState(next)}
+            onRefresh={() => void refreshWorld()}
+            onToast={setToast}
+          />
+        )}
 
         <footer className="footer">
-          <span>Ladenreich · Prototyp 0.3 · Spielstand nur in diesem Browser gespeichert.</span>
+          <span>Ladenreich · Prototyp 0.4 · Spielstand liegt auf dem Server (Datenbank).</span>
           <span>
-            <button className="link-btn" onClick={() => { setImportText(''); setTransfer('export'); }}>Exportieren</button>
+            <button className="link-btn" onClick={() => void openTransfer('export')}>Exportieren</button>
             {' '}
-            <button className="link-btn" onClick={() => { setImportText(''); setTransfer('import'); }}>Importieren</button>
+            <button className="link-btn" onClick={() => void openTransfer('import')}>Importieren</button>
             {' '}
-            <button className="link-btn" onClick={handleReset}>Neu starten</button>
+            <button className="link-btn" onClick={() => void handleReset()}>Neu starten</button>
           </span>
         </footer>
       </main>
