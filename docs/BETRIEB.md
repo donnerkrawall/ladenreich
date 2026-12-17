@@ -28,8 +28,9 @@ npm run dev      # http://localhost:3000 (App), http://localhost:8787 (API)
 
 ## Admin
 
-- Admin-Schlüssel lokal: `ladenreich-admin` (ändern mit `ADMIN_KEY`).
-- Im Welt-Tab unter „Admin: Bots steuern“ eingeben. Dort: Bots an/aus, Kasse setzen, Verhalten ändern, Aktionen auslösen, Bots handeln lassen, 1–3 Tage vorspulen.
+- Admin-Anmeldung im Welt-Tab unter „Admin: Bots steuern“: Name `admin`, Passwort `SR0506admin`.
+- Änderbar über die Umgebungsvariablen `ADMIN_USER` und `ADMIN_PASSWORD`. Der technische Admin-Schlüssel für die API bleibt `ADMIN_KEY` (Standard `ladenreich-admin`).
+- Dort: Bots an/aus, Kasse setzen, Verhalten ändern, Aktionen auslösen, Bots handeln lassen, 1–3 Tage vorspulen.
 
 ## CI
 

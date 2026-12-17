@@ -18,7 +18,7 @@ Der Browser (`src/App.tsx`, `src/components/*`, `src/api.ts`) zeigt nur an und s
 - **Fehler auf Deutsch werfen**, der Server gibt `{error: message}` zurück, der Client zeigt sie als Toast.
 - **Datenbankwechsel:** nur `DATABASE_URL` setzen. SQL muss auf PGlite und Postgres laufen (Standard-SQL, `$1`-Parameter, JSONB mit `::jsonb`, keine Extensions).
 - **Bots** sind normale `players` mit `is_bot = true` und Eintrag in `bot_configs`. Sie nutzen dieselben Engine-Funktionen wie Menschen. Steuerung über `PATCH /api/admin/bots/:id` und `POST /api/admin/bots/:id/action` erweitern, nicht über Sonderwege in der Engine.
-- **Admin-Zugriff** nur über Header `x-admin-key` (Env `ADMIN_KEY`, Standard `ladenreich-admin`). Keine Admin-Rechte im Client prüfen, immer auf dem Server.
+- **Admin-Zugriff**: Login `POST /api/admin/login {name, password}` (Env `ADMIN_USER`/`ADMIN_PASSWORD`, Standard `admin`/`SR0506admin`), Antwort `{token}`; danach wie bisher Header `x-admin-key` mit dem Token oder mit `ADMIN_KEY` (Standard `ladenreich-admin`). Keine Admin-Rechte im Client prüfen, immer auf dem Server.
 - **Design schlicht halten:** eine Akzentfarbe (#1f5c3f), neutrale Flächen, keine Verläufe, keine Glows, keine Emojis in Überschriften oder Buttons, keine Pill-Badges. Neue Ansichten nutzen vorhandene Klassen (`panel`, `row`, `subsection`, `actions`, `btn`, `muted`, `small`, `warn-line`) und die Welt-Klassen (`welt-row`, `welt-input`, `welt-form`). Mobil 390 px ohne Überlauf.
 - **Sprache:** kurze, klare deutsche Sätze in der Oberfläche.
 - **Fortschritt.md nach jedem Arbeitsschritt aktualisieren.**
@@ -56,7 +56,7 @@ Workflows:
 
 ## Stand
 
-- `server/app.ts` Routen: `/api/health`, `/api/players`, `/api/auth/login`, `/api/session`, `/api/player/{action,password,export,import,reset}`, `/api/world`, `/api/market/listings[/:id[/buy]]`, `/api/admin/{bots,bots/:id,bots/:id/action,tick,advance}`.
+- `server/app.ts` Routen: `/api/health`, `/api/players`, `/api/auth/login`, `/api/session`, `/api/player/{action,password,export,import,reset}`, `/api/world`, `/api/market/listings[/:id[/buy]]`, `/api/admin/{login,bots,bots/:id,bots/:id/action,tick,advance}`.
 - `server/auth.ts`: Passwort-Hash (scrypt + Salt), Prüfung, Regel 4–100 Zeichen. `players.password_hash` aus Migration `002_player_password.sql`.
 - `server/bots.ts`: `BOT_SEEDS` (5 Profile), `seedBots`, `tickBots`, `runAdminBotAction`, `setBotCash`; Produktion/Angebot einmal pro Spieltag, Käufe max. 3 je Tick, je Produkt einmal.
 - `server/marketService.ts`: `createListing`, `cancelListing`, `buyListing` (Transaktion, `for update`, Komplettverkauf → `listing_id = null`).

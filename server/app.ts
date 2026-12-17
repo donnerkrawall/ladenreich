@@ -7,18 +7,22 @@ import { normalizeBehavior, type BotBehavior } from '../src/game/market';
 import type { DayReport, GameState } from '../src/game/types';
 import type { Db } from './db/db';
 import { repos, type PlayerRecord } from './db/repos';
-import { hashPassword, passwordProblem, verifyAgainstDummy, verifyPassword } from './auth';
+import { hashPassword, passwordProblem, safeEqual, verifyAgainstDummy, verifyPassword } from './auth';
 import { MarketService, ServiceError } from './marketService';
 import { runAdminBotAction, seedBots, setBotCash, tickBots, type AdminBotAction, type BotContext } from './bots';
 import { buildWorldSnapshot, WORLD_DAY_MS } from './world';
 
 export const DEFAULT_ADMIN_KEY = 'ladenreich-admin';
+export const DEFAULT_ADMIN_USER = 'admin';
+export const DEFAULT_ADMIN_PASSWORD = 'SR0506admin';
 
 export interface AppDeps {
   db: Db;
   now?: () => number;
   rng?: () => number;
   adminKey?: string;
+  adminUser?: string;
+  adminPassword?: string;
   makeId?: () => string;
 }
 
@@ -76,6 +80,8 @@ export function createApp(deps: AppDeps): App {
   const now = deps.now ?? (() => Date.now());
   const rng = deps.rng ?? Math.random;
   const adminKey = deps.adminKey ?? process.env.ADMIN_KEY ?? DEFAULT_ADMIN_KEY;
+  const adminUser = deps.adminUser ?? process.env.ADMIN_USER ?? DEFAULT_ADMIN_USER;
+  const adminPassword = deps.adminPassword ?? process.env.ADMIN_PASSWORD ?? DEFAULT_ADMIN_PASSWORD;
   const ctx: BotContext = { db, now, rng, makeId: deps.makeId };
   const market = new MarketService({
     db,
@@ -295,6 +301,19 @@ export function createApp(deps: AppDeps): App {
       await market.cancelListing(player.id, decodeURIComponent(cancelMatch[1]));
       const snap = await snapshot(player.id);
       json(res, 200, snap);
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/admin/login') {
+      const body = await readJson(req);
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      const okName = safeEqual(name, adminUser);
+      const okPassword = safeEqual(password, adminPassword);
+      if (!okName || !okPassword) throw new ServiceError('Admin-Name oder Admin-Passwort ist falsch.', 401);
+      await repos(db).log.add(null, 'admin.login', { name: adminUser });
+      // Die Admin-Sitzung nutzt danach wie bisher den Admin-Schlüssel im Header x-admin-key.
+      json(res, 200, { ok: true, token: adminKey, name: adminUser });
       return;
     }
 

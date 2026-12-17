@@ -272,7 +272,7 @@ export default function App() {
               Du spielst zusammen mit fünf Bots in einer geteilten Welt. Sie arbeiten Aufträge, eröffnen Betriebe und
               handeln mit dir auf dem Marktplatz. Lege ein Konto mit Name und Passwort an oder melde dich an.
             </p>
-            <div className="auth-switch">
+            <div className="auth-switch" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginTop: '0.75rem' }}>
               <button
                 className={`link-btn ${authMode === 'register' ? 'auth-active' : ''}`}
                 onClick={() => {

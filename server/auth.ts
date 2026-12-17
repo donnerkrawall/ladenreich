@@ -1,4 +1,4 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 /** Passwörter werden nie im Klartext gespeichert: scrypt mit zufälligem Salt je Konto. */
 
@@ -30,6 +30,13 @@ export function passwordProblem(password: unknown): string | null {
   if (password.length < PASSWORD_MIN) return `Das Passwort muss mindestens ${PASSWORD_MIN} Zeichen haben.`;
   if (password.length > PASSWORD_MAX) return `Das Passwort darf höchstens ${PASSWORD_MAX} Zeichen haben.`;
   return null;
+}
+
+/** Vergleicht zwei Geheimnisse in konstanter Zeit, unabhängig von der Länge. */
+export function safeEqual(a: string, b: string): boolean {
+  const ha = createHash('sha256').update(a, 'utf8').digest();
+  const hb = createHash('sha256').update(b, 'utf8').digest();
+  return timingSafeEqual(ha, hb);
 }
 
 // Fester Dummy-Hash: gleiche Rechenzeit bei unbekanntem Namen, damit keine Rückschlüsse möglich sind.

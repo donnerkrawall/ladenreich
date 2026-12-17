@@ -1,5 +1,13 @@
 # Fortschritt
 
+## Runde 7 (Admin-Login)
+
+- Admin-Anmeldung mit Name und Passwort: Standard `admin` / `SR0506admin`, änderbar über `ADMIN_USER` und `ADMIN_PASSWORD`. Route `POST /api/admin/login` prüft in konstanter Zeit (`safeEqual` in `server/auth.ts`) und liefert das Admin-Token; die Admin-API nimmt weiterhin auch `x-admin-key`.
+- Admin-Panel im Welt-Tab: Felder „Admin-Name“ (vorbelegt `admin`) und „Admin-Passwort“ statt des Schlüsselfelds. `scripts/screenshots.mjs` nutzt die neuen Felder.
+- Tests: Server-Test für Admin-Login (falscher Name, falsches Passwort, richtiger Zugang, Token nutzt Bot-Steuerung) und Oberflächentest (falsches Passwort zeigt Fehler, `admin` / `SR0506admin` öffnet das Panel). 104 Tests bestanden, `tsc` grün.
+
+---
+
 ## Runde 6 (Anmeldung mit Passwort)
 
 ### Auftrag

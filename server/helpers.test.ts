@@ -361,6 +361,19 @@ describe('MMO-Server mit echter Datenbank (PGlite/Postgres)', () => {
     // Ohne Schlüssel kein Zugriff.
     expect((await call(srv.base, '/api/admin/bots')).status).toBe(403);
 
+    // Admin-Login mit Name und Passwort (Standard admin / SR0506admin).
+    const adminWrong = await call<any>(srv.base, '/api/admin/login', { method: 'POST', body: { name: 'admin', password: 'falsch' } });
+    expect(adminWrong.status).toBe(401);
+    const adminWrongName = await call<any>(srv.base, '/api/admin/login', { method: 'POST', body: { name: 'chef', password: 'SR0506admin' } });
+    expect(adminWrongName.status).toBe(401);
+    const adminOk = await call<any>(srv.base, '/api/admin/login', { method: 'POST', body: { name: 'admin', password: 'SR0506admin' } });
+    expect(adminOk.status).toBe(200);
+    expect(adminOk.data.ok).toBe(true);
+    // Das Login-Token funktioniert als Admin-Schlüssel für die Bot-Steuerung.
+    const withToken = await call<any>(srv.base, '/api/admin/bots', { headers: { 'x-admin-key': adminOk.data.token } });
+    expect(withToken.status).toBe(200);
+    expect(withToken.data.world.bots).toHaveLength(5);
+
     // Pausieren: Bot arbeitet nicht mehr.
     const before1 = (await repos(db).players.findById(b1.id))!;
     const paused = await call<any>(srv.base, `/api/admin/bots/${b1.id}`, {

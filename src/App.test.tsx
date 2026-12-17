@@ -182,8 +182,12 @@ describe('App gegen echten Server und echte Datenbank', () => {
     expect(screen.getByText('Mara Kessler')).toBeTruthy();
     expect(screen.getByText('Lena Hoffmann')).toBeTruthy();
 
-    // Admin anmelden.
-    fireEvent.change(screen.getByLabelText('Admin-Schlüssel'), { target: { value: 'ladenreich-admin' } });
+    // Admin anmelden: erst falsches Passwort, dann richtiger Admin-Zugang.
+    fireEvent.change(screen.getByLabelText('Admin-Passwort'), { target: { value: 'falsch' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
+    expect(await screen.findByText('Admin-Name oder Admin-Passwort ist falsch.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Admin-Name'), { target: { value: 'admin' } });
+    fireEvent.change(screen.getByLabelText('Admin-Passwort'), { target: { value: 'SR0506admin' } });
     fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
     expect(await screen.findByRole('button', { name: 'Bots handeln lassen' })).toBeTruthy();
 

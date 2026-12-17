@@ -4,7 +4,8 @@ import { mkdir } from 'node:fs/promises';
 // Nimmt Screenshots gegen die echte App mit Server und Datenbank auf.
 // Der Server muss laufen und /api bereichbar sein (CI startet ihn vorher, lokal: npm run dev).
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:4173';
-const ADMIN_KEY = process.env.ADMIN_KEY ?? 'ladenreich-admin';
+const ADMIN_USER = process.env.ADMIN_USER ?? 'admin';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'SR0506admin';
 const OUT = 'docs/screenshots';
 await mkdir(OUT, { recursive: true });
 
@@ -102,7 +103,8 @@ await page.screenshot({ path: `${OUT}/charakter-desktop.png`, fullPage: true });
 // 4) Welt-Tab: Bots, Markt und Admin-Steuerung. Erst Bots handeln lassen.
 await page.locator('.tab', { hasText: 'Welt' }).click();
 await page.waitForSelector('text=Spieler in dieser Welt');
-await page.getByLabel('Admin-Schlüssel').fill(ADMIN_KEY);
+await page.getByLabel('Admin-Name').fill(ADMIN_USER);
+await page.getByLabel('Admin-Passwort').fill(ADMIN_PASSWORD);
 await page.getByRole('button', { name: 'Anmelden' }).click();
 await page.waitForSelector('text=Bots handeln lassen');
 await page.getByRole('button', { name: 'Bots handeln lassen' }).click();

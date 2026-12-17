@@ -193,6 +193,14 @@ export async function cancelListing(session: Session, listingId: string): Promis
   return request<WorldBundle>(`/api/market/listings/${encodeURIComponent(listingId)}`, { session, method: 'DELETE' });
 }
 
+export async function adminLogin(name: string, password: string): Promise<string> {
+  const data = await request<{ ok: boolean; token: string }>('/api/admin/login', {
+    method: 'POST',
+    body: { name, password },
+  });
+  return data.token;
+}
+
 export async function adminFetchBots(adminKey: string): Promise<WorldBundle> {
   return request<WorldBundle>('/api/admin/bots', { adminKey });
 }

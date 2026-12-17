@@ -44,7 +44,7 @@ DATABASE_URL="postgresql://user:pass@host:5432/dbname" npm run db:migrate
 DATABASE_URL="postgresql://user:pass@host:5432/dbname" npm run server
 ```
 
-Der Code ist identisch: `server/db/db.ts` wählt anhand von `DATABASE_URL` den Treiber `pg` (Postgres) statt PGlite. Alle Abfragen sind Standard-SQL, die Migrationen in `server/db/migrations/*.sql` laufen auf beiden gleich. Weitere Umgebungsvariablen: `PORT` (Standard 8787), `ADMIN_KEY` (Standard `ladenreich-admin`), `PGDATA` (Ordner der lokalen PGlite-Datenbank, Standard `.data/pglite`), `BOT_TICK_MS` (Bot-Takt, Standard 5000).
+Der Code ist identisch: `server/db/db.ts` wählt anhand von `DATABASE_URL` den Treiber `pg` (Postgres) statt PGlite. Alle Abfragen sind Standard-SQL, die Migrationen in `server/db/migrations/*.sql` laufen auf beiden gleich. Weitere Umgebungsvariablen: `PORT` (Standard 8787), `ADMIN_USER` (Standard `admin`), `ADMIN_PASSWORD` (Standard `SR0506admin`), `ADMIN_KEY` (Standard `ladenreich-admin`, technischer Schlüssel für die Admin-API), `PGDATA` (Ordner der lokalen PGlite-Datenbank, Standard `.data/pglite`), `BOT_TICK_MS` (Bot-Takt, Standard 5000).
 
 ## Wie das MMO aufgebaut ist
 
@@ -84,7 +84,7 @@ Die Spiellogik bleibt in `src/game/` (reine Funktionen, von Server und Tests gen
 
 Fünf Bots starten wie ein Mensch mit 300 €, Level 1 und nutzen dieselben Engine-Funktionen: Aufträge erledigen, Kramstand eröffnen, Preise setzen (Tipp-Preis mal Verhalten, Konkurrenz am Standort knapp unterbieten), Personal/Aufmachung kaufen, zum Laden ausbauen, jeden Spieltag eine Charge Handelsware produzieren und auf den Markt stellen, günstige Angebote anderer Spieler kaufen. Der Server lässt sie alle 5 Sekunden einen Tick laufen; zusätzlich nach Admin-Aktionen und beim Vorspulen.
 
-**Admin-UI** (Welt-Tab, Abschnitt „Admin: Bots steuern“) und **Admin-API** (Header `x-admin-key`):
+**Admin-UI** (Welt-Tab, Abschnitt „Admin: Bots steuern“): Anmeldung mit Admin-Name und Admin-Passwort (Standard `admin` / `SR0506admin`, änderbar über `ADMIN_USER` und `ADMIN_PASSWORD`). Die Anmeldung läuft über `POST /api/admin/login` und liefert für die weitere Steuerung ein Admin-Token. **Admin-API**: Header `x-admin-key` (Standard `ladenreich-admin`, Env `ADMIN_KEY`) oder das Token aus dem Login.
 
 | Aktion | UI | API |
 |---|---|---|
@@ -109,6 +109,7 @@ Fünf Bots starten wie ein Mensch mit 300 €, Level 1 und nutzen dieselben Engi
 | `POST /api/market/listings` `{productId, quantity, pricePerUnit}` | Ware aus dem Handelslager anbieten |
 | `POST /api/market/listings/:id/buy` `{quantity?}` | kaufen (ohne Menge: alles) |
 | `DELETE /api/market/listings/:id` | Angebot zurückziehen (Ware kommt ins Lager) |
+| `POST /api/admin/login` `{name, password}` | Admin-Anmeldung (Standard `admin` / `SR0506admin`), Antwort enthält das Admin-Token |
 | `GET /api/health` | Gesundheitsprüfung |
 
 Marktregeln: höchstens 4 Angebote je Spieler, 1–50 Stück pro Angebot, Preis 0,05–999 €. Bots bieten zu `Einkaufspreis × (1 + 0,08 + 0,07 × Preisverhalten)` an, unterbieten aber günstigere Angebote bis zur Untergrenze `Einkaufspreis × 1,04`. Bots kaufen Angebote bis `Einkaufspreis × (1 + 0,05 + 0,10 × Handelsfreude)`, günstigste zuerst, je Produkt höchstens einmal pro Tick, bis 8 Stück im Lager. Jeder Kauf ist eine Datenbank-Transaktion.

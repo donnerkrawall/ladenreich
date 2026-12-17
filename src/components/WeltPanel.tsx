@@ -3,6 +3,7 @@ import {
   adminAdvance,
   adminBotAction,
   adminFetchBots,
+  adminLogin,
   adminPatchBot,
   adminTick,
   buyListing,
@@ -50,7 +51,8 @@ export function WeltPanel({ session, state, world, stock, onBundle, onState, onR
   const [sellProduct, setSellProduct] = useState<string>(PRODUCTS[0].id);
   const [sellQty, setSellQty] = useState('1');
   const [sellPrice, setSellPrice] = useState('');
-  const [adminInput, setAdminInput] = useState('');
+  const [adminName, setAdminName] = useState('admin');
+  const [adminPassword, setAdminPassword] = useState('');
   const [adminKey, setAdminKey] = useState<string | null>(() => {
     try {
       return sessionStorage.getItem(ADMIN_STORAGE_KEY);
@@ -119,10 +121,12 @@ export function WeltPanel({ session, state, world, stock, onBundle, onState, onR
   const handleAdminLogin = async () => {
     setAdminError(null);
     try {
-      const bundle = await adminFetchBots(adminInput.trim());
-      setAdminKey(adminInput.trim());
+      const token = await adminLogin(adminName.trim(), adminPassword);
+      const bundle = await adminFetchBots(token);
+      setAdminKey(token);
+      setAdminPassword('');
       try {
-        sessionStorage.setItem(ADMIN_STORAGE_KEY, adminInput.trim());
+        sessionStorage.setItem(ADMIN_STORAGE_KEY, token);
       } catch {
         // nur für diesen Tab
       }
@@ -134,7 +138,7 @@ export function WeltPanel({ session, state, world, stock, onBundle, onState, onR
 
   const handleAdminLogout = () => {
     setAdminKey(null);
-    setAdminInput('');
+    setAdminPassword('');
     try {
       sessionStorage.removeItem(ADMIN_STORAGE_KEY);
     } catch {
@@ -351,18 +355,27 @@ export function WeltPanel({ session, state, world, stock, onBundle, onState, onR
         {!adminKey ? (
           <>
             <p className="muted small">
-              Mit dem Admin-Schlüssel kannst du Bots pausieren, ihre Kasse setzen, ihr Verhalten ändern, einzelne
-              Aktionen auslösen und Tage vorspulen. Lokal ist der Standardschlüssel <code>ladenreich-admin</code>
-              (änderbar über die Umgebungsvariable <code>ADMIN_KEY</code>).
+              Mit dem Admin-Zugang kannst du Bots pausieren, ihre Kasse setzen, ihr Verhalten ändern, einzelne
+              Aktionen auslösen und Tage vorspulen. Änderbar über die Umgebungsvariablen <code>ADMIN_USER</code> und{' '}
+              <code>ADMIN_PASSWORD</code>.
             </p>
             <div className="welt-form">
               <input
-                className="welt-input"
+                className="welt-input welt-input-small"
+                value={adminName}
+                onChange={(e) => setAdminName(e.target.value)}
+                placeholder="Admin-Name"
+                aria-label="Admin-Name"
+                autoComplete="username"
+              />
+              <input
+                className="welt-input welt-input-small"
                 type="password"
-                value={adminInput}
-                onChange={(e) => setAdminInput(e.target.value)}
-                placeholder="Admin-Schlüssel"
-                aria-label="Admin-Schlüssel"
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                placeholder="Admin-Passwort"
+                aria-label="Admin-Passwort"
+                autoComplete="current-password"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void handleAdminLogin();
                 }}
