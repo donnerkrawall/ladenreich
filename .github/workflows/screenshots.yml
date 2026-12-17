@@ -23,6 +23,14 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright
       - run: npx playwright install --with-deps chromium
       - run: npm run build
+      - name: Server mit Datenbank starten
+        run: |
+          PGDATA=/tmp/ladenreich-ci-db PORT=8787 npx tsx server/index.ts > /tmp/server.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl -sf http://127.0.0.1:8787/api/health > /dev/null && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:8787/api/health
       - name: Vorschau starten
         run: |
           npx vite preview --host 127.0.0.1 --port 4173 > /tmp/preview.log 2>&1 &
@@ -30,6 +38,7 @@ jobs:
             curl -sf http://127.0.0.1:4173/ > /dev/null && break
             sleep 1
           done
+          curl -sf http://127.0.0.1:4173/api/health
       - name: Screenshots aufnehmen
         run: BASE_URL=http://127.0.0.1:4173 node scripts/screenshots.mjs
       - name: Screenshots und Lockfile committen
