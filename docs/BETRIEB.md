@@ -1,4 +1,4 @@
-# Betrieb der Demo (Runde 5)
+# Betrieb der Demo (Runde 6)
 
 Kurzreferenz für den laufenden Betrieb des MMO-Umbaus.
 
@@ -15,6 +15,7 @@ npm run dev      # http://localhost:3000 (App), http://localhost:8787 (API)
 - Lokal: PGlite in `.data/pglite` (wird beim ersten Start angelegt, bleibt nach Neustart erhalten).
 - Gehostet: `DATABASE_URL=postgresql://…` setzen, dann `npm run db:migrate` und `npm run server`.
 - Zurücksetzen der lokalen Datenbank: Ordner `.data` löschen und Server neu starten.
+- Migration `002_player_password.sql` ergänzt `players.password_hash`; sie läuft beim Serverstart automatisch mit.
 
 ## Anmeldung
 
@@ -23,6 +24,7 @@ npm run dev      # http://localhost:3000 (App), http://localhost:8787 (API)
 - Abmelden über den Link „Abmelden“ unten auf der Seite.
 - Passwörter stehen nie im Klartext in der Datenbank (scrypt + Salt).
 - Alte Konten ohne Passwort funktionieren mit ihrer bestehenden Sitzung weiter und können per `POST /api/player/password` ein Passwort nachtragen.
+- Passwort vergessen ist nicht vorgesehen (kein E-Mail-Reset). Der Besitzer kann in der Datenbank `password_hash` eines Kontos auf `null` setzen; danach braucht der Spieler eine neue Sitzung.
 
 ## Admin
 
@@ -32,5 +34,5 @@ npm run dev      # http://localhost:3000 (App), http://localhost:8787 (API)
 ## CI
 
 - `Lockfile` hält `package-lock.json` aktuell.
-- `Screenshots` startet Server + Datenbank vor der Vorschau, legt einen Testspieler an, nimmt die Screenshots inkl. Welt-Tab auf und committet sie.
+- `Screenshots` startet Server + Datenbank vor der Vorschau, legt ein Testkonto mit Passwort an, nimmt die Screenshots inkl. Welt-Tab auf und committet sie.
 - Hinweis: Ein Commit des Bots `github-actions[bot]` löst wegen `if: github.actor != 'github-actions[bot]'` keine neuen Läufe aus. Nach einem Sync daher einen normalen Commit (oder `workflow_dispatch`) auslösen, damit Screenshots auf dem neuen Stand laufen.
