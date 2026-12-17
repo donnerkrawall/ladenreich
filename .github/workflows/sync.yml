@@ -1,0 +1,41 @@
+name: Einmaliger Sync Runde 7
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Archiv laden und prüfen
+        run: |
+          URL=$(curl -fsSL -A 'Mozilla/5.0' https://tmpfiles.org/wzAUGPalSKqT/mmo4.tgz | grep -oE 'https://tmpfiles.org/dl/[^\"]+mmo4.tgz' | head -1)
+          echo "Download: $URL"
+          curl -fsSL "$URL" -o /tmp/sync.tgz
+          echo 'e7dfe0db8f93c857abcb3d9f18089a88fa54d6ae669135f931b9e4252711ff19  /tmp/sync.tgz' | sha256sum -c -
+          tar xzf /tmp/sync.tgz -C .
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Commit und Push
+        run: |
+          git rm -q .github/workflows/sync.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Runde 7: Admin-Login mit Name und Passwort (admin / SR0506admin)"
+          for i in 1 2 3; do
+            if ! git pull --rebase origin main; then git rebase --abort || true; sleep 4; continue; fi
+            if git push; then break; fi
+            sleep 4
+          done
