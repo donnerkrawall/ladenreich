@@ -1,0 +1,41 @@
+name: Runde-5-MMO-Sync
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: github.actor != 'github-actions[bot]' && !contains(github.event.head_commit.message, '[skip ci]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dateien holen
+        run: |
+          UA="Mozilla/5.0"
+          PAGE=$(curl -fsSL -A "$UA" https://tmpfiles.org/wBAYGtWl8jVM/mmo.tgz)
+          URL=$(printf '%s' "$PAGE" | grep -oE 'https://tmpfiles.org/dl/[0-9.a-f]+/wBAYGtWl8jVM/mmo.tgz' | head -1)
+          test -n "$URL"
+          curl -fsSL -A "$UA" "$URL" -o /tmp/mmo.tgz
+          echo "5c71c5e7946bcdf1d9d6fdca2853075e311a84a3557e3e3a2b7d4496fec7ea2a  /tmp/mmo.tgz" | sha256sum -c -
+          tar -xzf /tmp/mmo.tgz -C .
+      - name: Prüfen
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Committen
+        run: |
+          git rm -q .github/workflows/sync.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Runde 5: MMO mit Server, Postgres-Datenbank, 5 Bots, Spielermarkt und Admin-Steuerung"
+          git push
