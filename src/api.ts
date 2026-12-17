@@ -131,11 +131,22 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   return data as T;
 }
 
-export async function createPlayer(name: string): Promise<Session & { response: PlayerResponse }> {
-  const data = await request<PlayerResponse>('/api/players', { method: 'POST', body: { name } });
+export async function createPlayer(name: string, password: string): Promise<Session & { response: PlayerResponse }> {
+  const data = await request<PlayerResponse>('/api/players', { method: 'POST', body: { name, password } });
   const session: Session = { playerId: data.playerId, token: data.token, playerName: data.playerName };
   storeSession(session);
   return { ...session, response: data };
+}
+
+export async function loginPlayer(name: string, password: string): Promise<Session & { response: PlayerResponse }> {
+  const data = await request<PlayerResponse>('/api/auth/login', { method: 'POST', body: { name, password } });
+  const session: Session = { playerId: data.playerId, token: data.token, playerName: data.playerName };
+  storeSession(session);
+  return { ...session, response: data };
+}
+
+export async function changePassword(session: Session, currentPassword: string, newPassword: string): Promise<void> {
+  await request<{ ok: boolean }>('/api/player/password', { session, method: 'POST', body: { currentPassword, newPassword } });
 }
 
 export async function resumeSession(session: Session): Promise<PlayerResponse> {

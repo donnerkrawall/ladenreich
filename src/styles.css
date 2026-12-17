@@ -1127,6 +1127,18 @@ input:focus-visible {
   margin-bottom: 0.75rem;
 }
 
+.auth-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+}
+
+.auth-switch .auth-active {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
 .start-row {
   display: flex;
   gap: 0.5rem;

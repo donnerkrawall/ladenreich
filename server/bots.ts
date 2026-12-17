@@ -83,7 +83,7 @@ export async function seedBots(ctx: BotContext, worldNow: number): Promise<numbe
     const id = (ctx.makeId ?? randomUUID)();
     const state = { ...createInitialState(worldNow, seed.name), onboardingStep: 5 };
     try {
-      await r.players.create({ id, name: seed.name, isBot: true, token: null, state, stock: {} });
+      await r.players.create({ id, name: seed.name, isBot: true, token: null, passwordHash: null, state, stock: {} });
       await r.bots.ensureConfig(id, normalizeBehavior(seed.behavior));
       created += 1;
     } catch {

@@ -33,15 +33,15 @@ PostgreSQL (lokal PGlite/WASM in .data/pglite, gehostet z. B. Supabase)
 
 **Aktionen:** Der Browser kennt keine Mutationen am Spielstand. Jede Änderung ist ein `PlayerAction`-Befehl (`src/game/actions.ts`) an `POST /api/player/action`, ausgeführt von `applyPlayerAction()` mit der Engine auf dem Server und gespeichert in `players.state`. Die vollständige Liste umfasst Aufträge, Preise, Live-Vorschau-Übernahme, Aufmachung, Personal, Umbau, Umzug, Öffnen/Schließen, Rösterei, Wochenprojekt, Werkzeuge, Tagesziel, Tag abschließen, Onboarding.
 
-**Sitzung:** `POST /api/players {name}` legt einen Spieler an und liefert `playerId` + `token`; der Browser speichert beides (`ladenreich-mmo-session-v1`). Weitere Aufrufe senden `x-player-id` und `x-player-token`. Beim Fortsetzen holt `advanceOffline` verpasste Tage nach (max. 7, kein XP).
+**Sitzung und Anmeldung:** `POST /api/players {name, password}` legt ein Konto an und liefert `playerId` + `token`; der Browser speichert beides (`ladenreich-mmo-session-v1`). `POST /api/auth/login {name, password}` meldet sich mit Name und Passwort an und liefert dieselbe Sitzung (gleicher `playerId` + `token`). Passwörter werden in `server/auth.ts` mit scrypt und zufälligem Salt gehasht (`players.password_hash`), nie im Klartext gespeichert und mit `timingSafeEqual` geprüft. Bots haben kein Passwort und können sich nicht anmelden. Weitere Aufrufe senden `x-player-id` und `x-player-token`; alte Sitzungstoken bleiben gültig. Beim Fortsetzen holt `advanceOffline` verpasste Tage nach (max. 7, kein XP).
 
 **Weltuhr:** `world_state.clock_offset_ms` verschiebt die Spielzeit für alle. `worldNow = Date.now() + offset`. Admin-Vorspulen erhöht den Versatz um Tage × 24 h; Spieler- und Bot-Zustände holen die Tage über die bestehende Offline-Logik nach. `world_state.tick` zählt Bot-Ticks.
 
-## 3. Datenbankschema (`001_init.sql`)
+## 3. Datenbankschema (`001_init.sql`, `002_player_password.sql`)
 
 | Tabelle | Spalten (wesentlich) | Zweck |
 |---|---|---|
-| `players` | `id uuid pk`, `name unique`, `is_bot`, `session_token`, `cash`, `day`, `level` (gespiegelt aus `state`), `state jsonb`, `stock jsonb`, Zeitstempel | Spieler und Bots; `state` = kompletter GameState (Version 2), `stock` = Handelslager `{produkt: menge}` |
+| `players` | `id uuid pk`, `name unique`, `is_bot`, `session_token`, `password_hash` (Migration 002, `scrypt$salt$hash`), `cash`, `day`, `level` (gespiegelt aus `state`), `state jsonb`, `stock jsonb`, Zeitstempel | Spieler und Bots; `state` = kompletter GameState (Version 2), `stock` = Handelslager `{produkt: menge}`, `password_hash` nur für Menschen |
 | `bot_configs` | `player_id pk → players`, `enabled`, `behavior jsonb`, `last_produced_day`, `last_tick_at` | Steuerung der Bots |
 | `market_listings` | `id`, `seller_id`, `product_id`, `quantity > 0`, `price_per_unit > 0`, `created_at`; Index (product_id, price_per_unit) | Angebote |
 | `market_trades` | `id`, `listing_id` (null bei Komplettverkauf), `buyer_id`, `seller_id`, `product_id`, `quantity`, `price_per_unit`, `total`, `world_day`, `created_at` | jeder Kauf |
@@ -111,7 +111,7 @@ Produkte (Einkauf / Basis / Beliebtheit): Kaffee 1,55 / 3,80 / 1,2; Gebäck 1,05
 ## 8. Entscheidungen und Abweichungen
 
 - Lokale Datenbank ist PGlite (eingebettetes PostgreSQL) statt einer separaten Postgres-Installation: kein Setup auf dem PC des Besitzers, gleiches SQL, ein Treiberwechsel auf `pg`/Supabase genügt.
-- Sitzung per Token im Browser statt Passwort: für die Demo mit Bots ausreichend, echte Anmeldung ist der nächste Schritt.
+- Einfache echte Anmeldung mit Name und Passwort (scrypt + Salt, Route `/api/auth/login`, Migration `002`). Kein E-Mail-Reset, kein Rate-Limit; Sitzung bleibt Token im Browser wie bisher, damit alte Sitzungen gültig bleiben.
 - Admin-Schlüssel kommt aus der Umgebung (`ADMIN_KEY`); in der Demo standardmäßig `ladenreich-admin` und im Admin-Panel erklärt.
 - Markt als eigene Ebene mit Handelslager; Betriebe behalten zunächst den festen Einkaufspreis.
 - Browser-Spielstand (`ladenreich-save-v2`) wird nicht mehr verwendet; Server ist die einzige Quelle. Import/Export bleiben als Text über den Server erhalten.

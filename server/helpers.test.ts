@@ -43,10 +43,10 @@ async function call<T = Record<string, unknown>>(
   return { status: res.status, data };
 }
 
-async function createPlayer(base: string, name: string) {
+async function createPlayer(base: string, name: string, password = 'geheim1234') {
   const res = await call<{ playerId: string; token: string; state: any }>(base, '/api/players', {
     method: 'POST',
-    body: { name },
+    body: { name, password },
   });
   expect(res.status).toBe(201);
   const auth = { 'x-player-id': res.data.playerId, 'x-player-token': res.data.token };
@@ -93,9 +93,101 @@ describe('MMO-Server mit echter Datenbank (PGlite/Postgres)', () => {
     expect(player.state.cash).toBe(300);
     expect(player.state.day).toBe(1);
 
-    // Gleicher Name ist vergeben.
-    const dup = await call(srv.base, '/api/players', { method: 'POST', body: { name: 'Testchef' } });
+    // Ohne Passwort kein Konto.
+    const noPw = await call(srv.base, '/api/players', { method: 'POST', body: { name: 'OhnePasswort' } });
+    expect(noPw.status).toBe(400);
+    const shortPw = await call(srv.base, '/api/players', { method: 'POST', body: { name: 'Kurz', password: 'abc' } });
+    expect(shortPw.status).toBe(400);
+
+    // Gleicher Name ist vergeben, auch mit anderem Passwort.
+    const dup = await call(srv.base, '/api/players', { method: 'POST', body: { name: 'Testchef', password: 'anderes-passwort' } });
     expect(dup.status).toBe(409);
+  });
+
+  it('echte Anmeldung mit Passwort: richtiges Passwort klappt, falsches nicht, alter Sitzungstoken bleibt gültig', async () => {
+    const player = await createPlayer(srv.base, 'Lena', 'mein-passwort');
+
+    // Passwort wird nicht im Klartext gespeichert.
+    const stored = await db.query<{ password_hash: string | null }>('select password_hash from players where name = $1', ['Lena']);
+    expect(stored.rows[0].password_hash).toBeTruthy();
+    expect(stored.rows[0].password_hash).not.toContain('mein-passwort');
+    expect(stored.rows[0].password_hash).toMatch(/^scrypt\$/);
+
+    // Falsches Passwort und unbekannter Name werden gleich abgelehnt.
+    const wrong = await call<any>(srv.base, '/api/auth/login', { method: 'POST', body: { name: 'Lena', password: 'falsch' } });
+    expect(wrong.status).toBe(401);
+    expect(wrong.data.error).toBe('Name oder Passwort ist falsch.');
+    const unknown = await call<any>(srv.base, '/api/auth/login', { method: 'POST', body: { name: 'GibtEsNicht', password: 'mein-passwort' } });
+    expect(unknown.status).toBe(401);
+    const noPw = await call<any>(srv.base, '/api/auth/login', { method: 'POST', body: { name: 'Lena' } });
+    expect(noPw.status).toBe(401);
+
+    // Bots haben kein Passwort und können sich nicht anmelden.
+    const botLogin = await call<any>(srv.base, '/api/auth/login', { method: 'POST', body: { name: 'Mara Kessler', password: 'geheim1234' } });
+    expect(botLogin.status).toBe(401);
+
+    // Richtiges Passwort liefert dieselbe Sitzung.
+    const login = await call<any>(srv.base, '/api/auth/login', { method: 'POST', body: { name: 'Lena', password: 'mein-passwort' } });
+    expect(login.status).toBe(200);
+    expect(login.data.playerId).toBe(player.id);
+    expect(login.data.token).toBe(player.token);
+    expect(login.data.state.cash).toBe(300);
+    expect(login.data.world).toBeTruthy();
+
+    // Bestehende Sitzung (playerId + token) funktioniert weiter.
+    const session = await call<any>(srv.base, '/api/session', { method: 'POST', body: { playerId: player.id, token: player.token } });
+    expect(session.status).toBe(200);
+    const job = await act(srv.base, player.auth, { type: 'doJob', jobId: 'sales', mode: 'safe' });
+    expect(job.status).toBe(200);
+
+    // Nach dem Login ist der alte Spielstand da.
+    const again = await call<any>(srv.base, '/api/auth/login', { method: 'POST', body: { name: 'Lena', password: 'mein-passwort' } });
+    expect(again.status).toBe(200);
+    expect(again.data.state.jobsDone).toBe(1);
+
+    // Passwort ändern: nur mit dem aktuellen Passwort.
+    const badChange = await call<any>(srv.base, '/api/player/password', {
+      method: 'POST',
+      headers: player.auth,
+      body: { currentPassword: 'falsch', newPassword: 'neues-passwort' },
+    });
+    expect(badChange.status).toBe(403);
+    const changed = await call<any>(srv.base, '/api/player/password', {
+      method: 'POST',
+      headers: player.auth,
+      body: { currentPassword: 'mein-passwort', newPassword: 'neues-passwort' },
+    });
+    expect(changed.status).toBe(200);
+    expect((await call(srv.base, '/api/auth/login', { method: 'POST', body: { name: 'Lena', password: 'mein-passwort' } })).status).toBe(401);
+    expect((await call(srv.base, '/api/auth/login', { method: 'POST', body: { name: 'Lena', password: 'neues-passwort' } })).status).toBe(200);
+  });
+
+  it('altes Konto ohne Passwort (nur Sitzungstoken) bleibt nutzbar und kann ein Passwort nachtragen', async () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const token = 'alte-sitzung-token';
+    const state = (await createPlayer(srv.base, 'Temporär')).state;
+    await db.query('insert into players (id, name, is_bot, session_token, cash, day, level, state, stock) values ($1, $2, false, $3, $4, $5, 1, $6::jsonb, $7::jsonb)', [
+      id,
+      'Altkonto',
+      token,
+      state.cash,
+      state.day,
+      JSON.stringify({ ...state, playerName: 'Altkonto' }),
+      '{}',
+    ]);
+    const auth = { 'x-player-id': id, 'x-player-token': token };
+    const session = await call<any>(srv.base, '/api/session', { method: 'POST', body: { playerId: id, token } });
+    expect(session.status).toBe(200);
+    expect((await act(srv.base, auth, { type: 'doJob', jobId: 'sales', mode: 'safe' })).status).toBe(200);
+    // Ohne Passwort ist eine Anmeldung über den Namen noch nicht möglich.
+    expect((await call(srv.base, '/api/auth/login', { method: 'POST', body: { name: 'Altkonto', password: 'irgendwas' } })).status).toBe(401);
+    // Eingeloggte Sitzung setzt ein Passwort.
+    const set = await call<any>(srv.base, '/api/player/password', { method: 'POST', headers: auth, body: { newPassword: 'nachgetragen' } });
+    expect(set.status).toBe(200);
+    const login = await call<any>(srv.base, '/api/auth/login', { method: 'POST', body: { name: 'Altkonto', password: 'nachgetragen' } });
+    expect(login.status).toBe(200);
+    expect(login.data.playerId).toBe(id);
+    expect(login.data.state.jobsDone).toBe(1);
   });
 
   it('ein Spieltag des Spielers läuft über echte HTTP-Aufrufe und wird gespeichert', async () => {

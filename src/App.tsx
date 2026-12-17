@@ -7,6 +7,7 @@ import {
   fetchWorld,
   importText,
   loadStoredSession,
+  loginPlayer,
   resetPlayer,
   resumeSession,
   sendAction,
@@ -44,6 +45,8 @@ export default function App() {
   const [world, setWorld] = useState<WorldSnapshot | null>(null);
   const [stock, setStock] = useState<MarketStock>({});
   const [nameDraft, setNameDraft] = useState('');
+  const [passwordDraft, setPasswordDraft] = useState('');
+  const [authMode, setAuthMode] = useState<'register' | 'login'>('register');
   const [starting, setStarting] = useState(false);
   const [tab, setTab] = useState<Tab>('overview');
   const [report, setReport] = useState<DayReport | null>(null);
@@ -117,18 +120,44 @@ export default function App() {
   }, [tab, session, refreshWorld]);
 
   const handleStart = async () => {
+    if (starting) return;
     setStarting(true);
     setBootError(null);
     try {
-      const created = await createPlayer(nameDraft.trim());
-      const nextSession: Session = { playerId: created.playerId, token: created.token, playerName: created.playerName };
-      applyResponse(created.response, nextSession);
+      if (authMode === 'login') {
+        if (!nameDraft.trim()) {
+          setBootError('Bitte deinen Namen eingeben.');
+          return;
+        }
+        const loggedIn = await loginPlayer(nameDraft.trim(), passwordDraft);
+        const nextSession: Session = { playerId: loggedIn.playerId, token: loggedIn.token, playerName: loggedIn.playerName };
+        applyResponse(loggedIn.response, nextSession);
+      } else {
+        const created = await createPlayer(nameDraft.trim(), passwordDraft);
+        const nextSession: Session = { playerId: created.playerId, token: created.token, playerName: created.playerName };
+        applyResponse(created.response, nextSession);
+      }
+      setPasswordDraft('');
       setTab('overview');
     } catch (error) {
       setBootError(error instanceof Error ? error.message : 'Start hat nicht geklappt.');
     } finally {
       setStarting(false);
     }
+  };
+
+  const handleLogout = () => {
+    storeSession(null);
+    setSession(null);
+    setState(null);
+    setWorld(null);
+    setStock({});
+    setReport(null);
+    setOffline(null);
+    setToast(null);
+    setTransfer(null);
+    setAuthMode('login');
+    setPasswordDraft('');
   };
 
   const act: Act = (action: PlayerAction) => {
@@ -241,28 +270,60 @@ export default function App() {
             </div>
             <p className="muted">
               Du spielst zusammen mit fünf Bots in einer geteilten Welt. Sie arbeiten Aufträge, eröffnen Betriebe und
-              handeln mit dir auf dem Marktplatz. Wähle einen Namen für dein Konto auf diesem Server.
+              handeln mit dir auf dem Marktplatz. Lege ein Konto mit Name und Passwort an oder melde dich an.
             </p>
+            <div className="auth-switch">
+              <button
+                className={`link-btn ${authMode === 'register' ? 'auth-active' : ''}`}
+                onClick={() => {
+                  setAuthMode('register');
+                  setBootError(null);
+                }}
+              >
+                Neues Konto
+              </button>
+              <span className="muted small">·</span>
+              <button
+                className={`link-btn ${authMode === 'login' ? 'auth-active' : ''}`}
+                onClick={() => {
+                  setAuthMode('login');
+                  setBootError(null);
+                }}
+              >
+                Anmelden
+              </button>
+            </div>
             <div className="start-row">
               <input
                 className="welt-input"
                 value={nameDraft}
                 onChange={(e) => setNameDraft(e.target.value)}
+                placeholder={authMode === 'register' ? 'Dein Name (leer = automatisch)' : 'Dein Name'}
+                aria-label="Spielername"
+                maxLength={24}
+                autoComplete="username"
+              />
+              <input
+                className="welt-input"
+                type="password"
+                value={passwordDraft}
+                onChange={(e) => setPasswordDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !starting) void handleStart();
                 }}
-                placeholder="Dein Name (leer = automatisch)"
-                aria-label="Spielername"
-                maxLength={24}
+                placeholder={authMode === 'register' ? 'Passwort (mind. 4 Zeichen)' : 'Passwort'}
+                aria-label="Passwort"
+                maxLength={100}
+                autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
               />
               <button className="btn btn-primary" disabled={starting} onClick={() => void handleStart()}>
-                {starting ? 'Startet …' : 'Spiel starten'}
+                {starting ? 'Bitte warten …' : authMode === 'register' ? 'Spiel starten' : 'Anmelden'}
               </button>
             </div>
             {bootError && <div className="inline-error small">{bootError}</div>}
             <p className="muted small">
-              Dein Fortschritt liegt auf dem Server und bleibt nach einem Neustart erhalten. Der Spielstand nur in
-              diesem Browser ist nicht mehr nötig.
+              Dein Fortschritt liegt auf dem Server und bleibt nach einem Neustart erhalten. Dein Passwort schützt deinen
+              Namen: Nur wer es kennt, kann weiterspielen.
             </p>
           </section>
         </main>
@@ -448,6 +509,8 @@ export default function App() {
             <button className="link-btn" onClick={() => void openTransfer('import')}>Importieren</button>
             {' '}
             <button className="link-btn" onClick={() => void handleReset()}>Neu starten</button>
+            {' '}
+            <button className="link-btn" onClick={handleLogout}>Abmelden</button>
           </span>
         </footer>
       </main>

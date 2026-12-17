@@ -16,6 +16,14 @@ npm run dev      # http://localhost:3000 (App), http://localhost:8787 (API)
 - Gehostet: `DATABASE_URL=postgresql://…` setzen, dann `npm run db:migrate` und `npm run server`.
 - Zurücksetzen der lokalen Datenbank: Ordner `.data` löschen und Server neu starten.
 
+## Anmeldung
+
+- Neues Konto: Startbildschirm, Modus „Neues Konto“, Name + Passwort (mind. 4 Zeichen).
+- Wieder rein: Modus „Anmelden“, Name + Passwort. Falsche Eingaben ergeben „Name oder Passwort ist falsch.“
+- Abmelden über den Link „Abmelden“ unten auf der Seite.
+- Passwörter stehen nie im Klartext in der Datenbank (scrypt + Salt).
+- Alte Konten ohne Passwort funktionieren mit ihrer bestehenden Sitzung weiter und können per `POST /api/player/password` ein Passwort nachtragen.
+
 ## Admin
 
 - Admin-Schlüssel lokal: `ladenreich-admin` (ändern mit `ADMIN_KEY`).

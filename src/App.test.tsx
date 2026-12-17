@@ -47,11 +47,11 @@ afterEach(async () => {
   await db.close();
 });
 
-async function registerPlayer(name: string, patch: Partial<GameState> = {}) {
+async function registerPlayer(name: string, patch: Partial<GameState> = {}, password = 'test-passwort') {
   const res = await realFetch(`${baseUrl}/api/players`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, password }),
   });
   const data = (await res.json()) as { playerId: string; token: string; playerName: string; state: GameState };
   if (Object.keys(patch).length > 0) {
@@ -76,6 +76,7 @@ describe('App gegen echten Server und echte Datenbank', () => {
     render(<App />);
     const startBtn = (await screen.findByRole('button', { name: 'Spiel starten' })) as HTMLButtonElement;
     fireEvent.change(screen.getByLabelText('Spielername'), { target: { value: 'Lena Test' } });
+    fireEvent.change(screen.getByLabelText('Passwort'), { target: { value: 'mein-passwort' } });
     fireEvent.click(startBtn);
 
     expect(await screen.findByText('Erste Schritte')).toBeTruthy();
@@ -218,6 +219,32 @@ describe('App gegen echten Server und echte Datenbank', () => {
     render(<App />);
     expect(await screen.findByText('Prototyp 0.4 · Emil')).toBeTruthy();
     expect(screen.getByText('777,00 €')).toBeTruthy();
+  });
+
+  it('Anmeldung mit Name und Passwort: falsches Passwort zeigt Fehler, richtiges Passwort öffnet das Konto, Abmelden sperrt es', async () => {
+    const player = await registerPlayer('Frida', { onboardingStep: 5, day: 4, cash: 555 }, 'frida-geheim');
+    localStorage.clear();
+    render(<App />);
+
+    // Auf „Anmelden“ umschalten.
+    fireEvent.click(await screen.findByRole('button', { name: 'Anmelden' }));
+    fireEvent.change(screen.getByLabelText('Spielername'), { target: { value: 'Frida' } });
+    fireEvent.change(screen.getByLabelText('Passwort'), { target: { value: 'falsch' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Anmelden' }).find((b) => b.className.includes('btn-primary'))!);
+    expect(await screen.findByText('Name oder Passwort ist falsch.')).toBeTruthy();
+    expect(screen.queryByText(/Prototyp 0.4 · Frida/)).toBeNull();
+
+    // Richtiges Passwort.
+    fireEvent.change(screen.getByLabelText('Passwort'), { target: { value: 'frida-geheim' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Anmelden' }).find((b) => b.className.includes('btn-primary'))!);
+    expect(await screen.findByText('Prototyp 0.4 · Frida')).toBeTruthy();
+    expect(screen.getByText('555,00 €')).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem('ladenreich-mmo-session-v1') ?? '{}').playerId).toBe(player.playerId);
+
+    // Abmelden löscht die Sitzung und zeigt wieder den Startbildschirm im Anmeldemodus.
+    fireEvent.click(screen.getByRole('button', { name: 'Abmelden' }));
+    expect(await screen.findByText(/Lege ein Konto mit Name und Passwort an/)).toBeTruthy();
+    expect(localStorage.getItem('ladenreich-mmo-session-v1')).toBeNull();
   });
 
   it('neues Spiel ohne Datenbank-Spielstand startet mit frischem Zustand', async () => {

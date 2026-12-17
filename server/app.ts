@@ -7,6 +7,7 @@ import { normalizeBehavior, type BotBehavior } from '../src/game/market';
 import type { DayReport, GameState } from '../src/game/types';
 import type { Db } from './db/db';
 import { repos, type PlayerRecord } from './db/repos';
+import { hashPassword, passwordProblem, verifyAgainstDummy, verifyPassword } from './auth';
 import { MarketService, ServiceError } from './marketService';
 import { runAdminBotAction, seedBots, setBotCash, tickBots, type AdminBotAction, type BotContext } from './bots';
 import { buildWorldSnapshot, WORLD_DAY_MS } from './world';
@@ -135,15 +136,41 @@ export function createApp(deps: AppDeps): App {
       const r = repos(db);
       let name = typeof body.name === 'string' ? body.name.trim().slice(0, 24) : '';
       if (!name) name = `Spieler ${Math.floor(1000 + rng() * 9000)}`;
-      if (await r.players.findByName(name)) throw new ServiceError('Dieser Name ist schon vergeben. Bitte einen anderen wählen.', 409);
+      const pwError = passwordProblem(body.password);
+      if (pwError) throw new ServiceError(pwError, 400);
+      const password = body.password as string;
+      if (await r.players.findByName(name)) {
+        throw new ServiceError('Dieser Name ist schon vergeben. Bitte melde dich an oder wähle einen anderen Namen.', 409);
+      }
       const id = (deps.makeId ?? randomUUID)();
       const token = (deps.makeId ?? randomUUID)() + '-' + (deps.makeId ?? randomUUID)();
       const wn = await worldNow();
       const state = createInitialState(wn, name);
-      await r.players.create({ id, name, isBot: false, token, state, stock: {} });
+      await r.players.create({ id, name, isBot: false, token, passwordHash: hashPassword(password), state, stock: {} });
       await r.log.add(id, 'player.create', { name });
       const snap = await snapshot(id);
       json(res, 201, { playerId: id, token, playerName: name, state, offlineReports: [], ...snap });
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/auth/login') {
+      const body = await readJson(req);
+      const r = repos(db);
+      const name = typeof body.name === 'string' ? body.name.trim().slice(0, 24) : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      const player = name ? await r.players.findByName(name) : null;
+      const valid = player && !player.isBot && verifyPassword(password, player.passwordHash);
+      if (!valid) {
+        verifyAgainstDummy(password);
+        throw new ServiceError('Name oder Passwort ist falsch.', 401);
+      }
+      const found = player as PlayerRecord;
+      if (!found.token) throw new ServiceError('Für dieses Konto gibt es keine Sitzung. Bitte neu anlegen.', 401);
+      const wn = await worldNow();
+      const { state, reports } = await advancePlayer(found, wn);
+      await r.log.add(found.id, 'player.login', { name: found.name });
+      const snap = await snapshot(found.id);
+      json(res, 200, { playerId: found.id, token: found.token, playerName: found.name, state, offlineReports: reports, ...snap });
       return;
     }
 
@@ -156,6 +183,23 @@ export function createApp(deps: AppDeps): App {
       const { state, reports } = await advancePlayer(player, wn);
       const snap = await snapshot(player.id);
       json(res, 200, { playerId: player.id, token: player.token, playerName: player.name, state, offlineReports: reports, ...snap });
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/player/password') {
+      const player = await authPlayer(req);
+      const body = await readJson(req);
+      const pwError = passwordProblem(body.newPassword);
+      if (pwError) throw new ServiceError(pwError, 400);
+      if (player.passwordHash) {
+        const current = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+        if (!verifyPassword(current, player.passwordHash)) {
+          throw new ServiceError('Das aktuelle Passwort ist falsch.', 403);
+        }
+      }
+      await repos(db).players.setPasswordHash(player.id, hashPassword(body.newPassword as string));
+      await repos(db).log.add(player.id, 'player.password', {});
+      json(res, 200, { ok: true });
       return;
     }
 

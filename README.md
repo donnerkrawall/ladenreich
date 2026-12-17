@@ -14,7 +14,7 @@ npm run db:migrate   # Datenbank anlegen und Migrationen anwenden (passiert beim
 npm run dev          # startet Server (Port 8787) und App (Port 3000) zusammen
 ```
 
-Dann im Browser öffnen: **http://localhost:3000**. Beim ersten Start fragt die App nach einem Spielernamen und legt den Spieler auf dem Server an. Fünf Bots spielen von Anfang an mit.
+Dann im Browser öffnen: **http://localhost:3000**. Beim ersten Start legst du mit Name und Passwort ein Konto auf dem Server an. Mit „Anmelden“ kommst du von jedem Browser aus wieder an dein Konto. Fünf Bots spielen von Anfang an mit.
 
 Getrennt starten geht auch:
 
@@ -30,7 +30,7 @@ Der Spielstand liegt in der Datenbank (`.data/pglite`) und bleibt nach einem Ser
 ### Testen
 
 ```bash
-npm test             # 101 Tests, u. a. echte Datenbank, echte HTTP-Aufrufe, Bots über mehrere Tage, Neustart-Test
+npm test             # 104 Tests, u. a. echte Datenbank, echte HTTP-Aufrufe, Bots über mehrere Tage, Neustart-Test
 npm run typecheck    # Typprüfung (Oberfläche + Server)
 npm run build        # Typprüfung und Produktions-Build
 ```
@@ -61,18 +61,18 @@ Server (Node, server/)
         ├─ db.ts        Db-Schnittstelle + Treiber PGlite / pg
         ├─ migrate.ts   Migrationen aus migrations/*.sql
         ├─ repos.ts     Datenzugriff (nur SQL, keine Spiellogik)
-        └─ migrations/001_init.sql
+        └─ migrations/001_init.sql, 002_player_password.sql
    ▼
 PostgreSQL (lokal PGlite, gehostet z. B. Supabase)
 ```
 
 Die Spiellogik bleibt in `src/game/` (reine Funktionen, von Server und Tests genutzt). Der Browser rechnet nichts mehr am Spielstand: Er schickt Aktionen wie `doJob`, `setPrice`, `openShop`, `endDay` an `POST /api/player/action`, der Server führt sie mit der Engine aus und speichert das Ergebnis.
 
-### Datenbankschema (Migration `001_init.sql`)
+### Datenbankschema (Migrationen `001_init.sql`, `002_player_password.sql`)
 
 | Tabelle | Inhalt |
 |---|---|
-| `players` | ein Spieler oder Bot: Name, `is_bot`, Sitzungstoken, gespiegelte Spalten `cash`, `day`, `level`, kompletter `state` (JSONB), `stock` (JSONB-Handelslager) |
+| `players` | ein Spieler oder Bot: Name, `is_bot`, Sitzungstoken, `password_hash` (scrypt mit Salt, nur für Menschen), gespiegelte Spalten `cash`, `day`, `level`, kompletter `state` (JSONB), `stock` (JSONB-Handelslager) |
 | `bot_configs` | Bot-Steuerung: `enabled`, `behavior` (JSONB: Preisverhalten, Handelsfreude, Arbeitsfleiß), `last_produced_day` |
 | `market_listings` | Angebote auf dem Spielermarkt (Verkäufer, Produkt, Menge, Stückpreis) |
 | `market_trades` | jeder Marktkauf mit Käufer, Verkäufer, Menge, Preis, Summe, Welt-Tag |
@@ -99,8 +99,10 @@ Fünf Bots starten wie ein Mensch mit 300 €, Level 1 und nutzen dieselben Engi
 
 | Route | Zweck |
 |---|---|
-| `POST /api/players` `{name}` | Spieler anlegen (Antwort enthält `playerId` und `token`) |
+| `POST /api/players` `{name, password}` | Konto anlegen (Passwort mind. 4 Zeichen; Antwort enthält `playerId` und `token`) |
+| `POST /api/auth/login` `{name, password}` | Anmelden mit Name und Passwort (Antwort wie `/api/players` inkl. `token`) |
 | `POST /api/session` `{playerId, token}` | Sitzung fortsetzen, verpasste Tage nachholen |
+| `POST /api/player/password` `{currentPassword?, newPassword}` | Passwort ändern (bei alten Konten ohne Passwort ohne `currentPassword`) |
 | `POST /api/player/action` `{action}` | Spieleraktion ausführen (Header `x-player-id`, `x-player-token`) |
 | `GET /api/player/export`, `POST /api/player/import`, `POST /api/player/reset` | Export/Import/Neustart über den Server |
 | `GET /api/world` | Spielerliste, Bots, Angebote, Geschäfte, Protokoll |
@@ -121,7 +123,8 @@ Marktregeln: höchstens 4 Angebote je Spieler, 1–50 Stück pro Angebot, Preis 
 
 ## Grenzen der Demo
 
-- Noch keine echten Mitspieler: Registrierung ist ein Name plus Sitzungstoken im Browser, kein Passwort. Der Token ist die Anmeldung – nicht weitergeben.
+- Noch keine echten Mitspieler außer den Bots. Die Anmeldung ist einfach: Name plus Passwort, gehasht mit scrypt und Salt. Kein E-Mail-Reset, keine Zwei-Faktor-Anmeldung, kein Rate-Limit.
+- Bestehende Sitzungen (Token im Browser) bleiben gültig. Alte Konten ohne Passwort können in ihrer laufenden Sitzung über `POST /api/player/password` ein Passwort nachtragen.
 - Bots sind Spieler mit Flag `is_bot`; sie laufen nur, solange der Server läuft.
 - Kein Kampf, kein PvP außer Markt und Preiswettbewerb. Lieferketten und Meisterwege sind offen.
 

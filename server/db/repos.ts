@@ -11,6 +11,7 @@ export interface PlayerRecord {
   name: string;
   isBot: boolean;
   token: string | null;
+  passwordHash: string | null;
   state: GameState;
   stock: MarketStock;
 }
@@ -68,6 +69,18 @@ function mapListing(row: Record<string, unknown>): MarketListing {
   };
 }
 
+function mapPlayerRow(row: Record<string, unknown>): PlayerRecord {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    isBot: row.is_bot === true,
+    token: row.session_token === null || row.session_token === undefined ? null : String(row.session_token),
+    passwordHash: row.password_hash === null || row.password_hash === undefined ? null : String(row.password_hash),
+    state: parseJson<GameState>(row.state, {} as GameState),
+    stock: normalizeStock(parseJson<unknown>(row.stock, {})),
+  };
+}
+
 function mapTrade(row: Record<string, unknown>): MarketTrade {
   return {
     id: String(row.id),
@@ -93,51 +106,41 @@ export class PlayerRepo {
     name: string;
     isBot: boolean;
     token: string | null;
+    passwordHash?: string | null;
     state: GameState;
     stock?: MarketStock;
   }): Promise<PlayerRecord> {
     const state = input.state;
     const stock = input.stock ?? {};
+    const passwordHash = input.passwordHash ?? null;
     await this.db.query(
-      `insert into players (id, name, is_bot, session_token, cash, day, level, state, stock)
-       values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb)`,
-      [input.id, input.name, input.isBot, input.token, state.cash, state.day, levelFromXp(state.xp), JSON.stringify(state), JSON.stringify(stock)],
+      `insert into players (id, name, is_bot, session_token, password_hash, cash, day, level, state, stock)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb)`,
+      [input.id, input.name, input.isBot, input.token, passwordHash, state.cash, state.day, levelFromXp(state.xp), JSON.stringify(state), JSON.stringify(stock)],
     );
-    return { id: input.id, name: input.name, isBot: input.isBot, token: input.token, state, stock };
+    return { id: input.id, name: input.name, isBot: input.isBot, token: input.token, passwordHash, state, stock };
   }
 
   async findById(id: string): Promise<PlayerRecord | null> {
     const res = await this.db.query<Record<string, unknown>>(
-      'select id, name, is_bot, session_token, state, stock from players where id = $1',
+      'select id, name, is_bot, session_token, password_hash, state, stock from players where id = $1',
       [id],
     );
     const row = res.rows[0];
-    if (!row) return null;
-    return {
-      id: String(row.id),
-      name: String(row.name),
-      isBot: row.is_bot === true,
-      token: row.session_token === null ? null : String(row.session_token),
-      state: parseJson<GameState>(row.state, {} as GameState),
-      stock: normalizeStock(parseJson<unknown>(row.stock, {})),
-    };
+    return row ? mapPlayerRow(row) : null;
   }
 
   async findByName(name: string): Promise<PlayerRecord | null> {
     const res = await this.db.query<Record<string, unknown>>(
-      'select id, name, is_bot, session_token, state, stock from players where name = $1',
+      'select id, name, is_bot, session_token, password_hash, state, stock from players where name = $1',
       [name],
     );
     const row = res.rows[0];
-    if (!row) return null;
-    return {
-      id: String(row.id),
-      name: String(row.name),
-      isBot: row.is_bot === true,
-      token: row.session_token === null ? null : String(row.session_token),
-      state: parseJson<GameState>(row.state, {} as GameState),
-      stock: normalizeStock(parseJson<unknown>(row.stock, {})),
-    };
+    return row ? mapPlayerRow(row) : null;
+  }
+
+  async setPasswordHash(id: string, passwordHash: string): Promise<void> {
+    await this.db.query('update players set password_hash = $2, updated_at = now() where id = $1', [id, passwordHash]);
   }
 
   async list(): Promise<PlayerSummary[]> {

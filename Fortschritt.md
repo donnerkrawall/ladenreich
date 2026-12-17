@@ -1,5 +1,26 @@
 # Fortschritt
 
+## Runde 6 (Anmeldung mit Passwort)
+
+### Auftrag
+
+Einfache echte Anmeldung mit Passwort für Spieler, damit niemand fremde Namen übernehmen kann. Bestehende Sitzung und alle Tests sollen weiter funktionieren.
+
+### Was fertig ist
+
+- Migration `server/db/migrations/002_player_password.sql` ergänzt `players.password_hash` (nullable; Bots und alte Konten haben `null`).
+- `server/auth.ts`: `hashPassword` / `verifyPassword` mit scrypt und zufälligem Salt je Konto, Prüfung mit `timingSafeEqual`, Passwortregel 4–100 Zeichen, Dummy-Hash gegen Zeitunterschiede bei unbekanntem Namen.
+- Routen in `server/app.ts`: `POST /api/players {name, password}` verlangt jetzt ein Passwort; `POST /api/auth/login {name, password}` meldet an (falsch → 401 „Name oder Passwort ist falsch.“, Bots abgelehnt); `POST /api/player/password` ändert das Passwort (bei alten Konten ohne Passwort ohne altes Passwort). Der alte Token bleibt gültig, bestehende Sitzungen in `localStorage` funktionieren weiter.
+- Startbildschirm in `src/App.tsx`: Umschalter „Neues Konto“ / „Anmelden“, Felder Name und Passwort, Knopf „Spiel starten“ bzw. „Anmelden“; im Footer „Abmelden“ (löscht die Sitzung im Browser).
+- Tests: `server/helpers.test.ts` um Anmeldung (Hash nicht im Klartext, falsches Passwort, unbekannter Name, Bot-Login, alter Token, Login nach Spielzug, Passwort ändern) und Altkonto ohne Passwort erweitert; `src/App.test.tsx` um Anmeldung mit falschem und richtigem Passwort und Abmelden. **104 Tests bestanden**, `tsc` grün.
+- Doku: README, dieses Dokument, `docs/DESIGN-DOKUMENT.md`, `docs/BETRIEB.md`, `agent.md`.
+
+### Was ehrlich offen ist
+
+- Kein E-Mail-Reset und kein Rate-Limit gegen Passwortraten. Für öffentlichen Betrieb mit echten Spielern wäre das der nächste Schritt.
+
+---
+
 ## Runde 5 (MMO-Umbau) – v0.4, aufgebaut auf v0.3
 
 ### Auftrag
@@ -57,7 +78,7 @@ Alles als MMO mit Server und Datenbank bauen, 5 steuerbare Bots, lokale Datenban
 
 ### Wie man es startet und testet
 
-Siehe README: `npm install`, `npm run db:migrate`, `npm run dev`, Browser auf http://localhost:3000. Tests: `npm test` (101 Tests, frische Datenbank je Testdatei). Admin-Schlüssel lokal: `ladenreich-admin`.
+Siehe README: `npm install`, `npm run db:migrate`, `npm run dev`, Browser auf http://localhost:3000. Tests: `npm test` (104 Tests, frische Datenbank je Testdatei). Admin-Schlüssel lokal: `ladenreich-admin`.
 
 ---
 

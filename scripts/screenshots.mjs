@@ -18,6 +18,7 @@ await page.reload({ waitUntil: 'networkidle' });
 
 // 1) Startbildschirm: neuen Spieler auf dem Server anlegen.
 await page.getByLabel('Spielername').fill('Chef');
+await page.getByLabel('Passwort').fill('screenshot-passwort');
 await page.getByRole('button', { name: 'Spiel starten' }).click();
 await page.waitForSelector('.hint-text');
 await page.screenshot({ path: `${OUT}/uebersicht-desktop.png`, fullPage: true });

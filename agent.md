@@ -56,11 +56,12 @@ Workflows:
 
 ## Stand
 
-- `server/app.ts` Routen: `/api/health`, `/api/players`, `/api/session`, `/api/player/{action,export,import,reset}`, `/api/world`, `/api/market/listings[/:id[/buy]]`, `/api/admin/{bots,bots/:id,bots/:id/action,tick,advance}`.
+- `server/app.ts` Routen: `/api/health`, `/api/players`, `/api/auth/login`, `/api/session`, `/api/player/{action,password,export,import,reset}`, `/api/world`, `/api/market/listings[/:id[/buy]]`, `/api/admin/{bots,bots/:id,bots/:id/action,tick,advance}`.
+- `server/auth.ts`: Passwort-Hash (scrypt + Salt), Prüfung, Regel 4–100 Zeichen. `players.password_hash` aus Migration `002_player_password.sql`.
 - `server/bots.ts`: `BOT_SEEDS` (5 Profile), `seedBots`, `tickBots`, `runAdminBotAction`, `setBotCash`; Produktion/Angebot einmal pro Spieltag, Käufe max. 3 je Tick, je Produkt einmal.
 - `server/marketService.ts`: `createListing`, `cancelListing`, `buyListing` (Transaktion, `for update`, Komplettverkauf → `listing_id = null`).
 - `src/game/actions.ts`: 24 `PlayerAction`-Typen, `applyPlayerAction(state, action, now, rng)`.
 - `src/game/market.ts`: `MARKET`-Regeln, `marketTargetPrice`, `botBuyLimit`, `validateListingInput`, `normalizeStock`, `normalizeBehavior`.
 - `src/components/WeltPanel.tsx`: Spielerliste, Markt, Lager, Verkaufen, Geschäfte, Admin-Panel.
-- Tests: 101 (Engine 50, Balance 14, Runde 3 13, Runde 4 5, Runde 5 6, Server 6, App 7).
-- Offen: echte Anmeldung, Bot-Feinschliff (Kassenreserve, Rösterei), Markt-Ware in Betrieben, Werkzeuge/Meisterwege, D1, E1, Lieferketten.
+- Tests: 104 (Engine 50, Balance 14, Runde 3 13, Runde 4 5, Runde 5 6, Server 8, App 8).
+- Offen: E-Mail-Reset und Rate-Limit, Bot-Feinschliff (Kassenreserve, Rösterei), Markt-Ware in Betrieben, Werkzeuge/Meisterwege, D1, E1, Lieferketten.
