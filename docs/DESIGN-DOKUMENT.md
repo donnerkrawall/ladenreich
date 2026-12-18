@@ -101,11 +101,25 @@ Produkte (Einkauf / Basis / Beliebtheit): Kaffee 1,55 / 3,80 / 1,2; Gebäck 1,05
 
 **Balance-Messwerte (Tag 1–3, unverändert):** Kramstand Wochenmarkt Tipp 111,64 €/Tag; Kramstand Wochenmarkt Referenz 77,79 €/Tag; Laden Altstadtgasse 308,27 €/Tag. Die 30-Tage-Simulation läuft durch.
 
+## 6b. Zentrale, Fähigkeiten und Appartement (Runde 9)
+
+- **Zentrale als Homepage:** Der Tab `overview` heißt „Zentrale“ und ist die erste Ansicht. Aufbau: Erste Schritte (wenn aktiv), Nächster Schritt, dann ein Raster mit **Firmenzentrale (HQ)**, **Appartement**, **Ladenstraße** (eigene Betriebe nach Standort gruppiert, mit Miete, Prognose, Auslastung, Zufriedenheit, Personal) und **Lager** (Handelsware mit Menge und Einkaufswert), darunter Stadtpuls, Wochenprojekt, Letzte Abrechnung und Fortschritt.
+- **Gestaltung:** schlichter, klarer Sim-Companies-Stil: weiße Flächen mit dünnen Rahmen, keine Schatten oder Verläufe, Zahlen rechtsbündig/tabellarisch, ein Akzent (`#1f5c3f`) nur für Aktionen und Markierungen. Die Ladenstraße ist das einzige gestalterische Merkmal: Betriebe stehen als Einheiten mit grüner Schildkante an ihrem Standort. Mobil einspaltig ohne Überlauf (390 px).
+- **Fähigkeiten:** `stats` (Verkauf, Handwerk, Logistik, Finanzen; 1–10, Start 1) und `training` (0–5, 6 Punkte je Fähigkeitspunkt). Wirkung je Punkt über 1: 2 %.
+  - Verkauf: `Anziehung += 0.02 × (Verkauf − 1)` (erhöht Nachfrage und Zufriedenheit).
+  - Logistik: `Kapazität ×= 1 + 0.02 × (Logistik − 1)`.
+  - Handwerk: Faktor `1 − 0.02 × (Handwerk − 1)` auf Aufmachung und Umbau (zusätzlich zu Werkzeugen).
+  - Finanzen: Faktor `1 − 0.02 × (Finanzen − 1)` auf Miete, Löhne und Unterhalt.
+- **Eigene Firmenarbeit** (`workInCompany`): braucht mindestens einen Betrieb, kostet 1 Fokus, gibt +4 XP und je +2 Training auf Verkauf und Logistik, zählt `companyShifts` und setzt `lastWork` für die Rückmeldung in der Zentrale.
+- **Appartement:** `apartment.level` (1–3, Ausbau 400 €/900 €, Plätze 2/3/4) und `apartment.staff` (Name, Fähigkeit, Stufe). Personalstufen: Aushilfe (50 €, 12 €/Tag, +1 Training/Tag), Trainer:in (140 €, 26 €/Tag, +2), Profi-Coach (320 €, 44 €/Tag, +3). Beim Tagesabschluss wird der Lohn von Umsatz/Gewinn abgezogen und das Training ausgeführt; Aufstiege stehen in `DayReport.statGains`, Löhne in `DayReport.apartmentWages`. Offline-Tage trainieren weiter und kosten Lohn.
+- **Datenhaltung:** Alle neuen Felder liegen im JSONB-Spielstand (`players.state`), keine neue Tabelle oder Migration nötig. `normalizeState` ergänzt alte Spielstände mit Startwerten und begrenzt fehlerhafte Werte (Fähigkeiten 1–10, Training 0–5, Appartement-Stufe 1–3, ungültiges Personal wird verworfen).
+
 ## 7. Tests und CI
 
 - `server/helpers.test.ts`: frische PGlite-Datenbank (`memory://`) je Test, Migrationen, `createApp`, `listen(0)`, echte `fetch`-Aufrufe; Spieltag, Bots über mehrere Tage, Markthandel, Admin, Neustart mit Datei-Datenbank in Temp-Ordner.
-- `src/App.test.tsx`: echte Oberfläche im jsdom, relative `/api`-Aufrufe auf den Testserver umgeleitet; Start, Spieltag, Live-Vorschau, Werkzeug, Welt-Tab/Admin/Marktkauf, Sitzung fortsetzen.
-- `src/game/*.test.ts`: Engine-, Balance- und Runden-Tests (reine Funktionen, weiter gültig).
+- `src/App.test.tsx`: echte Oberfläche im jsdom, relative `/api`-Aufrufe auf den Testserver umgeleitet; Start, Spieltag, Live-Vorschau, Werkzeug, Zentrale mit Firmenarbeit und Appartement-Personal, Welt-Tab/Admin/Marktkauf, Sitzung fortsetzen.
+- `src/game/*.test.ts`: Engine-, Balance- und Runden-Tests (reine Funktionen, weiter gültig), neu `home.test.ts` für Fähigkeiten, Firmenarbeit, Appartement und alte Spielstände. Insgesamt 121 Tests.
+- `server/helpers.test.ts`: zusätzlich Firmenarbeit und Appartement-Personal über echte HTTP-Aufrufe inkl. Prüfung in der Datenbank.
 - CI: `screenshots.yml` baut, startet Server (PGDATA in `/tmp`) + `vite preview`, nimmt Screenshots inkl. Welt-Tab und Mobilansichten auf. `lockfile.yml` hält das Lockfile aktuell.
 
 ## 8. Entscheidungen und Abweichungen

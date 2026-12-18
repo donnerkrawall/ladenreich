@@ -353,6 +353,69 @@ describe('MMO-Server mit echter Datenbank (PGlite/Postgres)', () => {
     expect(gone.status).toBe(404);
   });
 
+  it('eigene Firma: im Unternehmen arbeiten und Appartement-Personal über echte HTTP-Aufrufe und Datenbank', async () => {
+    const player = await createPlayer(srv.base, 'Gründer');
+    const rec = (await repos(db).players.findById(player.id))!;
+    await repos(db).players.saveState(player.id, { ...rec.state, cash: 3000 });
+
+    // Ohne Betrieb klappt keine Firmenarbeit.
+    const noShop = await act(srv.base, player.auth, { type: 'workInCompany' });
+    expect(noShop.status).toBe(400);
+    expect(noShop.data.error).toMatch(/eigenen Betrieb/);
+
+    const opened = await act(srv.base, player.auth, { type: 'openShop', shopType: 'cart', locationId: 'markt' });
+    expect(opened.status).toBe(200);
+    expect(opened.data.state.shops).toHaveLength(1);
+
+    // Dreimal arbeiten: Fokus 4 → 1, Verkauf und Logistik steigen auf 2.
+    for (let i = 0; i < 3; i++) {
+      const worked = await act(srv.base, player.auth, { type: 'workInCompany' });
+      expect(worked.status).toBe(200);
+    }
+    const afterWork = (await call<any>(srv.base, '/api/session', { method: 'POST', body: { playerId: player.id, token: player.token } }));
+    expect(afterWork.data.state.focus).toBe(1);
+    expect(afterWork.data.state.stats.sales).toBe(2);
+    expect(afterWork.data.state.stats.logistics).toBe(2);
+    expect(afterWork.data.state.companyShifts).toBe(3);
+    expect(afterWork.data.state.lastWork.statGains.length).toBe(2);
+
+    // Appartement-Personal einstellen (Stufe 2 Verkauf) und ausbauen.
+    const hired = await act(srv.base, player.auth, { type: 'hireApartmentStaff', stat: 'sales', tier: 2 });
+    expect(hired.status).toBe(200);
+    expect(hired.data.state.apartment.staff).toHaveLength(1);
+    expect(hired.data.state.cash).toBeCloseTo(3000 - 320 - 140, 2);
+    const hired2 = await act(srv.base, player.auth, { type: 'hireApartmentStaff', stat: 'craft', tier: 1 });
+    expect(hired2.status).toBe(200);
+    const full = await act(srv.base, player.auth, { type: 'hireApartmentStaff', stat: 'finance', tier: 1 });
+    expect(full.status).toBe(400);
+    expect(full.data.error).toMatch(/Plätze/);
+    const upgraded = await act(srv.base, player.auth, { type: 'upgradeApartment' });
+    expect(upgraded.status).toBe(200);
+    expect(upgraded.data.state.apartment.level).toBe(2);
+    const hired3 = await act(srv.base, player.auth, { type: 'hireApartmentStaff', stat: 'finance', tier: 3 });
+    expect(hired3.status).toBe(200);
+    expect(hired3.data.state.apartment.staff).toHaveLength(3);
+
+    // Tag abschließen: Lohn wird abgezogen, Training läuft und steht in der Datenbank.
+    const beforeDay = hired3.data.state;
+    const dayRes = await act(srv.base, player.auth, { type: 'endDay' });
+    expect(dayRes.status).toBe(200);
+    expect(dayRes.data.report.apartmentWages).toBe(26 + 12 + 44);
+    expect(dayRes.data.state.training.sales).toBe(2);
+    expect(dayRes.data.state.training.craft).toBe(1);
+    expect(dayRes.data.state.training.finance).toBe(3);
+    expect(dayRes.data.state.cash).toBeCloseTo(beforeDay.cash + dayRes.data.report.totalProfit, 2);
+
+    const stored = (await repos(db).players.findById(player.id))!;
+    expect(stored.state.stats).toEqual(dayRes.data.state.stats);
+    expect(stored.state.apartment.staff).toHaveLength(3);
+    expect(stored.state.lastWork).toBeNull();
+    const reopened = await call<any>(srv.base, '/api/session', { method: 'POST', body: { playerId: player.id, token: player.token } });
+    expect(reopened.data.state.apartment.level).toBe(2);
+    expect(reopened.data.state.companyShifts).toBe(3);
+    expect(reopened.data.state.training.finance).toBe(3);
+  });
+
   it('Admin steuert Bots: pausieren, Geld setzen, Verhalten ändern, Aktion auslösen', async () => {
     const world0 = (await call<any>(srv.base, '/api/world')).data.world;
     const bots = world0.bots;

@@ -339,7 +339,7 @@ export default function App() {
   const onboarding = state.onboardingStep < ONBOARDING_STEPS.length ? ONBOARDING_STEPS[state.onboardingStep] : null;
 
   const tabs: { id: Tab; label: string; count?: number; highlight?: boolean }[] = [
-    { id: 'overview', label: 'Übersicht' },
+    { id: 'overview', label: 'Zentrale' },
     { id: 'shops', label: 'Betriebe', count: state.shops.length > 0 ? state.shops.length : undefined },
     { id: 'jobs', label: 'Aufträge' },
     { id: 'character', label: 'Charakter', count: state.skillPoints > 0 ? state.skillPoints : undefined, highlight: state.skillPoints > 0 },
@@ -375,6 +375,8 @@ export default function App() {
               <li><strong>Aufträge</strong> stehen auf dem Brett. Wähle sicher oder riskant. Beide Wege geben Geld und XP.</li>
               <li><strong>Betriebe</strong> verkaufen jeden Tag so viel, wie Nachfrage und Kapazität zulassen. Die Live-Vorschau zeigt vorher, was ein Regler ändert.</li>
               <li><strong>Werkzeuge</strong> kosten 1 Punkt pro Levelaufstieg. Sie ändern eine Regel, sie geben keinen Prozentbonus auf den Umsatz.</li>
+              <li><strong>Zentrale:</strong> Deine Homepage mit Firmenzentrale (HQ), Ladenstraße, Lager und Appartement. In der Zentrale arbeitest du im eigenen Unternehmen: 1 Fokus bringt XP und Training für Verkauf und Logistik.</li>
+              <li><strong>Appartement:</strong> Stelle Personal ein. Es trainiert jeden Tag eine Fähigkeit (Verkauf, Handwerk, Logistik oder Finanzen) und kostet Lohn beim Tagesabschluss. Höhere Fähigkeiten verbessern Nachfrage, Kapazität und Kosten.</li>
               <li><strong>Welt-Tab:</strong> Dort siehst du alle Spieler, den Marktplatz (Handel mit Bots und später echten Spielern) und die Bot-Steuerung für den Admin.</li>
               <li><strong>Feierabend:</strong> Jeder Tag endet mit einem Bericht. Dort wählst du ein Tagesziel für morgen.</li>
               <li>Deine Betriebe laufen weiter, wenn du nicht da bist. Maximal 7 Tage werden nachgeholt, ohne XP.</li>
@@ -478,6 +480,7 @@ export default function App() {
         {tab === 'overview' && (
           <Dashboard
             state={state}
+            stock={stock}
             hint={hint}
             onGo={setTab}
             act={act}

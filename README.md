@@ -2,7 +2,7 @@
 
 Browser-Wirtschaftssimulation als MMO: Ein Server mit PostgreSQL-Datenbank hält die Welt, der Browser ist nur die Anzeige und schickt Aktionen an den Server. Mehrere Spieler teilen sich eine Wirtschaft – aktuell fünf Bots, später echte Spieler. Handel zwischen Spielern ist das „PvP“ (wirtschaftlicher Wettbewerb, kein Kampf).
 
-**Stand:** v0.4 – MMO-Grundlage mit Server, Datenbank, 5 Bots, Spielermarkt und Admin-Steuerung (Admin-Zugang nur über Umgebungsvariablen). Die Einzelspieler-Spielregeln (Betriebe, Aufträge, Umbau, Rösterei, Werkzeuge) bleiben vollständig erhalten.
+**Stand:** v0.5 – MMO-Grundlage mit Server, Datenbank, 5 Bots, Spielermarkt, Admin-Steuerung sowie zentraler Homepage (Zentrale) mit HQ, Ladenstraße, Lager und Appartement. Neu: Fähigkeiten des Spielers, Appartement-Personal und eigene Arbeit im Unternehmen. Die Einzelspieler-Spielregeln (Betriebe, Aufträge, Umbau, Rösterei, Werkzeuge) bleiben vollständig erhalten.
 
 ## Schnellstart lokal (Windows, macOS, Linux)
 
@@ -45,7 +45,7 @@ Der Spielstand liegt in der Datenbank (`.data/pglite`) und bleibt nach einem Ser
 ### Testen
 
 ```bash
-npm test             # 104 Tests, u. a. echte Datenbank, echte HTTP-Aufrufe, Bots über mehrere Tage, Neustart-Test
+npm test             # 121 Tests, u. a. echte Datenbank, echte HTTP-Aufrufe, Bots über mehrere Tage, Neustart-Test
 npm run typecheck    # Typprüfung (Oberfläche + Server)
 npm run build        # Typprüfung und Produktions-Build
 ```
@@ -106,6 +106,26 @@ Die Spiellogik bleibt in `src/game/` (reine Funktionen, von Server und Tests gen
 | `world_state` | Weltuhr (`clock_offset_ms` für Simulations-Tage) und Tick-Zähler |
 | `schema_migrations` | angewendete Migrationen |
 
+### Zentrale (Homepage), Fähigkeiten und Appartement
+
+Die **Zentrale** ist die erste Ansicht nach dem Anmelden und zeigt die ganze Spielwelt an einem Ort:
+
+- **Firmenzentrale (HQ):** Prognose für heute, Anzahl Betriebe, Level, Gewinn gesamt und die Aktion **„Im Unternehmen arbeiten“**. Sie kostet 1 Fokus, gibt +4 XP und trainiert Verkauf (+2) und Logistik (+2). Ohne eigenen Betrieb geht sie nicht.
+- **Ladenstraße:** alle eigenen Betriebe, gruppiert nach Standort, mit Tagesprognose, Auslastung, Zufriedenheit und Personal.
+- **Lager:** Handelsware für den Markt mit Menge und Einkaufswert.
+- **Appartement:** der Spieler selbst mit vier **Fähigkeiten** (Verkauf, Handwerk, Logistik, Finanzen; je 1 bis 10), Trainingsfortschritt, Personal und Ausbau.
+
+**Fähigkeiten** verbessern die Regeln im Betrieb (je Punkt über 1 um 2 %):
+
+| Fähigkeit | Wirkung |
+|---|---|
+| Verkauf | +2 % Nachfrage und Zufriedenheit in deinen Betrieben |
+| Handwerk | Aufmachung und Umbauten kosten 2 % weniger |
+| Logistik | +2 % Kapazität in deinen Betrieben |
+| Finanzen | Miete, Löhne und Unterhalt kosten 2 % weniger |
+
+**Training:** 6 Trainingspunkte ergeben den nächsten Fähigkeitspunkt. Eigene Firmenarbeit gibt Verkauf und Logistik je +2. **Personal im Appartement** trainiert jeden Tag nach dem Tagesabschluss: Aushilfe (+1/Tag, 50 € Einstellung, 12 € Lohn), Trainer:in (+2/Tag, 140 €, 26 €), Profi-Coach (+3/Tag, 320 €, 44 €). Der Lohn wird beim Tagesabschluss von der Kasse abgezogen. Das Appartement hat auf Stufe 1 zwei Plätze und lässt sich für 400 € und 900 € auf drei Stufen mit bis zu vier Plätzen ausbauen. Fähigkeiten, Training, Appartement und Schichten liegen im Spielstand auf dem Server (JSONB in `players.state`) und überstehen Neustarts und alte Spielstände.
+
 ### Bots
 
 Fünf Bots starten wie ein Mensch mit 300 €, Level 1 und nutzen dieselben Engine-Funktionen: Aufträge erledigen, Kramstand eröffnen, Preise setzen (Tipp-Preis mal Verhalten, Konkurrenz am Standort knapp unterbieten), Personal/Aufmachung kaufen, zum Laden ausbauen, jeden Spieltag eine Charge Handelsware produzieren und auf den Markt stellen, günstige Angebote anderer Spieler kaufen. Der Server lässt sie alle 5 Sekunden einen Tick laufen; zusätzlich nach Admin-Aktionen und beim Vorspulen.
@@ -129,7 +149,7 @@ Fünf Bots starten wie ein Mensch mit 300 €, Level 1 und nutzen dieselben Engi
 | `POST /api/auth/login` `{name, password}` | Anmelden mit Name und Passwort (Antwort wie `/api/players` inkl. `token`) |
 | `POST /api/session` `{playerId, token}` | Sitzung fortsetzen, verpasste Tage nachholen |
 | `POST /api/player/password` `{currentPassword?, newPassword}` | Passwort ändern (bei alten Konten ohne Passwort ohne `currentPassword`) |
-| `POST /api/player/action` `{action}` | Spieleraktion ausführen (Header `x-player-id`, `x-player-token`) |
+| `POST /api/player/action` `{action}` | Spieleraktion ausführen (Header `x-player-id`, `x-player-token`); u. a. `workInCompany`, `hireApartmentStaff`, `fireApartmentStaff`, `upgradeApartment` |
 | `GET /api/player/export`, `POST /api/player/import`, `POST /api/player/reset` | Export/Import/Neustart über den Server |
 | `GET /api/world` | Spielerliste, Bots, Angebote, Geschäfte, Protokoll |
 | `POST /api/market/listings` `{productId, quantity, pricePerUnit}` | Ware aus dem Handelslager anbieten |
@@ -145,7 +165,8 @@ Marktregeln: höchstens 4 Angebote je Spieler, 1–50 Stück pro Angebot, Preis 
 - **Aufträge:** Fokus-Auftragsbrett, sicher oder riskant, Kontaktkarten nach zwei erfolgreichen Aufträgen derselben Art.
 - **Betriebe:** Kramstand und Laden an 10 Standorten, Kundenarten, Live-Vorschau, Umbau-Projekte mit Vorher/Nachher und Hinweis, wenn sich ein Projekt nicht lohnt, Stadtpuls, Wochenprojekt, Rösterei ab Level 4.
 - **Charakter:** Werkzeuge (Kundenblick, Sauberer Aufbau, Lieferfenster, Kassenblick) und weitere Werkzeuge (Preisblick, Werkzeugkiste) für je 1 Werkzeugpunkt.
-- **Welt (neu):** Spielerliste, Marktplatz mit Angeboten, Handelslager, eigene Angebote, letzte Geschäfte, Admin-Steuerung.
+- **Zentrale (neu):** Homepage mit Firmenzentrale (HQ), Ladenstraße (Betriebe nach Standort), Lager und Appartement mit Fähigkeiten und Personal. Eigene Arbeit im Unternehmen verbessert Verkauf und Logistik.
+- **Welt:** Spielerliste, Marktplatz mit Angeboten, Handelslager, eigene Angebote, letzte Geschäfte, Admin-Steuerung.
 - **Design:** schlicht wie bisher – eine Akzentfarbe (#1f5c3f), neutrale Flächen, keine Verläufe oder Emojis, klare Schrift, viel Weißraum, mobil 390 px.
 
 ## Grenzen der Demo

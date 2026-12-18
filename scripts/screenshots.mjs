@@ -50,6 +50,10 @@ const state = {
   skillPoints: 1,
   tools: { sales: true, craft: false, logistics: false, finance: true },
   extraTools: { marginEye: true, craftKit: false },
+  stats: { sales: 3, craft: 2, logistics: 2, finance: 1 },
+  training: { sales: 4, craft: 1, logistics: 3, finance: 0 },
+  apartment: { level: 2, staff: [{ id: 'apt-a', name: 'Lina', stat: 'sales', tier: 2 }] },
+  companyShifts: 3,
   shops: [
     {
       id: 'shop-a',
@@ -118,7 +122,7 @@ await page.screenshot({ path: `${OUT}/welt-desktop.png`, fullPage: false });
 
 // 5) Mobil 390 px.
 await page.setViewportSize({ width: 390, height: 844 });
-await page.locator('.tab', { hasText: 'Übersicht' }).click();
+await page.locator('.tab', { hasText: 'Zentrale' }).click();
 await page.waitForSelector('.hint-text');
 await page.screenshot({ path: `${OUT}/uebersicht-mobil.png`, fullPage: true });
 await page.locator('.tab', { hasText: 'Betriebe' }).click();

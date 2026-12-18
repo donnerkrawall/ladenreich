@@ -7,7 +7,9 @@ import {
   doJob,
   downgradeDecor,
   endDay,
+  fireApartmentStaff,
   fireStaff,
+  hireApartmentStaff,
   hireStaff,
   moveShop,
   openRoastery,
@@ -21,7 +23,9 @@ import {
   unlockTool,
   upgradeDecor,
   upgradeShopToLaden,
+  upgradeApartment,
   useContactCard,
+  workInCompany,
 } from './engine';
 import type {
   BrakeAction,
@@ -62,7 +66,11 @@ export type PlayerAction =
   | { type: 'closeRoastery' }
   | { type: 'deliverWeekly'; mode: 'self' | 'partner' }
   | { type: 'unlockTool'; toolId: SkillId }
-  | { type: 'unlockExtraTool'; toolId: ExtraToolId };
+  | { type: 'unlockExtraTool'; toolId: ExtraToolId }
+  | { type: 'workInCompany' }
+  | { type: 'hireApartmentStaff'; stat: SkillId; tier: 1 | 2 | 3 }
+  | { type: 'fireApartmentStaff'; memberId: string }
+  | { type: 'upgradeApartment' };
 
 export interface ActionResult {
   state: GameState;
@@ -163,6 +171,14 @@ export function applyPlayerAction(
       return { state: unlockTool(state, a.toolId as SkillId) };
     case 'unlockExtraTool':
       return { state: unlockExtraTool(state, a.toolId as ExtraToolId) };
+    case 'workInCompany':
+      return { state: workInCompany(state, now) };
+    case 'hireApartmentStaff':
+      return { state: hireApartmentStaff(state, str('stat') as SkillId, Number(a.tier) as 1 | 2 | 3) };
+    case 'fireApartmentStaff':
+      return { state: fireApartmentStaff(state, str('memberId')) };
+    case 'upgradeApartment':
+      return { state: upgradeApartment(state) };
     default:
       throw new Error('Unbekannte Aktion.');
   }

@@ -30,6 +30,14 @@ npm run dev      # http://localhost:3000 (App), http://localhost:8787 (API)
 - Alte Konten ohne Passwort funktionieren mit ihrer bestehenden Sitzung weiter und können per `POST /api/player/password` ein Passwort nachtragen.
 - Passwort vergessen ist nicht vorgesehen (kein E-Mail-Reset). Der Besitzer kann in der Datenbank `password_hash` eines Kontos auf `null` setzen; danach braucht der Spieler eine neue Sitzung.
 
+## Zentrale, Fähigkeiten und Appartement (Runde 9)
+
+- Erste Ansicht nach dem Anmelden ist die **Zentrale**: Firmenzentrale (HQ), Appartement, Ladenstraße und Lager an einem Ort.
+- **Im Unternehmen arbeiten** (HQ): braucht einen eigenen Betrieb und 1 Fokus; bringt +4 XP und Training für Verkauf und Logistik.
+- **Appartement:** Personal einstellen (Aushilfe/Trainer:in/Profi-Coach für eine Fähigkeit), Personal entlassen, Appartement ausbauen (Stufen 1–3, 2–4 Plätze). Personal trainiert nach jedem Tagesabschluss und kostet Lohn.
+- **Fähigkeiten** (Verkauf, Handwerk, Logistik, Finanzen; 1–10): wirken je Punkt über 1 mit 2 % auf Nachfrage/Zufriedenheit, Baukosten, Kapazität bzw. laufende Kosten.
+- Alles liegt im JSONB-Spielstand des Spielers in der Datenbank; alte Spielstände werden beim Laden ergänzt. Keine neue Migration nötig.
+
 ## Admin
 
 - Admin-Anmeldung im Welt-Tab unter „Admin: Bots steuern“: die beim Start gesetzten Werte `ADMIN_USER` und `ADMIN_PASSWORD`. Es gibt kein eingebautes Standardpasswort.

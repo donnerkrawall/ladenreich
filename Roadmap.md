@@ -2,6 +2,16 @@
 
 ## Erledigt
 
+### Runde 9 (v0.5) – Zentrale, Fähigkeiten, Appartement
+- Zentrale als Homepage: HQ, Ladenstraße (Betriebe nach Standort), Lager, Appartement mit Fähigkeiten und Personal.
+- Eigene Arbeit im Unternehmen (1 Fokus, +4 XP, Training Verkauf/Logistik) neben Freelancing-Aufträgen.
+- Fähigkeiten 1–10 mit konkreter Wirkung auf Nachfrage, Kapazität, Baukosten und laufende Kosten; Appartement-Personal trainiert täglich, Ausbau in drei Stufen.
+- Alte Spielstände werden ergänzt; alles bleibt im Server-Spielstand (JSONB) und übersteht Neustarts. 121 Tests.
+
+### Runde 6–8 (v0.4) – Anmeldung und Admin
+- Spieler-Anmeldung mit Name und Passwort (scrypt + Salt), bestehende Sitzungen bleiben gültig.
+- Admin-Login mit Name und Passwort über Umgebungsvariablen `ADMIN_USER` und `ADMIN_PASSWORD` (Pflicht, kein Standardpasswort im Code).
+
 ### Runde 5 (v0.4) – MMO-Grundlage
 - Server (Node + HTTP-API) und PostgreSQL-Datenbank: lokal PGlite (eingebettet, ohne Installation), gehostet per `DATABASE_URL` (pg, z. B. Supabase). Migrationen in `server/db/migrations/`.
 - Browser nur noch Anzeige: 24 benannte Spieleraktionen an den Server, Sitzung mit Token, Export/Import/Neustart über den Server.
@@ -24,8 +34,7 @@
 
 ## Als Nächstes (in dieser Reihenfolge)
 
-1. **Echte Spieler-Anmeldung** (Passwort oder Supabase Auth), damit der Token nicht mehr die einzige Anmeldung ist; Admin-Schlüssel in gehosteter Umgebung über einen sicheren Secret-Wert.
-2. **Bot-Feinschliff:** Kassenreserve (nicht unter 0), Rösterei und Kontaktkarten für Bots, Verhaltensprofile über die Admin-UI testen und Standardwerte nachziehen.
+1. **Bot-Feinschliff:** Kassenreserve (nicht unter 0), Rösterei und Kontaktkarten für Bots, Verhaltensprofile über die Admin-UI testen und Standardwerte nachziehen.
 3. **Markt tiefer:** Handelsware soll in die Betriebe einfließen (Einkaufspreis = Marktpreis, eigene Ware aus dem Handelslager), damit Markt und Ladengeschäft wirklich zusammenhängen.
 4. **Werkzeuge und Meisterwege fertigstellen:** zweites Werkzeug für Logistik und Finanzen, drittes Werkzeug je Zweig, Meisterwege ab Level 4 mit konkreten Regeln statt Prozentboni.
 5. **D1 Filialleitung:** zweiter Standort läuft mit Leitplanken und Ausnahme-Karten statt Mikromanagement.

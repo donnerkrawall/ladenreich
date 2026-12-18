@@ -1,7 +1,22 @@
-import { ONBOARDING_STEPS, SHOP_TYPES } from '../game/data';
+import { useState } from 'react';
 import {
+  APARTMENT,
+  APARTMENT_STAFF_TIERS,
+  COMPANY_WORK,
+  LOCATIONS,
+  ONBOARDING_STEPS,
+  SHOP_TYPES,
+  STAT_DEFS,
+  STAT_MAX,
+  STAT_STEP,
+} from '../game/data';
+import {
+  apartmentSlots,
+  apartmentUpgradeCost,
+  apartmentWagePerDay,
   cityPulseForDay,
   formatMoney,
+  getApartmentStaffTier,
   getLocation,
   getProduct,
   hasProductInShop,
@@ -13,12 +28,14 @@ import {
   weeklyProjectForDay,
   xpProgress,
 } from '../game/engine';
-import type { GameState } from '../game/types';
+import type { GameState, SkillId } from '../game/types';
 import type { Act } from '../game/actions';
+import type { MarketStock } from '../game/market';
 import type { Tab } from '../App';
 
 interface Props {
   state: GameState;
+  stock: MarketStock;
   hint: string;
   onGo: (tab: Tab) => void;
   act: Act;
@@ -26,7 +43,11 @@ interface Props {
   onSkipOnboarding: () => void;
 }
 
-export function Dashboard({ state, hint, onGo, act, onboarding, onSkipOnboarding }: Props) {
+/** Zentrale: die ganze Spielwelt an einem Ort (HQ, Ladenstraße, Lager, Appartement). */
+export function Dashboard({ state, stock, hint, onGo, act, onboarding, onSkipOnboarding }: Props) {
+  const [hireStat, setHireStat] = useState<SkillId>('sales');
+  const [hireTier, setHireTier] = useState<1 | 2 | 3>(1);
+
   const pulse = cityPulseForDay(state.day);
   const weekly = weeklyProjectForDay(state.day);
   const weeklyDone = weeklyProjectDone(state);
@@ -36,14 +57,34 @@ export function Dashboard({ state, hint, onGo, act, onboarding, onSkipOnboarding
   const partnerNet = Math.round((weekly.project.rewardCash - weekly.project.partnerCost) * 100) / 100;
   const canSelf = hasProductInShop(state, projectProduct.id);
   const previews = state.shops.map((shop) => ({ shop, res: previewShopToday(state, shop) }));
+  const previewByShop = new Map(previews.map((p) => [p.shop.id, p.res]));
   const forecastProfit = previews.reduce((sum, p) => sum + p.res.profit, 0);
   const lastReport = state.history[0];
   const level = levelFromXp(state.xp);
   const limit = maxShops(state);
   const progress = xpProgress(state.xp);
+  const spots = LOCATIONS.map((loc) => ({
+    loc,
+    shops: state.shops.filter((s) => s.locationId === loc.id),
+  })).filter((entry) => entry.shops.length > 0);
+  const stockRows = Object.entries(stock)
+    .filter(([, quantity]) => quantity > 0)
+    .map(([productId, quantity]) => {
+      const product = getProduct(productId);
+      return { productId, product, quantity, value: Math.round(quantity * product.cost * 100) / 100 };
+    });
+  const stockUnits = stockRows.reduce((sum, row) => sum + row.quantity, 0);
+  const stockValue = Math.round(stockRows.reduce((sum, row) => sum + row.value, 0) * 100) / 100;
+  const apt = state.apartment;
+  const slots = apartmentSlots(apt.level);
+  const aptUpgrade = apartmentUpgradeCost(apt.level);
+  const aptWage = apartmentWagePerDay(apt);
+  const hireTierCfg = getApartmentStaffTier(hireTier);
+  const hireStatDef = STAT_DEFS.find((s) => s.id === hireStat)!;
+  const hireBlocked = apt.staff.length >= slots || state.cash < hireTierCfg.hireCost;
 
   return (
-    <div className="stack">
+    <div className="stack home">
       {onboarding && (
         <section className="panel onboarding">
           <div className="panel-head">
@@ -94,7 +135,316 @@ export function Dashboard({ state, hint, onGo, act, onboarding, onSkipOnboarding
         </div>
       </section>
 
-      {state.shops.length === 0 ? (
+      <div className="site-grid">
+        {/* HQ */}
+        <section className="site-block site-hq" aria-label="Firmenzentrale">
+          <div className="site-head">
+            <div>
+              <h2>Firmenzentrale</h2>
+              <div className="muted small">Unternehmen von {state.playerName} · Tag {state.day}</div>
+            </div>
+            <span className="site-tag">HQ</span>
+          </div>
+          <div className="hq-numbers">
+            <div className="hq-number">
+              <span className="stat-label">Prognose heute</span>
+              <span className={`stat-value ${forecastProfit >= 0 ? 'good' : 'bad'}`}>{formatMoney(forecastProfit)}</span>
+            </div>
+            <div className="hq-number">
+              <span className="stat-label">Betriebe</span>
+              <span className="stat-value">{state.shops.length} / {limit}</span>
+            </div>
+            <div className="hq-number">
+              <span className="stat-label">Level {level}</span>
+              <span className="stat-value stat-value-small">{progress.current} / {progress.needed} XP</span>
+            </div>
+            <div className="hq-number">
+              <span className="stat-label">Gewinn gesamt</span>
+              <span className={`stat-value ${state.totalProfit < 0 ? 'bad' : ''}`}>{formatMoney(state.totalProfit)}</span>
+            </div>
+          </div>
+          <div className="company-work">
+            <div>
+              <div className="row-title">Im Unternehmen arbeiten</div>
+              <p className="muted small">
+                Kostet 1 Fokus. Bringt +{COMPANY_WORK.xp} XP und Training für Verkauf (+{COMPANY_WORK.training.sales}) und
+                Logistik (+{COMPANY_WORK.training.logistics}).
+              </p>
+              {state.lastWork && (
+                <p className="small work-result">
+                  Zuletzt gearbeitet: +{state.lastWork.training.sales ?? 0} Verkauf, +{state.lastWork.training.logistics ?? 0} Logistik,
+                  +{state.lastWork.xp} XP
+                  {state.lastWork.statGains.length > 0
+                    ? ` · Aufstieg: ${state.lastWork.statGains
+                        .map((g) => `${STAT_DEFS.find((d) => d.id === g.stat)?.label ?? g.stat} ${g.from} → ${g.to}`)
+                        .join(', ')}`
+                    : ''}
+                </p>
+              )}
+              {state.shops.length === 0 && (
+                <p className="muted small">Du brauchst zuerst einen eigenen Betrieb. Eröffne einen Kramstand im Tab Betriebe.</p>
+              )}
+              {state.shops.length > 0 && state.focus < 1 && (
+                <p className="muted small">Kein Fokus übrig. Der nächste Punkt kommt nach 30 Minuten.</p>
+              )}
+            </div>
+            <button
+              className="btn btn-primary btn-mini"
+              disabled={state.shops.length === 0 || state.focus < 1}
+              onClick={() => act({ type: 'workInCompany' })}
+            >
+              Arbeiten (1 Fokus)
+            </button>
+          </div>
+        </section>
+
+        {/* Appartement */}
+        <section className="site-block site-apt" aria-label="Appartement">
+          <div className="site-head">
+            <div>
+              <h2>Appartement</h2>
+              <div className="muted small">
+                Stufe {apt.level} · {APARTMENT.levelLabels[apt.level - 1]} · {state.playerName}
+              </div>
+            </div>
+            <span className="site-tag">Du</span>
+          </div>
+
+          <ul className="stat-list">
+            {STAT_DEFS.map((def) => {
+              const value = state.stats[def.id];
+              const prog = state.training[def.id];
+              const maxed = value >= STAT_MAX;
+              const percent = maxed ? 100 : Math.round((prog / STAT_STEP) * 100);
+              return (
+                <li key={def.id} className="stat-row">
+                  <div className="stat-row-head">
+                    <span className="stat-name">{def.label}</span>
+                    <span className="stat-num">{value}</span>
+                  </div>
+                  <div
+                    className="meter meter-slim"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={STAT_STEP}
+                    aria-valuenow={maxed ? STAT_STEP : prog}
+                    aria-label={`Training ${def.label}`}
+                  >
+                    <div className="meter-fill" style={{ width: `${percent}%` }} />
+                  </div>
+                  <div className="muted small">
+                    {maxed ? 'Maximum erreicht. ' : `Training ${prog} / ${STAT_STEP} bis Stufe ${value + 1}. `}
+                    {def.effect}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="subsection">
+            <div className="subsection-head">
+              <h3>Personal</h3>
+              <span className="muted small">
+                {apt.staff.length} / {slots} Plätze{aptWage > 0 ? ` · Lohn ${formatMoney(aptWage)} pro Tag` : ''}
+              </span>
+            </div>
+            {apt.staff.length === 0 ? (
+              <p className="muted small">
+                Noch kein Personal. Stelle jemanden ein, damit jeden Tag eine Fähigkeit trainiert wird.
+              </p>
+            ) : (
+              <ul className="apt-staff">
+                {apt.staff.map((member) => {
+                  const tierCfg = getApartmentStaffTier(member.tier);
+                  const statLabel = STAT_DEFS.find((d) => d.id === member.stat)?.label ?? member.stat;
+                  return (
+                    <li key={member.id} className="apt-staff-row">
+                      <div>
+                        <span className="row-title">{member.name}</span>
+                        <span className="muted small">
+                          {' '}
+                          · {tierCfg.label} · {statLabel} · +{tierCfg.trainingPerDay} Training/Tag · {formatMoney(tierCfg.wage)}/Tag
+                        </span>
+                      </div>
+                      <button
+                        className="btn btn-secondary btn-mini"
+                        onClick={() => act({ type: 'fireApartmentStaff', memberId: member.id })}
+                      >
+                        Entlassen
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <div className="hire-form">
+              <label className="hire-field">
+                <span className="muted small">Fähigkeit</span>
+                <select
+                  className="welt-input"
+                  aria-label="Fähigkeit"
+                  value={hireStat}
+                  onChange={(e) => setHireStat(e.target.value as SkillId)}
+                >
+                  {STAT_DEFS.map((def) => (
+                    <option key={def.id} value={def.id}>
+                      {def.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="hire-field hire-field-wide">
+                <span className="muted small">Personal</span>
+                <select
+                  className="welt-input"
+                  aria-label="Personalstufe"
+                  value={hireTier}
+                  onChange={(e) => setHireTier(Number(e.target.value) as 1 | 2 | 3)}
+                >
+                  {APARTMENT_STAFF_TIERS.map((t) => (
+                    <option key={t.tier} value={t.tier}>
+                      {t.label} · +{t.trainingPerDay} Training/Tag ({t.hireCost} € + {t.wage} €/Tag)
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                className="btn btn-primary btn-mini"
+                disabled={hireBlocked}
+                onClick={() => act({ type: 'hireApartmentStaff', stat: hireStat, tier: hireTier })}
+              >
+                Personal einstellen
+              </button>
+            </div>
+            <p className="muted small">
+              Einstellung: {formatMoney(hireTierCfg.hireCost)} · Lohn: {formatMoney(hireTierCfg.wage)} pro Tag · Training: +
+              {hireTierCfg.trainingPerDay} {hireStatDef.label} pro Tag. Lohn wird beim Tagesabschluss abgezogen, Training
+              läuft dann automatisch.
+              {apt.staff.length >= slots ? ' Alle Plätze sind belegt.' : ''}
+              {state.cash < hireTierCfg.hireCost ? ' Nicht genug Geld in der Kasse.' : ''}
+            </p>
+          </div>
+
+          <div className="actions">
+            {aptUpgrade !== null ? (
+              <button
+                className="btn btn-secondary btn-mini"
+                disabled={state.cash < aptUpgrade}
+                onClick={() => act({ type: 'upgradeApartment' })}
+              >
+                Appartement ausbauen: {formatMoney(aptUpgrade)}
+              </button>
+            ) : (
+              <span className="muted small">Höchste Appartement-Stufe erreicht.</span>
+            )}
+            {aptUpgrade !== null && (
+              <span className="muted small">
+                Danach {apartmentSlots(apt.level + 1)} Plätze für Personal.
+              </span>
+            )}
+          </div>
+        </section>
+
+        {/* Ladenstraße */}
+        <section className="site-block site-street" aria-label="Ladenstraße">
+          <div className="site-head">
+            <div>
+              <h2>Ladenstraße</h2>
+              <div className="muted small">
+                {state.shops.length} von {limit} Betrieben an {spots.length} {spots.length === 1 ? 'Standort' : 'Standorten'}
+              </div>
+            </div>
+            <button className="link-btn" onClick={() => onGo('shops')}>Betriebe verwalten</button>
+          </div>
+          {state.shops.length === 0 ? (
+            <div className="street-empty">
+              <p className="muted">
+                In deiner Ladenstraße steht noch kein Betrieb. Ein Kramstand kostet {formatMoney(SHOP_TYPES.cart.setupCost)} und
+                braucht keinen Abschluss.
+              </p>
+              <button className="btn btn-secondary btn-mini" onClick={() => onGo('shops')}>
+                Ersten Betrieb eröffnen
+              </button>
+            </div>
+          ) : (
+            <div className="street">
+              {spots.map(({ loc, shops }) => (
+                <div key={loc.id} className="street-spot">
+                  <div className="spot-label">
+                    <span className="spot-name">{loc.name}</span>
+                    <span className="muted small">
+                      Miete {formatMoney(loc.rent)}/Tag · {loc.blurb}
+                    </span>
+                  </div>
+                  <div className="street-units">
+                    {shops.map((shop) => {
+                      const res = previewByShop.get(shop.id)!;
+                      return (
+                        <article key={shop.id} className="shop-unit">
+                          <div className="unit-type">{SHOP_TYPES[shop.type].label}</div>
+                          <h3 className="unit-name">{shop.name}</h3>
+                          <div className={`unit-profit ${res.profit >= 0 ? 'good' : 'bad'}`}>
+                            {formatMoney(res.profit)} <span className="unit-profit-sub">heute</span>
+                          </div>
+                          <div className="muted small">
+                            {Math.round(res.units)} / {res.capacity} Verkäufe · Zufriedenheit {res.satisfaction} %
+                          </div>
+                          <div className="muted small">
+                            {shop.staff.length} Personal · {shop.ownerWorks ? 'Du arbeitest mit' : 'ohne eigene Schicht'}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Lager */}
+        <section className="site-block site-store" aria-label="Lager">
+          <div className="site-head">
+            <div>
+              <h2>Lager</h2>
+              <div className="muted small">
+                Handelsware für den Markt · {stockUnits} Stück · Einkaufswert {formatMoney(stockValue)}
+              </div>
+            </div>
+            <button className="link-btn" onClick={() => onGo('welt')}>Zum Markt</button>
+          </div>
+          {stockRows.length === 0 ? (
+            <p className="muted">
+              Das Lager ist leer. Kaufe Ware auf dem Markt oder stelle eigene Ware ein, dann liegt sie hier.
+            </p>
+          ) : (
+            <table className="stock-table">
+              <thead>
+                <tr>
+                  <th>Ware</th>
+                  <th className="num">Menge</th>
+                  <th className="num">Einkaufswert</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stockRows.map((row) => (
+                  <tr key={row.productId}>
+                    <td>
+                      {row.product.name}
+                      <span className="muted small"> · {row.product.category}</span>
+                    </td>
+                    <td className="num">{row.quantity}</td>
+                    <td className="num">{formatMoney(row.value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      </div>
+
+      {state.shops.length === 0 && (
         <section className="panel">
           <h2>Deine erste Woche</h2>
           <ol className="steps">
@@ -106,7 +456,8 @@ export function Dashboard({ state, hint, onGo, act, onboarding, onSkipOnboarding
               <strong>Kramstand eröffnen.</strong> Wähle einen Standort. Günstige Lagen wie der Wochenmarkt sind für den Anfang ideal.
             </li>
             <li>
-              <strong>Regler ausprobieren.</strong> Die Live-Vorschau zeigt vor dem Übernehmen, was Preis, Aufmachung und deine Schicht ändern.
+              <strong>Im Unternehmen arbeiten.</strong> Mit einem eigenen Betrieb kannst du Fokus in Verkauf und Logistik trainieren.
+              Im Appartement stellt du Personal ein, das jeden Tag weiter trainiert.
             </li>
             <li>
               <strong>Aufsteigen.</strong> Mit Level 3 kannst du einen Kramstand zum Laden ausbauen. Ab Level 5 öffnet sich ein zweiter Betrieb.
@@ -115,34 +466,6 @@ export function Dashboard({ state, hint, onGo, act, onboarding, onSkipOnboarding
           <p className="muted small">
             Du startest mit {formatMoney(300)} und 4 Fokus. Jeder Tag endet mit einem Bericht. Du kannst so viele Tage spielen, wie du willst.
           </p>
-        </section>
-      ) : (
-        <section className="panel">
-          <div className="panel-head">
-            <h2>Betriebe heute</h2>
-            <span className="muted small">Prognose gesamt: <strong className={forecastProfit >= 0 ? 'good' : 'bad'}>{formatMoney(forecastProfit)}</strong></span>
-          </div>
-          <div>
-            {previews.map(({ shop, res }) => (
-              <div key={shop.id} className="row shop-row">
-                <div>
-                  <div className="row-title">{shop.name}</div>
-                  <div className="muted small">
-                    {res.locationName}, {SHOP_TYPES[shop.type].label}
-                  </div>
-                </div>
-                <div className="row-right">
-                  <div className={`row-value ${res.profit >= 0 ? 'good' : 'bad'}`}>{formatMoney(res.profit)}</div>
-                  <div className="muted small">
-                    {Math.round(res.units)} von {res.capacity} Verkäufen, Zufriedenheit {res.satisfaction} %
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="actions">
-            <button className="btn btn-secondary" onClick={() => onGo('shops')}>Betriebe verwalten</button>
-          </div>
         </section>
       )}
 
@@ -234,6 +557,12 @@ export function Dashboard({ state, hint, onGo, act, onboarding, onSkipOnboarding
                 <span>Aufträge</span>
                 <span>{formatMoney(lastReport.jobIncome)}</span>
               </div>
+              {(lastReport.apartmentWages ?? 0) > 0 && (
+                <div className="row">
+                  <span>Personal Appartement</span>
+                  <span>-{formatMoney(lastReport.apartmentWages ?? 0)}</span>
+                </div>
+              )}
               <div className="row">
                 <span>Kasse danach</span>
                 <span>{formatMoney(lastReport.cashAfter)}</span>
@@ -267,6 +596,10 @@ export function Dashboard({ state, hint, onGo, act, onboarding, onSkipOnboarding
           <div className="row">
             <span>Erledigte Aufträge</span>
             <span>{state.jobsDone}</span>
+          </div>
+          <div className="row">
+            <span>Schichten im Unternehmen</span>
+            <span>{state.companyShifts}</span>
           </div>
           <div className="row">
             <span>Gewinn gesamt</span>

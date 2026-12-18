@@ -132,6 +132,43 @@ export interface WeeklyProjectStatus {
 
 export type ExtraToolId = 'marginEye' | 'craftKit';
 
+export type PlayerStats = Record<SkillId, number>;
+export type StatTraining = Record<SkillId, number>;
+
+export interface StatGain {
+  stat: SkillId;
+  from: number;
+  to: number;
+}
+
+export interface ApartmentStaffTierInfo {
+  tier: 1 | 2 | 3;
+  label: string;
+  hireCost: number;
+  wage: number;
+  /** Trainingspunkte für die zugehörige Fähigkeit pro Tag */
+  trainingPerDay: number;
+}
+
+export interface ApartmentStaff {
+  id: string;
+  name: string;
+  stat: SkillId;
+  tier: 1 | 2 | 3;
+}
+
+/** Runde 9: Appartement mit Personal, das Fähigkeiten trainiert. */
+export interface ApartmentState {
+  level: 1 | 2 | 3;
+  staff: ApartmentStaff[];
+}
+
+export interface CompanyWorkResult {
+  xp: number;
+  training: Partial<Record<SkillId, number>>;
+  statGains: StatGain[];
+}
+
 export type RoasteryQuality = 'einfach' | 'fein' | 'premium';
 export type RoasteryRoast = 'hell' | 'mittel' | 'dunkel';
 
@@ -215,6 +252,10 @@ export interface DayReport {
   goalLabel: string | null;
   goalMet: boolean | null;
   goalXp: number;
+  /** Löhne des Appartement-Personals (Runde 9); fehlt in alten Berichten */
+  apartmentWages?: number;
+  /** Fähigkeitsaufstiege durch Appartement-Training */
+  statGains?: StatGain[];
 }
 
 export type BrakeActionType = 'hire' | 'owner' | 'tip' | 'upgrade';
@@ -269,4 +310,14 @@ export interface GameState {
   roastery: RoasteryState | null;
   /** Weitere Werkzeuge (Runde 4), kosten je 1 Werkzeugpunkt */
   extraTools: Record<ExtraToolId, boolean>;
+  /** Fähigkeiten des Spielers (Runde 9), je 1 bis 10 */
+  stats: PlayerStats;
+  /** Trainingsfortschritt je Fähigkeit bis zum nächsten Punkt (0 bis STAT_STEP-1) */
+  training: StatTraining;
+  /** Appartement mit Personal (Runde 9) */
+  apartment: ApartmentState;
+  /** Schichten, die der Spieler im eigenen Unternehmen gearbeitet hat */
+  companyShifts: number;
+  /** Ergebnis der letzten eigenen Firmenarbeit */
+  lastWork: CompanyWorkResult | null;
 }

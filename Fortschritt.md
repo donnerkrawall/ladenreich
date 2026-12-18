@@ -1,5 +1,17 @@
 # Fortschritt
 
+## Runde 9 (Zentrale, Fähigkeiten, Appartement)
+
+- **Zentrale als Homepage** (Tab heißt jetzt „Zentrale“ statt „Übersicht“): Firmenzentrale (HQ) mit Prognose, Betrieben, Level, Gewinn und Firmenarbeit; Ladenstraße mit eigenen Betrieben gruppiert nach Standort (Miete, Prognose, Auslastung, Zufriedenheit, Personal); Lager mit Handelsware, Menge und Einkaufswert; Appartement mit Spieler, Fähigkeiten, Training, Personal und Ausbau. Darunter weiterhin Erste Schritte, Stadtpuls, Wochenprojekt, Letzte Abrechnung und Fortschritt.
+- **Fähigkeiten** (`sales`, `craft`, `logistics`, `finance`; 1–10, Start 1, 6 Trainingspunkte je Punkt): Verkauf +2 % Nachfrage/Zufriedenheit, Logistik +2 % Kapazität, Handwerk −2 % Aufmachung/Umbau, Finanzen −2 % Miete/Löhne/Unterhalt (je Punkt über 1). Wirken in `simulateShopDay`, `shopCapacity`, `shopAppeal`, `decorUpgradeCost`, `upgradeCostFor`.
+- **Eigene Arbeit im Unternehmen** (`workInCompany`): braucht einen Betrieb und 1 Fokus, gibt +4 XP und je +2 Training auf Verkauf und Logistik, zählt `companyShifts`; Ergebnis steht als `lastWork` in der Zentrale.
+- **Appartement** (`apartment.level` 1–3, `apartment.staff`): Personal einstellen/entlassen, Stufe 3 mit 4 Plätzen, Ausbau 400 €/900 €. Personal trainiert nach jedem Tagesabschluss (1/2/3 Punkte je Stufe), Lohn 12/26/44 € wird vom Tagesgewinn abgezogen (`report.apartmentWages`, `report.statGains`).
+- **Datenbank:** Alles liegt im bestehenden JSONB-Spielstand (`players.state`), keine neue Tabelle nötig; `normalizeState` ergänzt alte Spielstände mit Startwerten und begrenzt kaputte Werte. Server speichert über die bestehende Aktion `POST /api/player/action`.
+- **Oberfläche:** `src/components/Dashboard.tsx` neu gebaut (Zentrale), `src/components/SkillsPanel.tsx` zeigt Fähigkeiten, `src/App.tsx` Tab „Zentrale“ und Hilfe ergänzt, `src/styles.css` um `.site-*`, `.street-*`, `.stat-list`, `.stock-table` usw. erweitert (schlicht, Akzent `#1f5c3f`, mobil 390 px). `scripts/screenshots.mjs` nutzt „Zentrale“ und zeigt Appartement-Personal im Beispielstand.
+- **Tests:** 121 Tests (neu `src/game/home.test.ts` mit 15 Tests; Server-Test für Firmenarbeit/Appartement über HTTP + DB; Oberflächentest für Zentrale, Firmenarbeit, Einstellen und Entlassen). `tsc` und Build grün.
+
+---
+
 ## Runde 8 (Admin-Zugang nur aus der Umgebung)
 
 - Kein Standard-Adminpasswort mehr im Code oder in der Doku. `ADMIN_USER` und `ADMIN_PASSWORD` müssen gesetzt sein, sonst bricht der Serverstart mit klarer Meldung ab (`requireAdminCredentials` in `server/app.ts`, geprüft in `server/index.ts`).

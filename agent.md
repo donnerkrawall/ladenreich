@@ -2,7 +2,7 @@
 
 ## Projekt
 
-Ladenreich ist ein Browser-MMO-Wirtschaftsspiel: React 19, TypeScript 7, Vite 8, Vitest 5 im Browser; Node-Server (ohne Framework, `tsx`) mit PostgreSQL-Datenbank (lokal PGlite als WASM, gehostet `pg`/Supabase). Version 0.4 (Runde 5: MMO-Umbau auf v0.3).
+Ladenreich ist ein Browser-MMO-Wirtschaftsspiel: React 19, TypeScript 7, Vite 8, Vitest 5 im Browser; Node-Server (ohne Framework, `tsx`) mit PostgreSQL-Datenbank (lokal PGlite als WASM, gehostet `pg`/Supabase). Version 0.5 (Runde 9: Zentrale, Fähigkeiten, Appartement; davor MMO-Umbau, Anmeldung, Admin-Login).
 
 ## Architektur in einem Satz
 
@@ -60,8 +60,10 @@ Workflows:
 - `server/auth.ts`: Passwort-Hash (scrypt + Salt), Prüfung, Regel 4–100 Zeichen. `players.password_hash` aus Migration `002_player_password.sql`.
 - `server/bots.ts`: `BOT_SEEDS` (5 Profile), `seedBots`, `tickBots`, `runAdminBotAction`, `setBotCash`; Produktion/Angebot einmal pro Spieltag, Käufe max. 3 je Tick, je Produkt einmal.
 - `server/marketService.ts`: `createListing`, `cancelListing`, `buyListing` (Transaktion, `for update`, Komplettverkauf → `listing_id = null`).
-- `src/game/actions.ts`: 24 `PlayerAction`-Typen, `applyPlayerAction(state, action, now, rng)`.
+- `src/game/actions.ts`: 28 `PlayerAction`-Typen (neu: `workInCompany`, `hireApartmentStaff`, `fireApartmentStaff`, `upgradeApartment`), `applyPlayerAction(state, action, now, rng)`.
 - `src/game/market.ts`: `MARKET`-Regeln, `marketTargetPrice`, `botBuyLimit`, `validateListingInput`, `normalizeStock`, `normalizeBehavior`.
 - `src/components/WeltPanel.tsx`: Spielerliste, Markt, Lager, Verkaufen, Geschäfte, Admin-Panel.
-- Tests: 104 (Engine 50, Balance 14, Runde 3 13, Runde 4 5, Runde 5 6, Server 8, App 8).
+- Runde 9: `src/game/types.ts` um `PlayerStats`, `StatTraining`, `ApartmentState`, `CompanyWorkResult`, `lastWork`, `companyShifts`; `src/game/data.ts` um `STAT_DEFS`, `STAT_STEP = 6`, `STAT_MAX = 10`, `COMPANY_WORK`, `APARTMENT`, `APARTMENT_STAFF_TIERS`; `src/game/engine.ts` um `trainStat`, `workInCompany`, `hireApartmentStaff`, `fireApartmentStaff`, `upgradeApartment`, `apartmentSlots`, `apartmentUpgradeCost`; Stat-Wirkung in `simulateShopDay`/`shopCapacity`/`shopAppeal`/`decorUpgradeCost`/`upgradeCostFor`; `endDayWithReport` zieht Appartement-Löhne ab und trainiert Personal. Alte Spielstände werden in `src/game/save.ts` ergänzt.
+- `src/components/Dashboard.tsx`: neue Zentrale (Homepage) mit HQ, Appartement, Ladenstraße, Lager; `SkillsPanel` zeigt Fähigkeiten; Tab-Label „Zentrale“ (ID bleibt `overview`).
+- Tests: 121 (Engine 50, Balance 14, Runde 3 13, Runde 4 5, Runde 5 6, Runde 9 `home.test.ts` 15, Server 9, App 9).
 - Offen: E-Mail-Reset und Rate-Limit, Bot-Feinschliff (Kassenreserve, Rösterei), Markt-Ware in Betrieben, Werkzeuge/Meisterwege, D1, E1, Lieferketten.

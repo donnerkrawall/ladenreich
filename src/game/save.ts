@@ -1,7 +1,17 @@
-import { FOCUS_MAX, SKILL_IDS } from './data';
-import { advanceOffline, createInitialState, refreshFocus } from './engine';
+import { APARTMENT, APARTMENT_STAFF_TIERS, FOCUS_MAX, SKILL_IDS, STAT_MAX, STAT_MIN, STAT_STEP } from './data';
+import { advanceOffline, createInitialState, initialStats, initialTraining, refreshFocus } from './engine';
 import { ROASTERY } from './data';
-import type { ContactCard, DayReport, GameState, RoasteryState, Shop, SkillId, WeeklyProjectStatus } from './types';
+import type {
+  ApartmentStaff,
+  ApartmentState,
+  ContactCard,
+  DayReport,
+  GameState,
+  RoasteryState,
+  Shop,
+  SkillId,
+  WeeklyProjectStatus,
+} from './types';
 
 export const SAVE_KEY = 'ladenreich-save-v2';
 const LEGACY_KEY = 'ladenreich-save-v1';
@@ -93,6 +103,48 @@ export function normalizeState(raw: unknown, now: number = Date.now()): GameStat
     extraTools.craftKit = rawExtra.craftKit === true;
   }
 
+  // Runde 9: Fähigkeiten, Training und Appartement ergänzen alte Spielstände mit Startwerten.
+  const stats = initialStats();
+  if (data.stats && typeof data.stats === 'object') {
+    const rawStats = data.stats as Partial<Record<SkillId, unknown>>;
+    for (const id of SKILL_IDS) {
+      const value = rawStats[id];
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        stats[id] = Math.min(STAT_MAX, Math.max(STAT_MIN, Math.round(value)));
+      }
+    }
+  }
+  const training = initialTraining();
+  if (data.training && typeof data.training === 'object') {
+    const rawTraining = data.training as Partial<Record<SkillId, unknown>>;
+    for (const id of SKILL_IDS) {
+      const value = rawTraining[id];
+      if (typeof value === 'number' && Number.isFinite(value) && stats[id] < STAT_MAX) {
+        training[id] = Math.min(STAT_STEP - 1, Math.max(0, Math.floor(value)));
+      }
+    }
+  }
+  let apartment: ApartmentState = { level: 1, staff: [] };
+  if (data.apartment && typeof data.apartment === 'object') {
+    const rawApt = data.apartment as Partial<ApartmentState>;
+    const level = typeof rawApt.level === 'number' && Number.isFinite(rawApt.level)
+      ? Math.min(APARTMENT.maxLevel, Math.max(1, Math.round(rawApt.level)))
+      : 1;
+    const staff: ApartmentStaff[] = Array.isArray(rawApt.staff)
+      ? (rawApt.staff as Partial<ApartmentStaff>[])
+          .filter(
+            (m) =>
+              m &&
+              typeof m.id === 'string' &&
+              typeof m.name === 'string' &&
+              SKILL_IDS.includes(m.stat as SkillId) &&
+              APARTMENT_STAFF_TIERS.some((t) => t.tier === m.tier),
+          )
+          .map((m) => ({ id: m.id as string, name: m.name as string, stat: m.stat as SkillId, tier: m.tier as 1 | 2 | 3 }))
+      : [];
+    apartment = { level: level as 1 | 2 | 3, staff };
+  }
+
   const shops = (data.shops as Shop[]).map((s) => ({
     ...s,
     dayBoost:
@@ -120,6 +172,11 @@ export function normalizeState(raw: unknown, now: number = Date.now()): GameStat
     weeklyProject,
     roastery,
     extraTools,
+    stats,
+    training,
+    apartment,
+    companyShifts: typeof data.companyShifts === 'number' && data.companyShifts > 0 ? Math.floor(data.companyShifts) : 0,
+    lastWork: null,
   };
   return state;
 }

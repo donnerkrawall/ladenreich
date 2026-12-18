@@ -1,4 +1,5 @@
 import type {
+  ApartmentStaffTierInfo,
   CityEvent,
   CustomerTypeId,
   ExtraToolId,
@@ -371,6 +372,70 @@ export const ONBOARDING_STEPS: { title: string; tab: 'overview' | 'shops' | 'job
   { title: 'Stelle Preis oder Aufmachung mit der Live-Vorschau ein', tab: 'shops' },
   { title: 'Schließe deinen ersten Tag ab', tab: 'overview' },
   { title: 'Schalte dein erstes Werkzeug frei', tab: 'character' },
+];
+
+/** Runde 9: Fähigkeiten des Spielers. Start bei 1, Maximum 10. */
+export const STAT_DEFS: { id: SkillId; label: string; description: string; effect: string }[] = [
+  {
+    id: 'sales',
+    label: 'Verkauf',
+    description: 'Du kennst die Kunden und bringst das Sortiment an die Frau und den Mann.',
+    effect: 'Je Punkt über 1: +2 % Nachfrage und Zufriedenheit in deinen Betrieben.',
+  },
+  {
+    id: 'craft',
+    label: 'Handwerk',
+    description: 'Du baust und reparierst selbst, statt alles teuer einzukaufen.',
+    effect: 'Je Punkt über 1: Aufmachung und Umbauten kosten 2 % weniger.',
+  },
+  {
+    id: 'logistics',
+    label: 'Logistik',
+    description: 'Du hältst Regale voll und den Ablauf im Laden in Schwung.',
+    effect: 'Je Punkt über 1: +2 % Kapazität in deinen Betrieben.',
+  },
+  {
+    id: 'finance',
+    label: 'Finanzen',
+    description: 'Du achtest auf Miete, Löhne und laufende Kosten.',
+    effect: 'Je Punkt über 1: Miete, Löhne und Unterhalt kosten 2 % weniger.',
+  },
+];
+
+export const STAT_MIN = 1;
+export const STAT_MAX = 10;
+/** Trainingspunkte bis zum nächsten Fähigkeitspunkt. */
+export const STAT_STEP = 6;
+/** Wirkung je Fähigkeitspunkt über 1 (2 %). */
+export const STAT_EFFECT_PER_POINT = 0.02;
+
+/** Eigene Arbeit im Unternehmen: kostet Fokus, gibt XP und Training auf zwei Fähigkeiten. */
+export const COMPANY_WORK: { xp: number; training: Partial<Record<SkillId, number>> } = {
+  xp: 4,
+  training: { sales: 2, logistics: 2 },
+};
+
+/** Appartement: Stufe 1 bis 3, mehr Platz für Personal und schönere Räume. */
+export const APARTMENT: {
+  maxLevel: 3;
+  baseSlots: number;
+  slotsPerLevel: number;
+  /** Kosten für den Ausbau von Stufe x auf x+1 (Index 0 = Stufe 1 → 2) */
+  upgradeCosts: number[];
+  levelLabels: string[];
+} = {
+  maxLevel: 3,
+  baseSlots: 2,
+  slotsPerLevel: 1,
+  upgradeCosts: [400, 900],
+  levelLabels: ['1 Zimmer', '2 Zimmer', '3 Zimmer'],
+};
+
+/** Personal im Appartement: trainiert jeden Tag eine Fähigkeit. */
+export const APARTMENT_STAFF_TIERS: ApartmentStaffTierInfo[] = [
+  { tier: 1, label: 'Aushilfe', hireCost: 50, wage: 12, trainingPerDay: 1 },
+  { tier: 2, label: 'Trainer:in', hireCost: 140, wage: 26, trainingPerDay: 2 },
+  { tier: 3, label: 'Profi-Coach', hireCost: 320, wage: 44, trainingPerDay: 3 },
 ];
 
 /** Ordentliche Startbelegung für neue Shops (Preis = Tipp-Preis). */

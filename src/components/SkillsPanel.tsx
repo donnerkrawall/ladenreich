@@ -1,4 +1,4 @@
-import { EXTRA_TOOLS } from '../game/data';
+import { EXTRA_TOOLS, STAT_DEFS, STAT_MAX, STAT_STEP } from '../game/data';
 import { xpProgress, xpThresholdForLevel } from '../game/engine';
 import type { Act } from '../game/actions';
 import type { GameState, ToolInfo } from '../game/types';
@@ -15,6 +15,28 @@ export function SkillsPanel({ state, act, tools }: Props) {
 
   return (
     <div className="stack">
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Fähigkeiten</h2>
+          <span className="muted small">Training im Appartement und in der Zentrale</span>
+        </div>
+        <div className="stat-summary">
+          {STAT_DEFS.map((def) => {
+            const value = state.stats[def.id];
+            const prog = state.training[def.id];
+            return (
+              <div key={def.id} className="stat-summary-row">
+                <span className="stat-name">{def.label}</span>
+                <strong className="stat-num">{value}</strong>
+                <span className="muted small">
+                  {value >= STAT_MAX ? 'Maximum' : `${prog} / ${STAT_STEP} bis Stufe ${value + 1}`} · {def.effect}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       <section className="panel">
         <div className="panel-head">
           <h2>Werkzeugkasten</h2>

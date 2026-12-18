@@ -1,4 +1,6 @@
 import {
+  APARTMENT,
+  APARTMENT_STAFF_TIERS,
   APPEAL_OWNER_SHIFT,
   APPEAL_PER_DECOR_LEVEL,
   CARDS_PER_SKILL,
@@ -7,6 +9,7 @@ import {
   CARD_RENT_DISCOUNT,
   CARD_VISITOR_BONUS,
   CITY_EVENTS,
+  COMPANY_WORK,
   CONTACT_CARDS,
   CRAFT_COST_DISCOUNT,
   EXTRA_CRAFT_DISCOUNT,
@@ -32,6 +35,10 @@ import {
   STAFF_NAMES,
   STAFF_TIERS,
   STARTER_PRODUCTS,
+  STAT_EFFECT_PER_POINT,
+  STAT_MAX,
+  STAT_MIN,
+  STAT_STEP,
   START_CASH,
   START_DAY,
   UNSTAFFED_CAPACITY_FACTOR,
@@ -44,8 +51,11 @@ import {
   XP_PER_UPGRADE,
 } from './data';
 import type {
+  ApartmentStaff,
+  ApartmentStaffTierInfo,
   BrakeAction,
   CityEvent,
+  CompanyWorkResult,
   ContactCard,
   CustomerTypeId,
   CustomerVoice,
@@ -65,6 +75,7 @@ import type {
   ShopType,
   SkillId,
   Staff,
+  StatGain,
   WeeklyProjectInfo,
 } from './types';
 
@@ -206,7 +217,21 @@ export function createInitialState(now: number, playerName = 'Chef'): GameState 
     weeklyProject: null,
     roastery: null,
     extraTools: { marginEye: false, craftKit: false },
+    stats: initialStats(),
+    training: initialTraining(),
+    apartment: { level: 1, staff: [] },
+    companyShifts: 0,
+    lastWork: null,
   };
+}
+
+/** Alle Fähigkeiten starten bei 1. */
+export function initialStats(): Record<SkillId, number> {
+  return { sales: STAT_MIN, craft: STAT_MIN, logistics: STAT_MIN, finance: STAT_MIN };
+}
+
+export function initialTraining(): Record<SkillId, number> {
+  return { sales: 0, craft: 0, logistics: 0, finance: 0 };
 }
 
 /** Füllt Fokuspunkte nach, die durch Zeit vergangen sind (1 pro 30 Minuten). */
@@ -265,23 +290,155 @@ export interface SimulateOptions {
   ownerWorked: boolean;
 }
 
-export function shopCapacity(shop: Shop, tools: Record<SkillId, boolean>, ownerWorked: boolean): number {
+export function shopCapacity(
+  shop: Shop,
+  tools: Record<SkillId, boolean>,
+  ownerWorked: boolean,
+  logisticsStat = STAT_MIN,
+): number {
   const cfg = SHOP_TYPES[shop.type];
   const staffCapacity = shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).capacityBonus, 0);
   let cap = cfg.baseCapacity * (tools.logistics ? 1 + LOGISTICS_CAPACITY_BONUS : 1) + staffCapacity;
   if (shop.staff.length === 0 && !ownerWorked) cap *= UNSTAFFED_CAPACITY_FACTOR;
   if (ownerWorked) cap *= 1 + OWNER_SHIFT_CAPACITY_BONUS;
   if (shop.dayBoost === 'logistics') cap *= 1 + CARD_CAPACITY_BONUS;
+  cap *= 1 + STAT_EFFECT_PER_POINT * (Math.max(STAT_MIN, logisticsStat) - 1);
   return Math.round(cap);
 }
 
-export function shopAppeal(shop: Shop, ownerWorked: boolean): number {
+export function shopAppeal(shop: Shop, ownerWorked: boolean, salesStat = STAT_MIN): number {
   let appeal = 1 + APPEAL_PER_DECOR_LEVEL * shop.decor;
   appeal += shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).serviceBonus, 0);
   if (shop.staff.length === 0 && !ownerWorked) appeal -= 0.05;
   if (ownerWorked) appeal += APPEAL_OWNER_SHIFT;
   if (shop.dayBoost === 'craft') appeal += CARD_APPEAL_BONUS;
+  appeal += STAT_EFFECT_PER_POINT * (Math.max(STAT_MIN, salesStat) - 1);
   return Math.max(0.5, appeal);
+}
+
+/* ------------------------------------------------------------------ */
+/* Fähigkeiten & Appartement (Runde 9)                                 */
+/* ------------------------------------------------------------------ */
+
+/** Erhöht eine Fähigkeit bis max. 10 (durch Training). */
+export function trainStat(state: GameState, stat: SkillId, points: number): { state: GameState; gain: StatGain | null } {
+  if (!(stat in state.stats)) throw new Error('Unbekannte Fähigkeit.');
+  if (!Number.isFinite(points) || points <= 0) return { state, gain: null };
+  const from = Math.min(STAT_MAX, Math.max(STAT_MIN, Math.round(state.stats[stat])));
+  if (from >= STAT_MAX) {
+    return { state: state.training[stat] === 0 ? state : { ...state, training: { ...state.training, [stat]: 0 } }, gain: null };
+  }
+  let value = from;
+  let progress = Math.max(0, Math.floor(state.training[stat])) + Math.floor(points);
+  while (progress >= STAT_STEP && value < STAT_MAX) {
+    progress -= STAT_STEP;
+    value += 1;
+  }
+  if (value >= STAT_MAX) progress = 0;
+  const next: GameState = {
+    ...state,
+    stats: { ...state.stats, [stat]: value },
+    training: { ...state.training, [stat]: progress },
+  };
+  return { state: next, gain: value > from ? { stat, from, to: value } : null };
+}
+
+export function apartmentSlots(level: number): number {
+  return APARTMENT.baseSlots + (Math.max(1, level) - 1) * APARTMENT.slotsPerLevel;
+}
+
+/** Kosten für den Ausbau von der aktuellen Stufe auf die nächste; null auf höchster Stufe. */
+export function apartmentUpgradeCost(level: number): number | null {
+  if (level >= APARTMENT.maxLevel) return null;
+  return APARTMENT.upgradeCosts[level - 1] ?? null;
+}
+
+export function getApartmentStaffTier(tier: 1 | 2 | 3): ApartmentStaffTierInfo {
+  const t = APARTMENT_STAFF_TIERS.find((x) => x.tier === tier);
+  if (!t) throw new Error(`Unbekannte Personalstufe: ${tier}`);
+  return t;
+}
+
+export function apartmentWagePerDay(apartment: GameState['apartment']): number {
+  return round2(apartment.staff.reduce((sum, m) => sum + getApartmentStaffTier(m.tier).wage, 0));
+}
+
+export function hireApartmentStaff(state: GameState, stat: SkillId, tier: 1 | 2 | 3): GameState {
+  if (!(stat in state.stats)) throw new Error('Unbekannte Fähigkeit.');
+  const tierCfg = getApartmentStaffTier(tier);
+  if (state.apartment.staff.length >= apartmentSlots(state.apartment.level)) {
+    throw new Error('Im Appartement sind keine Plätze mehr frei. Baue es aus oder entlasse Personal.');
+  }
+  if (state.cash < tierCfg.hireCost) {
+    throw new Error(`Nicht genug Geld. Einstellung kostet ${formatMoney(tierCfg.hireCost)}.`);
+  }
+  const usedNames = new Set(state.apartment.staff.map((m) => m.name));
+  const start = (state.jobsDone + tier * 3 + state.apartment.staff.length * 5 + state.companyShifts) % STAFF_NAMES.length;
+  let name = STAFF_NAMES[start];
+  for (let i = 0; i < STAFF_NAMES.length; i++) {
+    const candidate = STAFF_NAMES[(start + i) % STAFF_NAMES.length];
+    if (!usedNames.has(candidate)) {
+      name = candidate;
+      break;
+    }
+  }
+  const member: ApartmentStaff = { id: makeId('apt'), name, stat, tier };
+  return {
+    ...state,
+    cash: round2(state.cash - tierCfg.hireCost),
+    apartment: { ...state.apartment, staff: [...state.apartment.staff, member] },
+  };
+}
+
+export function fireApartmentStaff(state: GameState, staffId: string): GameState {
+  if (!state.apartment.staff.some((m) => m.id === staffId)) throw new Error('Mitarbeiter nicht gefunden.');
+  return {
+    ...state,
+    apartment: { ...state.apartment, staff: state.apartment.staff.filter((m) => m.id !== staffId) },
+  };
+}
+
+export function upgradeApartment(state: GameState): GameState {
+  const cost = apartmentUpgradeCost(state.apartment.level);
+  if (cost === null) throw new Error('Das Appartement ist auf der höchsten Stufe.');
+  if (state.cash < cost) throw new Error(`Nicht genug Geld. Der Ausbau kostet ${formatMoney(cost)}.`);
+  const level = (state.apartment.level + 1) as 1 | 2 | 3;
+  return {
+    ...state,
+    cash: round2(state.cash - cost),
+    apartment: { ...state.apartment, level },
+  };
+}
+
+/** Eigene Arbeit im Unternehmen: kostet 1 Fokus, gibt XP und Training auf Verkauf und Logistik. */
+export function workInCompany(state: GameState, now: number): GameState {
+  if (state.shops.length === 0) {
+    throw new Error('Du brauchst zuerst einen eigenen Betrieb, um im Unternehmen zu arbeiten.');
+  }
+  const refreshed = refreshFocus(state, now);
+  if (refreshed.focus < 1) {
+    throw new Error('Kein Fokus übrig. Warte 30 Minuten auf den nächsten Punkt oder schließe den Tag ab.');
+  }
+  const start = refreshed.focus >= FOCUS_MAX ? now : refreshed.focusUpdatedAt;
+  let next: GameState = {
+    ...refreshed,
+    focus: refreshed.focus - 1,
+    focusUpdatedAt: start,
+    companyShifts: refreshed.companyShifts + 1,
+  };
+  const gains: StatGain[] = [];
+  for (const [stat, points] of Object.entries(COMPANY_WORK.training)) {
+    const res = trainStat(next, stat as SkillId, points ?? 0);
+    next = res.state;
+    if (res.gain) gains.push(res.gain);
+  }
+  next = addXp(next, COMPANY_WORK.xp);
+  const result: CompanyWorkResult = {
+    xp: COMPANY_WORK.xp,
+    training: { ...COMPANY_WORK.training },
+    statGains: gains,
+  };
+  return { ...next, lastWork: result };
 }
 
 export function getStaffTier(tier: 1 | 2 | 3) {
@@ -382,8 +539,10 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
   let visitors = effectiveVisitors(state, loc);
   if (shop.dayBoost === 'sales') visitors *= 1 + CARD_VISITOR_BONUS;
   const usesOwnRoast = !!state.roastery && 'coffee' in shop.prices && roasteryCupsPerShop(state) > 0;
-  const appeal = shopAppeal(shop, ownerWorked) + (usesOwnRoast && state.roastery ? roasteryAppealBonus(state.roastery) : 0);
-  const capacity = shopCapacity(shop, state.tools, ownerWorked);
+  const appeal =
+    shopAppeal(shop, ownerWorked, state.stats.sales) +
+    (usesOwnRoast && state.roastery ? roasteryAppealBonus(state.roastery) : 0);
+  const capacity = shopCapacity(shop, state.tools, ownerWorked, state.stats.logistics);
 
   const listed = listedProductIds(shop)
     .map((id) => getProduct(id))
@@ -441,9 +600,11 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
     }
   }
   const cogs = round2(lines.reduce((sum, l) => sum + l.units * getProduct(l.productId).cost, 0) - roastSaving);
-  const rent = round2(loc.rent * (shop.dayBoost === 'finance' ? 1 - CARD_RENT_DISCOUNT : 1));
-  const wages = round2(shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).wage, 0));
-  const upkeep = round2(shop.decor * cfg.upkeepPerDecorLevel);
+  // Finanzen-Fähigkeit senkt Miete, Löhne und Unterhalt (je Punkt über 1 um 2 %).
+  const financeFactor = 1 - STAT_EFFECT_PER_POINT * (Math.max(STAT_MIN, state.stats.finance) - 1);
+  const rent = round2(loc.rent * (shop.dayBoost === 'finance' ? 1 - CARD_RENT_DISCOUNT : 1) * financeFactor);
+  const wages = round2(shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).wage, 0) * financeFactor);
+  const upkeep = round2(shop.decor * cfg.upkeepPerDecorLevel * financeFactor);
   const profit = round2(revenue - cogs - rent - wages - upkeep);
   const demand = round2(rawDemand);
   const lostUnits = Math.max(0, rawDemand - capacity);
@@ -748,9 +909,9 @@ export function openShop(state: GameState, type: ShopType, locationId: string, n
 
 export function upgradeCostFor(state: GameState, shop: Shop): number {
   const base = SHOP_TYPES[shop.type].upgradeCost;
-  if (!state.tools.craft) return base;
-  const factor = (1 - CRAFT_COST_DISCOUNT) * (state.extraTools.craftKit ? 1 - EXTRA_CRAFT_DISCOUNT : 1);
-  return round2(base * factor);
+  const toolFactor = state.tools.craft ? (1 - CRAFT_COST_DISCOUNT) * (state.extraTools.craftKit ? 1 - EXTRA_CRAFT_DISCOUNT : 1) : 1;
+  const statFactor = 1 - STAT_EFFECT_PER_POINT * (Math.max(STAT_MIN, state.stats.craft) - 1);
+  return round2(base * toolFactor * statFactor);
 }
 
 export function upgradeShopToLaden(state: GameState, shopId: string): GameState {
@@ -854,19 +1015,20 @@ export function decorUpgradeCost(
   shop: Shop,
   tools: Record<SkillId, boolean>,
   craftKit = false,
+  craftStat = STAT_MIN,
 ): number | null {
   const cfg = SHOP_TYPES[shop.type];
   if (shop.decor >= cfg.maxDecor) return null;
   const base = cfg.decorCosts[shop.decor];
-  if (!tools.craft) return base;
-  const factor = (1 - CRAFT_COST_DISCOUNT) * (craftKit ? 1 - EXTRA_CRAFT_DISCOUNT : 1);
-  return round2(base * factor);
+  const toolFactor = tools.craft ? (1 - CRAFT_COST_DISCOUNT) * (craftKit ? 1 - EXTRA_CRAFT_DISCOUNT : 1) : 1;
+  const statFactor = 1 - STAT_EFFECT_PER_POINT * (Math.max(STAT_MIN, craftStat) - 1);
+  return round2(base * toolFactor * statFactor);
 }
 
 export function upgradeDecor(state: GameState, shopId: string): GameState {
   const shop = state.shops.find((s) => s.id === shopId);
   if (!shop) throw new Error('Betrieb nicht gefunden.');
-  const cost = decorUpgradeCost(shop, state.tools);
+  const cost = decorUpgradeCost(shop, state.tools, false, state.stats.craft);
   if (cost === null) throw new Error('Die Aufmachung ist auf der höchsten Stufe.');
   if (state.cash < cost) throw new Error(`Nicht genug Geld. Die nächste Stufe kostet ${formatMoney(cost)}.`);
   let next: GameState = {
@@ -908,7 +1070,7 @@ export function projectPlan(state: GameState, shop: Shop): ProjectStep[] {
       };
     }
     if (index === shop.decor) {
-      const cost = decorUpgradeCost(shop, state.tools, state.extraTools.craftKit) ?? 0;
+      const cost = decorUpgradeCost(shop, state.tools, state.extraTools.craftKit, state.stats.craft) ?? 0;
       const afterShop = applyShopPatch(shop, { decor: index + 1 });
       const after = simulateShopDay(state, afterShop, {
         ownerWorked: afterShop.ownerWorks && state.focus > 0,
@@ -1214,7 +1376,20 @@ export function endDayWithReport(
   if (ownerShifts > 0 && wasFull) focusUpdatedAt = now;
 
   const totalRevenue = round2(shopResults.reduce((sum, r) => sum + r.revenue, 0));
-  const totalProfit = round2(shopResults.reduce((sum, r) => sum + r.profit, 0));
+  const shopProfit = round2(shopResults.reduce((sum, r) => sum + r.profit, 0));
+
+  // Runde 9: Appartement-Personal bekommt Lohn und trainiert jeden Tag seine Fähigkeit.
+  let working = refreshed;
+  let apartmentWages = 0;
+  const statGains: StatGain[] = [];
+  for (const member of refreshed.apartment.staff) {
+    const tierCfg = getApartmentStaffTier(member.tier);
+    apartmentWages = round2(apartmentWages + tierCfg.wage);
+    const trained = trainStat(working, member.stat, tierCfg.trainingPerDay);
+    working = trained.state;
+    if (trained.gain) statGains.push(trained.gain);
+  }
+  const totalProfit = round2(shopProfit - apartmentWages);
 
   let goalLabel: string | null = null;
   let goalMet: boolean | null = null;
@@ -1249,12 +1424,14 @@ export function endDayWithReport(
     goalLabel,
     goalMet,
     goalXp,
+    apartmentWages,
+    statGains,
   };
 
   // Kontaktkarten gelten für genau einen Tagesabschluss.
   const shopsAfter = refreshed.shops.map((s) => (s.dayBoost ? { ...s, dayBoost: null } : s));
   let next: GameState = {
-    ...refreshed,
+    ...working,
     shops: shopsAfter,
     day: refreshed.day + 1,
     cash: report.cashAfter,
@@ -1265,6 +1442,7 @@ export function endDayWithReport(
     xpToday: 0,
     dailyGoal: null,
     lastJobResult: null,
+    lastWork: null,
     history: [report, ...refreshed.history].slice(0, MAX_HISTORY),
     totalRevenue: round2(refreshed.totalRevenue + totalRevenue),
     totalProfit: round2(refreshed.totalProfit + totalProfit),

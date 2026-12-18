@@ -1243,3 +1243,371 @@ input:focus-visible {
     width: 5.5rem;
   }
 }
+
+/* Runde 9: Zentrale (Homepage mit HQ, Ladenstraße, Lager, Appartement) */
+
+.site-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.site-block {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px;
+  min-width: 0;
+}
+
+.site-street,
+.site-store {
+  grid-column: 1 / -1;
+}
+
+.site-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.site-head h2 {
+  margin-bottom: 2px;
+}
+
+.site-tag {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  padding: 2px 6px;
+  line-height: 1.4;
+  flex: 0 0 auto;
+}
+
+.site-block select.welt-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* HQ */
+
+.hq-numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  padding: 12px 0;
+  margin: 4px 0 12px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.hq-number {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stat-value-small {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.company-work {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.company-work > div {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.company-work .btn {
+  flex: 0 0 auto;
+}
+
+.work-result {
+  margin-top: 6px;
+  padding: 5px 8px;
+  background: var(--accent-soft);
+  border-radius: 4px;
+}
+
+/* Appartement */
+
+.stat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stat-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.stat-row:last-child {
+  border-bottom: none;
+}
+
+.stat-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.stat-name {
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.stat-num {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter-slim {
+  height: 5px;
+  margin: 4px 0 3px;
+}
+
+.apt-staff {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.apt-staff-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.apt-staff-row:last-child {
+  border-bottom: none;
+}
+
+.hire-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto;
+  gap: 8px;
+  align-items: end;
+  margin: 10px 0 6px;
+}
+
+.hire-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.hire-field select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+/* Ladenstraße */
+
+.street {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.street-spot {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 10px 16px;
+  align-items: start;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.street-spot:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.spot-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.spot-name {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.street-units {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.shop-unit {
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  border-radius: 4px;
+  background: #fbfbf9;
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.unit-type {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.unit-name {
+  font-size: 15px;
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+
+.unit-profit {
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.unit-profit-sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.street-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
+}
+
+.street-empty p {
+  flex: 1 1 240px;
+}
+
+/* Lager */
+
+.stock-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.stock-table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 4px 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.stock-table td {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.stock-table tr:last-child td {
+  border-bottom: none;
+}
+
+.stock-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  padding-left: 12px;
+  white-space: nowrap;
+}
+
+/* Charakter: Fähigkeitsübersicht */
+
+.stat-summary {
+  margin-top: 4px;
+}
+
+.stat-summary-row {
+  display: grid;
+  grid-template-columns: 96px 28px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.stat-summary-row:last-child {
+  border-bottom: none;
+}
+
+@media (max-width: 860px) {
+  .site-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  .site-block {
+    padding: 14px;
+  }
+
+  .hq-numbers {
+    gap: 10px 12px;
+  }
+
+  .hire-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hire-form .btn {
+    width: 100%;
+  }
+
+  .street-spot {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .street-units {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .company-work .btn {
+    width: 100%;
+  }
+
+  .stat-summary-row {
+    grid-template-columns: 84px 22px minmax(0, 1fr);
+  }
+}

@@ -174,6 +174,67 @@ describe('App gegen echten Server und echte Datenbank', () => {
     });
   });
 
+  it('Zentrale zeigt HQ, Ladenstraße, Lager und Appartement; Firmenarbeit und Personal laufen über den Server', async () => {
+    const player = await registerPlayer('Gero', {
+      cash: 2000,
+      onboardingStep: 5,
+      shops: [
+        {
+          id: 'shop-home',
+          name: 'Stand Wochenmarkt',
+          type: 'cart',
+          locationId: 'markt',
+          decor: 0,
+          dayBoost: null,
+          prices: { coffee: 4.2, pastry: 3.05 },
+          staff: [],
+          ownerWorks: true,
+          openedOnDay: 1,
+        },
+      ],
+    });
+    render(<App />);
+
+    // Die ganze Spielwelt auf einer Seite: HQ, Ladenstraße, Lager, Appartement.
+    expect(await screen.findByText('Firmenzentrale')).toBeTruthy();
+    expect(screen.getByText('Ladenstraße')).toBeTruthy();
+    expect(screen.getByText('Lager')).toBeTruthy();
+    expect(screen.getByText('Appartement')).toBeTruthy();
+    expect(screen.getByText('Stand Wochenmarkt')).toBeTruthy();
+    expect(screen.getByText('Das Lager ist leer. Kaufe Ware auf dem Markt oder stelle eigene Ware ein, dann liegt sie hier.')).toBeTruthy();
+
+    // Im eigenen Unternehmen arbeiten.
+    fireEvent.click(screen.getByRole('button', { name: 'Arbeiten (1 Fokus)' }));
+    expect(await screen.findByText(/Zuletzt gearbeitet: \+2 Verkauf, \+2 Logistik/)).toBeTruthy();
+    await waitFor(async () => {
+      const state = await serverState(player.playerId);
+      expect(state.companyShifts).toBe(1);
+      expect(state.training.sales).toBe(2);
+      expect(state.training.logistics).toBe(2);
+      expect(state.focus).toBe(3);
+    });
+
+    // Personal im Appartement einstellen: Fähigkeit Handwerk, Stufe Profi-Coach.
+    fireEvent.change(screen.getByLabelText('Fähigkeit'), { target: { value: 'craft' } });
+    fireEvent.change(screen.getByLabelText('Personalstufe'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Personal einstellen' }));
+    expect(await screen.findByText(/Profi-Coach · Handwerk/)).toBeTruthy();
+    await waitFor(async () => {
+      const state = await serverState(player.playerId);
+      expect(state.apartment.staff).toHaveLength(1);
+      expect(state.apartment.staff[0].stat).toBe('craft');
+      expect(state.apartment.staff[0].tier).toBe(3);
+      expect(state.cash).toBeCloseTo(2000 - 320, 2);
+    });
+
+    // Entlassen nimmt das Personal wieder aus dem Spielstand.
+    fireEvent.click(screen.getByRole('button', { name: 'Entlassen' }));
+    await waitFor(async () => {
+      const state = await serverState(player.playerId);
+      expect(state.apartment.staff).toHaveLength(0);
+    });
+  });
+
   it('Welt-Tab zeigt Bots, Markt und Admin-Steuerung; Kauf und Verkauf laufen über den Server', async () => {
     const player = await registerPlayer('Dora', { onboardingStep: 5 });
     render(<App />);
