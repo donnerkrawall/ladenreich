@@ -304,7 +304,7 @@ export function Dashboard({ state, stock, hint, onGo, act, onboarding, onSkipOnb
                 >
                   {APARTMENT_STAFF_TIERS.map((t) => (
                     <option key={t.tier} value={t.tier}>
-                      {t.label} · +{t.trainingPerDay} Training/Tag ({t.hireCost} € + {t.wage} €/Tag)
+                      {t.label} · +{t.trainingPerDay} Training/Tag
                     </option>
                   ))}
                 </select>
