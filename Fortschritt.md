@@ -1,5 +1,13 @@
 # Fortschritt
 
+## Runde 11 (Ideen A/B geprüft und in IDEEN.md markiert)
+
+- `IDEEN.md` im Repo nachgetragen (Ursprung: Chat „Neue Ideen für Sim Game“, 15 Ideen) und mit geprüftem Status versehen: alle sechs A/B-Ideen sind **erledigt** (A1, A2, A3, A4, B1, B2; Runde 2/3), jeweils mit Datum 18.12.2026, Code-Stellen und ehrlichen Abweichungen.
+- Geprüft gegen den Code: Live-Vorschau (Preis, Umbau, eigene Schicht; drei Kennzahlen), Kundenarten/Kundenstimmen/Kundenblick, Umbau-Projekte mit Vorher/Nachher und Amortisation, Feierabendbericht mit Gelaufen/Bremse/Morgen, Fokus-Auftragsbrett mit sicher/riskant, Kontaktkarten.
+- Keine Engine- oder Datenbankänderung nötig; A/B waren bereits umgesetzt. C3, D1, E1 und E2 bleiben offen; C1, D2 und D4 sind nur in der bestehenden vereinfachten Fassung erledigt.
+
+---
+
 ## Runde 10 (Navigation: 5 Haupt-Tabs, Unter-Tabs, Header-Menü, Kacheln)
 
 - **Neue Navigation** in `src/navigation.ts`: fünf feste Haupt-Tabs unten – **Zentrale** (Start, HQ, Ladenstraße, Lager), **Geschäfte** (Verkauf, Produktion), **Personal** (Personal & Stats, Appartements, Werkzeuge), **Freelancer** (Aufträge, Firmenarbeit), **Markt** (Weltmarkt, Spieler, Admin). Die Unter-Tabs wechseln je nach Haupt-Tab und stehen horizontal scrollbar über dem Inhalt.

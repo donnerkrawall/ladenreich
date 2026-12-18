@@ -1,0 +1,100 @@
+# IDEEN.md – Ideen für das Laden-Spiel
+
+Ursprung: Chat „Neue Ideen für Sim Game“ (15 Ideen, Stand 16.12.2026).
+Diese Datei wurde im Repo nachgetragen und mit dem geprüften Umsetzungsstand versehen.
+
+Letzte Prüfung: 18.12.2026
+
+**Status:** erledigt / teilweise / offen
+
+## Überblick
+
+| Nr. | Idee | Status |
+|---|---|---|
+| A1 | Live-Vorschau: „Ein Hebel, ein Satz“ | erledigt – 18.12.2026 (Runde 2) |
+| A2 | Bedarfskarten und Kundenstimmen | erledigt – 18.12.2026 (Runde 2, angepasst) |
+| A3 | Sichtbarer Umbau: „Mein Stand verändert sich“ | erledigt – 18.12.2026 (Runde 3, angepasst) |
+| A4 | Feierabend-Bericht mit genau einer Entscheidung | erledigt – 18.12.2026 (Runde 2, angepasst) |
+| B1 | Fokus-Auftragsbrett mit „sicher oder riskant“ | erledigt – 18.12.2026 (Runde 2) |
+| B2 | Kontaktkarten statt Prozentboni | erledigt – 18.12.2026 (Runde 3, angepasst) |
+| C1 | Werkzeugkasten statt Prozentbaum | teilweise (4 Startwerkzeuge + 2 Zusatzwerkzeuge) |
+| C2 | XP fühlen, nicht farmen | erledigt (Runde 2) |
+| C3 | Meisterweg ab Stufe 4 | offen |
+| D1 | Filialleitung statt zweiter Excel-Tab | offen |
+| D2 | Nebenbetrieb: eine kleine Rösterei | teilweise (Rösterei Runde 4, vereinfacht) |
+| D3 | Stadtpuls: eine Event-Woche, die den Laden verändert | erledigt (Runde 3) |
+| D4 | Wochenprojekt mit eigener Ware und seltene Stadtaufträge | erledigt (Runde 3, vereinfacht) |
+| E1 | NPC-Konkurrenz als Stadtleben | offen |
+| E2 | Spieler-Auftragsbörse statt freiem Markt | offen |
+
+**Hinweis:** Alle A- und B-Ideen waren bereits vor dieser Prüfung im Spiel umgesetzt. Die Statuszeilen nennen die Runde und die Stellen im Code. Abweichungen von der ursprünglichen Idee stehen jeweils dabei.
+
+---
+
+## A. Laden: Der Capital-Rift-Moment
+
+### A1 – Live-Vorschau: „Ein Hebel, ein Satz“
+
+- **Idee:** Regler ziehen und vor dem Bestätigen drei Zeilen sehen: Kundenstrom, Zufriedenheit, Gewinn. Erst dann bestätigen. Das Werkzeug Kassenblick erweitert die Vorschau.
+- **Status:** erledigt – 18.12.2026 (Runde 2)
+- **Umgesetzt:** `LivePreview` in `src/components/ShopsPanel.tsx` mit Preisniveau, Umbau-Stufe und eigener Schicht. Die drei Zeilen zeigen Kundenstrom, Zufriedenheit und Gewinn pro Tag mit Delta. „Übernehmen“ und „Zurücksetzen“; Rechnung in `previewShopWith` (`src/game/engine.ts`).
+- **Abweichung:** Sortiment, Personal und Standort haben eigene Regler ohne gemeinsame Vorschau. Kassenblick zeigt die Bremse im Feierabendbericht in Euro mit Knopf, nicht den Break-even in der Vorschau.
+
+### A2 – Bedarfskarten und Kundenstimmen
+
+- **Idee:** Drei Kundenarten mit Anteil am Standort, Bedarfstabelle der Produkte und Kundenstimmen wie „Zu teuer!“, „Kein Platz!“, „Zu langsam!“, „Alles weg!“. Kundenblick zeigt Mix und Hauptbremse.
+- **Status:** erledigt – 18.12.2026 (Runde 2, angepasst)
+- **Umgesetzt:** `CUSTOMER_TYPES` und Produkt-Affinitäten in `src/game/data.ts`; `customerVoices` und `mainBrake` in `src/game/engine.ts`. Im Betrieb stehen die Kundenstimmen, mit Kundenblick zusätzlich Kundenmix und Hauptbremse (`src/components/ShopsPanel.tsx`).
+- **Abweichung:** Kundenstimmen sind Textzeilen statt Figuren mit Sprechblasen. Der Mix erscheint nur mit dem Werkzeug Kundenblick. Die Bedarfswerte stecken in den Affinitäten der Produkte, es gibt keine eigene Tabelle in der Oberfläche.
+
+### A3 – Sichtbarer Umbau: „Mein Stand verändert sich“
+
+- **Idee:** Konkrete Projekte (Kreidetafel, Sitzbank, Vitrine …) kaufen, die das Bild und genau eine Regel verändern. Vorschau mit Vorher/Nachher und „Rechnet sich in etwa X Tagen“.
+- **Status:** erledigt – 18.12.2026 (Runde 3, angepasst)
+- **Umgesetzt:** `PROJECTS` in `src/game/data.ts` (3 Projekte für den Kramstand, 5 für den Laden), `projectPlan` in `src/game/engine.ts`, Anzeige in „Umbau-Projekte und Personal“ (`src/components/ShopsPanel.tsx`) mit gebaut / als Nächstes, Gewinn vorher → nachher, „bezahlt sich in X Tagen“ und Kosten.
+- **Abweichung:** 3 bzw. 5 Projekte statt 4–8; keine Sonderausführung über Kontaktkarten.
+
+### A4 – Feierabend-Bericht mit genau einer Entscheidung
+
+- **Idee:** Karten „Gelaufen“, „Bremse“ mit konkretem Knopf und „Morgen“ mit Tagesziel. Offline-Ertrag begrenzt, kein Offline-XP.
+- **Status:** erledigt – 18.12.2026 (Runde 2, angepasst)
+- **Umgesetzt:** `DayReportModal` in `src/components/Modals.tsx` mit Gelaufen (Gewinn, Umsatz, Aufträge, bediente Kunden, meistverkauftes Produkt, XP), Bremse mit Knopf und Morgen mit Tagesziel. `WelcomeBackModal` für Offline-Tage. `computeBrake` nennt mit Kassenblick den geschätzten Verlust in Euro und die passende Aktion.
+- **Abweichung:** Offline-Grenze ist `MAX_OFFLINE_DAYS = 7` Tage statt 8 Stunden, weil ein Spieltag im Spiel 24 Stunden dauert. Kein Offline-XP, Fokus füllt sich offline. Unter „Morgen“ wählt man ein Tagesziel statt eines Auftrags.
+
+---
+
+## B. Freelancing: Aktive Einnahme mit Grenze
+
+### B1 – Fokus-Auftragsbrett mit „sicher oder riskant“
+
+- **Idee:** Drei Auftragskarten mit Zweig, je ein sicherer und ein riskanter Weg. Chance und beide Beträge stehen vorher auf der Karte. Ein Auftrag kostet 1 Fokus; Fokus 4/4, +1 pro 30 Minuten.
+- **Status:** erledigt – 18.12.2026 (Runde 2)
+- **Umgesetzt:** `JobsPanel` in `src/components/JobsPanel.tsx`, `jobBoardForDay` und `doJob` in `src/game/engine.ts`. Drei Karten rotieren aus den vier Zweigen. „Sicher“ und „Riskant“ zeigen Lohn, Chance und beide Auszahlungen. Fokus 4, Regeneration 30 Minuten, Fokus nicht käuflich. Jeder Auftrag gibt Geld und XP.
+- **Abweichung:** Startgeld und Beträge sind an die bestehende Balance angepasst (Start 300 €, Kramstand 320 €).
+
+### B2 – Kontaktkarten statt Prozentboni
+
+- **Idee:** Zwei erfolgreiche Aufträge derselben Art bringen eine Kontaktkarte. Die Karte öffnet für 3 Tage oder einmalig eine konkrete Aktion im Laden.
+- **Status:** erledigt – 18.12.2026 (Runde 3, angepasst)
+- **Umgesetzt:** `CARDS_PER_SKILL = 2` und `CONTACT_CARDS` in `src/game/data.ts`; `doJob` vergibt die Karte, `useContactCard` setzt sie in einem Betrieb ein (`src/game/engine.ts`). Vier Karten: Stammkunden-Tipp (+25 % Kundenstrom), Bauhilfe (+10 % Anziehung), Extra-Lieferung (+20 % Kapazität), Mietnachlass (−20 % Miete). Anzeige und Einsatz in `src/components/ShopsPanel.tsx`, Fortschritt auf den Auftragskarten.
+- **Abweichung:** Karten gelten einmalig für den nächsten Tagesabschluss statt 3 Tage. Pro Betrieb ist nur eine Karte aktiv; ein Vorratslimit von zwei aktiven Karten gibt es nicht.
+
+---
+
+## C. Charakter: Werkzeuge statt Prozentbalken
+
+- **C1 – Werkzeugkasten statt Prozentbaum:** teilweise. Die vier Startwerkzeuge (Kundenblick, Sauberer Aufbau, Lieferfenster, Kassenblick) sind da, dazu Preisblick und Werkzeugkiste. Drei Werkzeuge je Zweig und die weiteren Stufen fehlen noch.
+- **C2 – XP fühlen, nicht farmen:** erledigt (Runde 2). Eine XP-Leiste, Stufen mit je 1 Werkzeugpunkt, XP nur für abgeschlossene Aktionen, kein Offline-XP.
+- **C3 – Meisterweg ab Stufe 4:** offen.
+
+## D. Fortschritt, Nebenbetriebe und Endgame
+
+- **D1 – Filialleitung statt zweiter Excel-Tab:** offen.
+- **D2 – Nebenbetrieb: eine kleine Rösterei:** teilweise. Die Rösterei ist seit Runde 4 da (Menge, Qualität, Röstung, günstigerer Kaffee, Anziehung), aber ohne Verkauf an lokale Cafés.
+- **D3 – Stadtpuls:** erledigt (Runde 3). Vier Events im Wochenrhythmus, drei Tage vorher sichtbar, verschieben Kundenmix und Kundenstrom und bringen Bonus auf Aufträge.
+- **D4 – Wochenprojekt mit eigener Ware:** erledigt (Runde 3, vereinfacht). Ein Wochenprojekt pro Woche mit eigener Ware oder Partnerkauf, Belohnung in Geld und XP.
+
+## E. Markt und Konkurrenz
+
+- **E1 – NPC-Konkurrenz als Stadtleben:** offen. Die Bots übernehmen im MMO teilweise diese Rolle.
+- **E2 – Spieler-Auftragsbörse statt freiem Markt:** offen. Ein Spielermarkt mit Angeboten und Käufen ist vorhanden, aber keine standardisierte Auftragsbörse.

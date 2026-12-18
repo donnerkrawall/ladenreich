@@ -2,6 +2,10 @@
 
 ## Erledigt
 
+### Runde 11 (v0.6) – Ideen A/B geprüft
+- `IDEEN.md` im Repo mit Status je Idee. Alle A/B-Ideen (A1–A4, B1, B2) sind bereits seit Runde 2/3 umgesetzt und als erledigt markiert; Abweichungen stehen in der Datei.
+- Offen aus der Sammlung: C3 Meisterweg, D1 Filialleitung, E1 NPC-Konkurrenz, E2 Spieler-Auftragsbörse; C1, D2, D4 nur teilweise bzw. vereinfacht.
+
 ### Runde 10 (v0.6) – Navigation
 - Fünf feste Haupt-Tabs unten (Zentrale, Geschäfte, Personal, Freelancer, Markt) mit wechselnden Unter-Tabs darüber.
 - Header-Menü zum Ausklappen: alle Kategorien, Klick zeigt Unterkategorien.
