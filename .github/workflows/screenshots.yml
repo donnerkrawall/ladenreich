@@ -23,6 +23,10 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright
       - run: npx playwright install --with-deps chromium
       - run: npm run build
+      - name: Admin-Zugang für CI erzeugen
+        run: |
+          echo "ADMIN_USER=admin" >> "$GITHUB_ENV"
+          echo "ADMIN_PASSWORD=ci-$(openssl rand -hex 12)" >> "$GITHUB_ENV"
       - name: Server mit Datenbank starten
         run: |
           PGDATA=/tmp/ladenreich-ci-db PORT=8787 npx tsx server/index.ts > /tmp/server.log 2>&1 &
