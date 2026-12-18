@@ -1611,3 +1611,338 @@ input:focus-visible {
     grid-template-columns: 84px 22px minmax(0, 1fr);
   }
 }
+
+/* Runde 10: Navigation (5 Haupt-Tabs unten, Unter-Tabs, Header-Menü, Kacheln) */
+
+.app {
+  padding-bottom: 68px;
+}
+
+.subtabs {
+  display: flex;
+  gap: 20px;
+  border-bottom: 1px solid var(--line);
+  margin: 14px 0 18px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.subtab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 8px 0;
+  font-size: 14px;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.subtab:hover {
+  color: var(--ink);
+}
+
+.subtab-active {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+.main-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  background: var(--surface);
+  border-top: 1px solid var(--line-strong);
+}
+
+.main-tabs-inner {
+  max-width: 960px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.main-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 54px;
+  padding: 7px 2px;
+  background: none;
+  border: none;
+  border-top: 2px solid transparent;
+  margin-top: -1px;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.main-tab:hover {
+  color: var(--ink);
+}
+
+.main-tab-active {
+  color: var(--ink);
+  font-weight: 600;
+  border-top-color: var(--accent);
+}
+
+.main-tab .tab-count {
+  margin-left: 0;
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+/* Header-Menü */
+
+.menu-panel {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+}
+
+.menu-inner {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 12px 20px 16px;
+}
+
+.menu-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.menu-category {
+  border-bottom: 1px solid var(--line);
+}
+
+.menu-category:last-child {
+  border-bottom: none;
+}
+
+.menu-category-btn {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: none;
+  padding: 10px 0;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-category-btn:hover {
+  color: var(--accent);
+}
+
+.menu-mark {
+  width: 18px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.menu-subs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 0 0 10px;
+}
+
+.menu-sub {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.menu-sub:hover {
+  border-color: var(--line-strong);
+}
+
+.menu-sub-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 500;
+}
+
+/* Kacheln der Zentrale */
+
+.site-tiles-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.site-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.site-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  cursor: pointer;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.site-tile:hover {
+  border-color: var(--line-strong);
+  background: #fbfbf9;
+}
+
+.tile-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.tile-title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.tile-sub {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.tile-link {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+/* Appartements kaufen */
+
+.apartment-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.apartment-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 14px;
+  min-width: 0;
+}
+
+.apartment-card-current {
+  border-color: var(--accent);
+}
+
+.apartment-title {
+  font-size: 16px;
+}
+
+.apartment-facts {
+  margin: 8px 0 4px;
+}
+
+.apartment-facts .row {
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.apartment-card .actions {
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+@media (max-width: 860px) {
+  .site-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .apartment-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  .app {
+    padding-bottom: 62px;
+  }
+
+  .subtabs {
+    gap: 16px;
+    margin: 12px 0 14px;
+  }
+
+  .subtab {
+    font-size: 13px;
+  }
+
+  .main-tab {
+    min-height: 52px;
+    font-size: 11px;
+    padding: 6px 1px;
+  }
+
+  .menu-inner {
+    padding: 10px 14px 14px;
+  }
+
+  .site-tiles {
+    gap: 10px;
+  }
+
+  .site-tile {
+    padding: 12px;
+  }
+
+  .tile-title {
+    font-size: 15px;
+  }
+
+  .tile-sub {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 359px) {
+  .site-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

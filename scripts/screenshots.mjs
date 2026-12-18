@@ -29,6 +29,7 @@ await page.waitForSelector('.hint-text');
 await page.screenshot({ path: `${OUT}/uebersicht-desktop.png`, fullPage: true });
 
 // 2) Auftragsbrett mit einem erledigten Auftrag.
+await page.getByRole('button', { name: 'Freelancer', exact: true }).click();
 await page.getByRole('button', { name: 'Aufträge', exact: true }).click();
 await page.waitForSelector('.job-card');
 const first = page.locator('.job-card').first();
@@ -93,7 +94,8 @@ if (!imported.ok) throw new Error(`Import für Screenshots fehlgeschlagen: ${imp
 await page.reload({ waitUntil: 'networkidle' });
 await page.waitForSelector('.hint-text');
 
-await page.locator('.tab', { hasText: 'Betriebe' }).click();
+await page.getByRole('button', { name: 'Geschäfte', exact: true }).click();
+await page.getByRole('button', { name: 'Verkauf', exact: true }).click();
 await page.waitForSelector('.shop-card');
 await page.getByLabel('Preisniveau').fill('1.15');
 await page.waitForTimeout(150);
@@ -104,35 +106,45 @@ await page.getByRole('button', { name: /Tag 5 abschließen/ }).click();
 await page.waitForSelector('.modal');
 await page.screenshot({ path: `${OUT}/feierabend-desktop.png`, fullPage: true });
 await page.getByRole('button', { name: /Weiter mit Tag/ }).click();
-await page.locator('.tab', { hasText: 'Charakter' }).click();
+await page.getByRole('button', { name: 'Personal', exact: true }).click();
+await page.getByRole('button', { name: 'Werkzeuge', exact: true }).click();
 await page.waitForSelector('.tool-row');
 await page.screenshot({ path: `${OUT}/charakter-desktop.png`, fullPage: true });
 
-// 4) Welt-Tab: Bots, Markt und Admin-Steuerung. Erst Bots handeln lassen.
-await page.locator('.tab', { hasText: 'Welt' }).click();
-await page.waitForSelector('text=Spieler in dieser Welt');
+// 4) Markt: Admin-Steuerung, erst Bots handeln lassen, dann Weltmarkt zeigen.
+await page.getByRole('button', { name: 'Markt', exact: true }).click();
+await page.getByRole('button', { name: 'Admin', exact: true }).click();
+await page.waitForSelector('text=Admin: Bots steuern');
 await page.getByLabel('Admin-Name').fill(ADMIN_USER);
 await page.getByLabel('Admin-Passwort').fill(ADMIN_PASSWORD);
 await page.getByRole('button', { name: 'Anmelden' }).click();
 await page.waitForSelector('text=Bots handeln lassen');
 await page.getByRole('button', { name: 'Bots handeln lassen' }).click();
+await page.waitForFunction(() => {
+  const btn = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Bots handeln lassen'));
+  return btn && !btn.disabled;
+});
+await page.getByRole('button', { name: 'Weltmarkt', exact: true }).click();
 await page.waitForSelector('text=Angebote');
 await page.waitForTimeout(400);
 await page.screenshot({ path: `${OUT}/welt-desktop.png`, fullPage: false });
 
 // 5) Mobil 390 px.
 await page.setViewportSize({ width: 390, height: 844 });
-await page.locator('.tab', { hasText: 'Zentrale' }).click();
-await page.waitForSelector('.hint-text');
+await page.getByRole('button', { name: 'Zentrale', exact: true }).click();
+await page.waitForSelector('.site-tiles');
 await page.screenshot({ path: `${OUT}/uebersicht-mobil.png`, fullPage: true });
-await page.locator('.tab', { hasText: 'Betriebe' }).click();
+await page.getByRole('button', { name: 'Geschäfte', exact: true }).click();
+await page.getByRole('button', { name: 'Verkauf', exact: true }).click();
 await page.waitForSelector('.shop-card');
 await page.screenshot({ path: `${OUT}/betriebe-mobil.png`, fullPage: true });
-await page.locator('.tab', { hasText: 'Aufträge' }).click();
+await page.getByRole('button', { name: 'Freelancer', exact: true }).click();
+await page.getByRole('button', { name: 'Aufträge', exact: true }).click();
 await page.waitForSelector('.job-card');
 await page.screenshot({ path: `${OUT}/auftraege-mobil.png`, fullPage: true });
-await page.locator('.tab', { hasText: 'Welt' }).click();
-await page.waitForSelector('text=Spieler in dieser Welt');
+await page.getByRole('button', { name: 'Markt', exact: true }).click();
+await page.getByRole('button', { name: 'Weltmarkt', exact: true }).click();
+await page.waitForSelector('text=Angebote');
 await page.waitForTimeout(300);
 await page.screenshot({ path: `${OUT}/welt-mobil.png`, fullPage: false });
 

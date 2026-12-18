@@ -28,14 +28,23 @@ import {
 import type { Act, PlayerAction } from './game/actions';
 import type { MarketStock } from './game/market';
 import type { BrakeAction, DailyGoal, DayReport, GameState } from './game/types';
-import { Dashboard } from './components/Dashboard';
+import {
+  ApartmentsPage,
+  ApartmentStaffPage,
+  CompanyWorkPage,
+  HomeStart,
+  HqOverview,
+  StreetPage,
+  WarehousePage,
+} from './components/Dashboard';
 import { ShopsPanel } from './components/ShopsPanel';
 import { JobsPanel } from './components/JobsPanel';
 import { SkillsPanel } from './components/SkillsPanel';
 import { WeltPanel } from './components/WeltPanel';
 import { DayReportModal, WelcomeBackModal } from './components/Modals';
+import { NAV, defaultSub, navMain, targetFor, type MainTab, type SubTab, type Tab } from './navigation';
 
-export type Tab = 'overview' | 'shops' | 'jobs' | 'character' | 'welt';
+export type { Tab } from './navigation';
 
 export default function App() {
   const [booting, setBooting] = useState(true);
@@ -48,7 +57,10 @@ export default function App() {
   const [passwordDraft, setPasswordDraft] = useState('');
   const [authMode, setAuthMode] = useState<'register' | 'login'>('register');
   const [starting, setStarting] = useState(false);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [mainTab, setMainTab] = useState<MainTab>('home');
+  const [subTab, setSubTab] = useState<SubTab>('start');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuCategory, setMenuCategory] = useState<MainTab | null>(null);
   const [report, setReport] = useState<DayReport | null>(null);
   const [offline, setOffline] = useState<DayReport[] | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -57,6 +69,18 @@ export default function App() {
   const [importValue, setImportValue] = useState('');
   const [exportValue, setExportValue] = useState('');
   const [now, setNow] = useState(() => Date.now());
+
+  const go = useCallback((main: MainTab, sub?: SubTab) => {
+    setMainTab(main);
+    setSubTab(sub ?? defaultSub(main));
+    setMenuOpen(false);
+  }, []);
+
+  const navigate = useCallback((tab: Tab) => {
+    const target = targetFor(tab);
+    setMainTab(target.main);
+    setSubTab(target.sub);
+  }, []);
 
   const applyResponse = useCallback((res: PlayerResponse, nextSession?: Session) => {
     if (nextSession) setSession(nextSession);
@@ -111,13 +135,13 @@ export default function App() {
     }
   }, [session]);
 
-  // Solange der Welt-Tab offen ist, regelmäßig den Stand der anderen Spieler holen.
+  // Solange der Markt-Bereich offen ist, regelmäßig den Stand der anderen Spieler holen.
   useEffect(() => {
-    if (tab !== 'welt' || !session) return;
+    if (mainTab !== 'market' || !session) return;
     void refreshWorld();
     const timer = window.setInterval(() => void refreshWorld(), 12000);
     return () => window.clearInterval(timer);
-  }, [tab, session, refreshWorld]);
+  }, [mainTab, session, refreshWorld]);
 
   const handleStart = async () => {
     if (starting) return;
@@ -138,7 +162,7 @@ export default function App() {
         applyResponse(created.response, nextSession);
       }
       setPasswordDraft('');
-      setTab('overview');
+      go('home', 'start');
     } catch (error) {
       setBootError(error instanceof Error ? error.message : 'Start hat nicht geklappt.');
     } finally {
@@ -219,7 +243,7 @@ export default function App() {
       setImportValue('');
       setReport(null);
       setOffline(null);
-      setTab('overview');
+      go('home', 'start');
       setToast('Spielstand geladen.');
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'Der Text passt nicht zu Ladenreich.');
@@ -234,7 +258,7 @@ export default function App() {
       applyResponse(res);
       setReport(null);
       setOffline(null);
-      setTab('overview');
+      go('home', 'start');
       setToast('Neues Spiel gestartet.');
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'Zurücksetzen hat nicht geklappt.');
@@ -338,13 +362,12 @@ export default function App() {
   const regenMin = Math.ceil(focusRegenRemainingMs(state, now) / 60000);
   const onboarding = state.onboardingStep < ONBOARDING_STEPS.length ? ONBOARDING_STEPS[state.onboardingStep] : null;
 
-  const tabs: { id: Tab; label: string; count?: number; highlight?: boolean }[] = [
-    { id: 'overview', label: 'Zentrale' },
-    { id: 'shops', label: 'Betriebe', count: state.shops.length > 0 ? state.shops.length : undefined },
-    { id: 'jobs', label: 'Aufträge' },
-    { id: 'character', label: 'Charakter', count: state.skillPoints > 0 ? state.skillPoints : undefined, highlight: state.skillPoints > 0 },
-    { id: 'welt', label: 'Welt', count: world ? world.players.length : undefined },
-  ];
+  const currentNav = navMain(mainTab);
+  const mainCounts: Partial<Record<MainTab, { count: number; highlight?: boolean }>> = {
+    business: state.shops.length > 0 ? { count: state.shops.length } : undefined,
+    team: state.skillPoints > 0 ? { count: state.skillPoints, highlight: true } : undefined,
+    market: world ? { count: world.players.length } : undefined,
+  };
 
   return (
     <div className="app">
@@ -355,6 +378,14 @@ export default function App() {
             <span className="brand-sub">Prototyp 0.4 · {session.playerName}</span>
           </div>
           <div className="topbar-actions">
+            <button
+              className="btn btn-ghost"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-expanded={menuOpen}
+              aria-controls="main-menu"
+            >
+              Menü
+            </button>
             <button className="btn btn-ghost" onClick={() => setHelpOpen((v) => !v)} aria-expanded={helpOpen}>
               So funktioniert's
             </button>
@@ -363,6 +394,46 @@ export default function App() {
             </button>
           </div>
         </div>
+        {menuOpen && (
+          <nav id="main-menu" className="menu-panel" aria-label="Menü">
+            <div className="menu-inner">
+              <div className="menu-head">
+                <span className="row-title">Kategorien</span>
+                <button className="link-btn" onClick={() => setMenuOpen(false)}>Schließen</button>
+              </div>
+              {NAV.map((cat) => {
+                const open = menuCategory === cat.id;
+                return (
+                  <div key={cat.id} className="menu-category">
+                    <button
+                      type="button"
+                      className="menu-category-btn"
+                      aria-expanded={open}
+                      onClick={() => setMenuCategory(open ? null : cat.id)}
+                    >
+                      <span>{cat.label}</span>
+                      <span className="menu-mark" aria-hidden="true">{open ? '−' : '+'}</span>
+                    </button>
+                    {open && (
+                      <div className="menu-subs">
+                        {cat.subs.map((sub) => (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            className={`menu-sub ${mainTab === cat.id && subTab === sub.id ? 'menu-sub-active' : ''}`}
+                            onClick={() => go(cat.id, sub.id)}
+                          >
+                            {sub.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </nav>
+        )}
       </header>
 
       <main className="container">
@@ -377,7 +448,9 @@ export default function App() {
               <li><strong>Werkzeuge</strong> kosten 1 Punkt pro Levelaufstieg. Sie ändern eine Regel, sie geben keinen Prozentbonus auf den Umsatz.</li>
               <li><strong>Zentrale:</strong> Deine Homepage mit Firmenzentrale (HQ), Ladenstraße, Lager und Appartement. In der Zentrale arbeitest du im eigenen Unternehmen: 1 Fokus bringt XP und Training für Verkauf und Logistik.</li>
               <li><strong>Appartement:</strong> Stelle Personal ein. Es trainiert jeden Tag eine Fähigkeit (Verkauf, Handwerk, Logistik oder Finanzen) und kostet Lohn beim Tagesabschluss. Höhere Fähigkeiten verbessern Nachfrage, Kapazität und Kosten.</li>
-              <li><strong>Welt-Tab:</strong> Dort siehst du alle Spieler, den Marktplatz (Handel mit Bots und später echten Spielern) und die Bot-Steuerung für den Admin.</li>
+              <li><strong>Navigation:</strong> Unten sind fünf Haupt-Tabs (Zentrale, Geschäfte, Personal, Freelancer, Markt). Darüber stehen die Unter-Tabs des gewählten Bereichs. Über „Menü“ im Header siehst du alle Kategorien und ihre Unterkategorien.</li>
+              <li><strong>Zentrale:</strong> Kacheln für dich (Freelancer), Appartement (Personal &amp; Stats), HQ (Übersicht), Geschäfte (Verkauf und Produktion), Lager und Weltmarkt.</li>
+              <li><strong>Markt:</strong> Unter-Tabs Weltmarkt (Handel mit Bots und Spielern), Spieler und Admin (Bot-Steuerung).</li>
               <li><strong>Feierabend:</strong> Jeder Tag endet mit einem Bericht. Dort wählst du ein Tagesziel für morgen.</li>
               <li>Deine Betriebe laufen weiter, wenn du nicht da bist. Maximal 7 Tage werden nachgeholt, ohne XP.</li>
             </ul>
@@ -462,41 +535,54 @@ export default function App() {
           </div>
         </section>
 
-        <nav className="tabs" aria-label="Bereiche">
-          {tabs.map((t) => (
+        <nav className="subtabs" aria-label="Unterbereiche">
+          {currentNav.subs.map((s) => (
             <button
-              key={t.id}
-              className={`tab ${tab === t.id ? 'tab-active' : ''}`}
-              onClick={() => setTab(t.id)}
+              key={s.id}
+              className={`subtab ${subTab === s.id ? 'subtab-active' : ''}`}
+              aria-current={subTab === s.id ? 'page' : undefined}
+              onClick={() => go(mainTab, s.id)}
             >
-              {t.label}
-              {t.count !== undefined && (
-                <span className={`tab-count ${t.highlight ? 'good' : ''}`}>{t.count}</span>
-              )}
+              {s.label}
             </button>
           ))}
         </nav>
 
-        {tab === 'overview' && (
-          <Dashboard
+        {mainTab === 'home' && subTab === 'start' && (
+          <HomeStart
             state={state}
             stock={stock}
             hint={hint}
-            onGo={setTab}
-            act={act}
+            onGo={navigate}
+            onNavigate={go}
             onboarding={onboarding}
             onSkipOnboarding={() => act({ type: 'skipOnboarding' })}
           />
         )}
-        {tab === 'shops' && <ShopsPanel state={state} act={act} onGo={setTab} shopLimit={shopLimit} />}
-        {tab === 'jobs' && <JobsPanel state={state} act={act} onGo={setTab} now={now} />}
-        {tab === 'character' && <SkillsPanel state={state} act={act} tools={TOOLS} />}
-        {tab === 'welt' && world && (
+        {mainTab === 'home' && subTab === 'hq' && <HqOverview state={state} act={act} onGo={navigate} />}
+        {mainTab === 'home' && subTab === 'street' && <StreetPage state={state} onGo={navigate} />}
+        {mainTab === 'home' && subTab === 'warehouse' && <WarehousePage stock={stock} onGo={navigate} />}
+        {mainTab === 'business' && (
+          <ShopsPanel
+            state={state}
+            act={act}
+            onGo={navigate}
+            shopLimit={shopLimit}
+            section={subTab === 'production' ? 'production' : 'sales'}
+          />
+        )}
+        {mainTab === 'team' && subTab === 'staff' && <ApartmentStaffPage state={state} act={act} onNavigate={go} />}
+        {mainTab === 'team' && subTab === 'apartments' && <ApartmentsPage state={state} act={act} />}
+        {mainTab === 'team' && subTab === 'tools' && <SkillsPanel state={state} act={act} tools={TOOLS} />}
+        {mainTab === 'freelance' && subTab === 'jobs' && <JobsPanel state={state} act={act} onGo={navigate} now={now} />}
+        {mainTab === 'freelance' && subTab === 'company' && <CompanyWorkPage state={state} act={act} onNavigate={go} />}
+        {mainTab === 'market' && world && (
           <WeltPanel
             session={session}
             state={state}
             world={world}
             stock={stock}
+            section={subTab === 'players' ? 'players' : subTab === 'admin' ? 'admin' : 'market'}
             onBundle={handleBundle}
             onState={(next) => setState(next)}
             onRefresh={() => void refreshWorld()}
@@ -518,6 +604,28 @@ export default function App() {
         </footer>
       </main>
 
+      <nav className="main-tabs" aria-label="Hauptbereiche">
+        <div className="main-tabs-inner">
+          {NAV.map((m) => {
+            const meta = mainCounts[m.id];
+            return (
+              <button
+                key={m.id}
+                className={`main-tab ${mainTab === m.id ? 'main-tab-active' : ''}`}
+                aria-label={m.label}
+                aria-current={mainTab === m.id ? 'page' : undefined}
+                onClick={() => go(m.id)}
+              >
+                <span>{m.label}</span>
+                {meta && (
+                  <span className={`tab-count ${meta.highlight ? 'good' : ''}`} aria-hidden="true">{meta.count}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
       {report && (
         <DayReportModal
           report={report}
@@ -527,7 +635,7 @@ export default function App() {
           onBrakeAction={handleBrakeAction}
           onGo={(nextTab) => {
             setReport(null);
-            setTab(nextTab);
+            navigate(nextTab);
           }}
         />
       )}

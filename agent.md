@@ -2,7 +2,7 @@
 
 ## Projekt
 
-Ladenreich ist ein Browser-MMO-Wirtschaftsspiel: React 19, TypeScript 7, Vite 8, Vitest 5 im Browser; Node-Server (ohne Framework, `tsx`) mit PostgreSQL-Datenbank (lokal PGlite als WASM, gehostet `pg`/Supabase). Version 0.5 (Runde 9: Zentrale, Fähigkeiten, Appartement; davor MMO-Umbau, Anmeldung, Admin-Login).
+Ladenreich ist ein Browser-MMO-Wirtschaftsspiel: React 19, TypeScript 7, Vite 8, Vitest 5 im Browser; Node-Server (ohne Framework, `tsx`) mit PostgreSQL-Datenbank (lokal PGlite als WASM, gehostet `pg`/Supabase). Version 0.6 (Runde 10: Navigation mit 5 Haupt-Tabs, Unter-Tabs, Header-Menü und Kacheln; davor Runde 9: Zentrale, Fähigkeiten, Appartement; MMO-Umbau, Anmeldung, Admin-Login).
 
 ## Architektur in einem Satz
 
@@ -19,7 +19,8 @@ Der Browser (`src/App.tsx`, `src/components/*`, `src/api.ts`) zeigt nur an und s
 - **Datenbankwechsel:** nur `DATABASE_URL` setzen. SQL muss auf PGlite und Postgres laufen (Standard-SQL, `$1`-Parameter, JSONB mit `::jsonb`, keine Extensions).
 - **Bots** sind normale `players` mit `is_bot = true` und Eintrag in `bot_configs`. Sie nutzen dieselben Engine-Funktionen wie Menschen. Steuerung über `PATCH /api/admin/bots/:id` und `POST /api/admin/bots/:id/action` erweitern, nicht über Sonderwege in der Engine.
 - **Admin-Zugriff**: Login `POST /api/admin/login {name, password}` (Env `ADMIN_USER`/`ADMIN_PASSWORD`, beide Pflicht; kein Standardpasswort im Code), Antwort `{token}`; danach wie bisher Header `x-admin-key` mit dem Token oder mit `ADMIN_KEY` (Standard `ladenreich-admin`). Keine Admin-Rechte im Client prüfen, immer auf dem Server.
-- **Design schlicht halten:** eine Akzentfarbe (#1f5c3f), neutrale Flächen, keine Verläufe, keine Glows, keine Emojis in Überschriften oder Buttons, keine Pill-Badges. Neue Ansichten nutzen vorhandene Klassen (`panel`, `row`, `subsection`, `actions`, `btn`, `muted`, `small`, `warn-line`) und die Welt-Klassen (`welt-row`, `welt-input`, `welt-form`). Mobil 390 px ohne Überlauf.
+- **Design schlicht halten:** eine Akzentfarbe (#1f5c3f), neutrale Flächen, keine Verläufe, keine Glows, keine Emojis in Überschriften oder Buttons, keine Pill-Badges. Neue Ansichten nutzen vorhandene Klassen (`panel`, `row`, `subsection`, `actions`, `btn`, `muted`, `small`, `warn-line`), die Welt-Klassen (`welt-row`, `welt-input`, `welt-form`) und die Navigations-Klassen (`main-tabs`, `subtabs`, `menu-*`, `site-tiles`). Mobil 390 px ohne Überlauf.
+- **Navigation:** Haupt-Tabs, Unter-Tabs und Menü stehen zentral in `src/navigation.ts` (`NAV`, `MainTab`, `SubTab`, `targetFor`). Neue Seiten als Unter-Tab eintragen und in `src/App.tsx` rendern; alte `Tab`-Ziele bleiben über `targetFor` gültig.
 - **Sprache:** kurze, klare deutsche Sätze in der Oberfläche.
 - **Fortschritt.md nach jedem Arbeitsschritt aktualisieren.**
 
@@ -52,7 +53,7 @@ Repo: `donnerkrawall/ladenreich`, Branch `main`. Die Sandbox hat keinen Git-Push
 
 Workflows:
 - `lockfile.yml`: erzeugt `package-lock.json` bei Push, falls nötig.
-- `screenshots.yml`: `npm ci`, baut, startet **Server mit PGDATA=/tmp/ladenreich-ci-db auf 8787**, startet `vite preview` auf 4173 (Proxy auf 8787), nimmt mit `scripts/screenshots.mjs` die Screenshots inkl. Welt-Tab auf (Spieler anlegen, Import für Fortgeschritten-Stand, Admin anmelden), committet `docs/screenshots` + Lockfile mit `[skip ci]`.
+- `screenshots.yml`: `npm ci`, baut, startet **Server mit PGDATA=/tmp/ladenreich-ci-db auf 8787**, startet `vite preview` auf 4173 (Proxy auf 8787), nimmt mit `scripts/screenshots.mjs` die Screenshots inkl. Markt-Bereich auf (Spieler anlegen, Import für Fortgeschritten-Stand, Admin anmelden), committet `docs/screenshots` + Lockfile mit `[skip ci]`.
 
 ## Stand
 
@@ -64,6 +65,7 @@ Workflows:
 - `src/game/market.ts`: `MARKET`-Regeln, `marketTargetPrice`, `botBuyLimit`, `validateListingInput`, `normalizeStock`, `normalizeBehavior`.
 - `src/components/WeltPanel.tsx`: Spielerliste, Markt, Lager, Verkaufen, Geschäfte, Admin-Panel.
 - Runde 9: `src/game/types.ts` um `PlayerStats`, `StatTraining`, `ApartmentState`, `CompanyWorkResult`, `lastWork`, `companyShifts`; `src/game/data.ts` um `STAT_DEFS`, `STAT_STEP = 6`, `STAT_MAX = 10`, `COMPANY_WORK`, `APARTMENT`, `APARTMENT_STAFF_TIERS`; `src/game/engine.ts` um `trainStat`, `workInCompany`, `hireApartmentStaff`, `fireApartmentStaff`, `upgradeApartment`, `apartmentSlots`, `apartmentUpgradeCost`; Stat-Wirkung in `simulateShopDay`/`shopCapacity`/`shopAppeal`/`decorUpgradeCost`/`upgradeCostFor`; `endDayWithReport` zieht Appartement-Löhne ab und trainiert Personal. Alte Spielstände werden in `src/game/save.ts` ergänzt.
-- `src/components/Dashboard.tsx`: neue Zentrale (Homepage) mit HQ, Appartement, Ladenstraße, Lager; `SkillsPanel` zeigt Fähigkeiten; Tab-Label „Zentrale“ (ID bleibt `overview`).
-- Tests: 121 (Engine 50, Balance 14, Runde 3 13, Runde 4 5, Runde 5 6, Runde 9 `home.test.ts` 15, Server 9, App 9).
+- `src/navigation.ts`: `NAV` (Zentrale, Geschäfte, Personal, Freelancer, Markt), `MainTab`, `SubTab`, `Tab`, `targetFor`, `navMain`, `defaultSub`.
+- `src/components/Dashboard.tsx`: Seiten `HomeStart` (Kacheln), `HqOverview`, `StreetPage`, `WarehousePage`, `ApartmentStaffPage`, `ApartmentsPage`, `CompanyWorkPage`; `ShopsPanel` mit `section` (Verkauf/Produktion), `WeltPanel` mit `section` (Weltmarkt/Spieler/Admin); `SkillsPanel` zeigt Fähigkeiten.
+- Tests: 122 (Engine 50, Balance 14, Runde 3 13, Runde 4 5, Runde 5 6, Runde 9 `home.test.ts` 15, Server 9, App 10).
 - Offen: E-Mail-Reset und Rate-Limit, Bot-Feinschliff (Kassenreserve, Rösterei), Markt-Ware in Betrieben, Werkzeuge/Meisterwege, D1, E1, Lieferketten.

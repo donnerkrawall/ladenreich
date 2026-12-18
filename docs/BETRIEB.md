@@ -38,14 +38,23 @@ npm run dev      # http://localhost:3000 (App), http://localhost:8787 (API)
 - **Fähigkeiten** (Verkauf, Handwerk, Logistik, Finanzen; 1–10): wirken je Punkt über 1 mit 2 % auf Nachfrage/Zufriedenheit, Baukosten, Kapazität bzw. laufende Kosten.
 - Alles liegt im JSONB-Spielstand des Spielers in der Datenbank; alte Spielstände werden beim Laden ergänzt. Keine neue Migration nötig.
 
+## Navigation (Runde 10)
+
+- Unten stehen fünf feste Haupt-Tabs: **Zentrale**, **Geschäfte**, **Personal**, **Freelancer**, **Markt**. Darüber stehen die Unter-Tabs des gewählten Bereichs.
+- **Zentrale:** Kacheln für Figur (Freelancer), Appartement (Personal & Stats), HQ (Übersicht), Geschäfte (Verkauf und Produktion), Lager und Weltmarkt (Markt).
+- **Personal & Stats:** Unter-Tab **Appartements** zum Kauf größerer Appartements (Stufen 1–3, 400 €/900 €).
+- **Header-Menü:** „Menü“ klappt alle Kategorien aus; ein Klick auf eine Kategorie zeigt ihre Unterkategorien.
+- „Läden“ heißt jetzt **Geschäfte** (Verkauf und Produktion).
+- Keine neue Migration; Engine und Datenbank bleiben unverändert.
+
 ## Admin
 
-- Admin-Anmeldung im Welt-Tab unter „Admin: Bots steuern“: die beim Start gesetzten Werte `ADMIN_USER` und `ADMIN_PASSWORD`. Es gibt kein eingebautes Standardpasswort.
+- Admin-Anmeldung im Markt-Bereich unter **Admin** → „Admin: Bots steuern“: die beim Start gesetzten Werte `ADMIN_USER` und `ADMIN_PASSWORD`. Es gibt kein eingebautes Standardpasswort.
 - Der technische Admin-Schlüssel für die API bleibt `ADMIN_KEY` (Standard `ladenreich-admin`; im eigenen Betrieb setzen).
 - Dort: Bots an/aus, Kasse setzen, Verhalten ändern, Aktionen auslösen, Bots handeln lassen, 1–3 Tage vorspulen.
 
 ## CI
 
 - `Lockfile` hält `package-lock.json` aktuell.
-- `Screenshots` erzeugt pro Lauf einen zufälligen Admin-Zugang in der Umgebung, startet Server + Datenbank vor der Vorschau, legt ein Testkonto mit Passwort an, meldet den Admin mit Name und Passwort an, nimmt die Screenshots inkl. Welt-Tab auf und committet sie.
+- `Screenshots` erzeugt pro Lauf einen zufälligen Admin-Zugang in der Umgebung, startet Server + Datenbank vor der Vorschau, legt ein Testkonto mit Passwort an, meldet den Admin mit Name und Passwort an, nimmt die Screenshots inkl. Markt-Bereich und Mobilansichten auf und committet sie.
 - Hinweis: Ein Commit des Bots `github-actions[bot]` löst wegen `if: github.actor != 'github-actions[bot]'` keine neuen Läufe aus. Nach einem Sync daher einen normalen Commit (oder `workflow_dispatch`) auslösen, damit Screenshots auf dem neuen Stand laufen.

@@ -44,9 +44,24 @@ interface PanelProps {
   act: Act;
   onGo: (tab: Tab) => void;
   shopLimit: number;
+  section?: 'sales' | 'production';
 }
 
-export function ShopsPanel({ state, act, onGo, shopLimit }: PanelProps) {
+export function ShopsPanel({ state, act, onGo, shopLimit, section = 'sales' }: PanelProps) {
+  if (section === 'production') {
+    return (
+      <div className="stack">
+        <section className="panel">
+          <h2>Produktion</h2>
+          <p className="muted">
+            Eigene Produktion für deine Geschäfte: Die Rösterei liefert Kaffee an deine Betriebe und senkt den Einkaufspreis.
+          </p>
+        </section>
+        <RoasterySection state={state} act={act} />
+      </div>
+    );
+  }
+
   return (
     <div className="stack">
       {state.shops.length === 0 && (

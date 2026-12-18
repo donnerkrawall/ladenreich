@@ -2,7 +2,7 @@
 
 Browser-Wirtschaftssimulation als MMO: Ein Server mit PostgreSQL-Datenbank hält die Welt, der Browser ist nur die Anzeige und schickt Aktionen an den Server. Mehrere Spieler teilen sich eine Wirtschaft – aktuell fünf Bots, später echte Spieler. Handel zwischen Spielern ist das „PvP“ (wirtschaftlicher Wettbewerb, kein Kampf).
 
-**Stand:** v0.5 – MMO-Grundlage mit Server, Datenbank, 5 Bots, Spielermarkt, Admin-Steuerung sowie zentraler Homepage (Zentrale) mit HQ, Ladenstraße, Lager und Appartement. Neu: Fähigkeiten des Spielers, Appartement-Personal und eigene Arbeit im Unternehmen. Die Einzelspieler-Spielregeln (Betriebe, Aufträge, Umbau, Rösterei, Werkzeuge) bleiben vollständig erhalten.
+**Stand:** v0.6 – MMO-Grundlage mit Server, Datenbank, 5 Bots, Spielermarkt, Admin-Steuerung sowie zentraler Homepage (Zentrale) mit HQ, Ladenstraße, Lager und Appartement. Neu: Navigation mit fünf Haupt-Tabs unten, wechselnden Unter-Tabs, ausklappbarem Header-Menü und Kacheln in der Zentrale; Fähigkeiten des Spielers, Appartement-Personal und eigene Arbeit im Unternehmen. Die Einzelspieler-Spielregeln (Betriebe, Aufträge, Umbau, Rösterei, Werkzeuge) bleiben vollständig erhalten.
 
 ## Schnellstart lokal (Windows, macOS, Linux)
 
@@ -45,7 +45,7 @@ Der Spielstand liegt in der Datenbank (`.data/pglite`) und bleibt nach einem Ser
 ### Testen
 
 ```bash
-npm test             # 121 Tests, u. a. echte Datenbank, echte HTTP-Aufrufe, Bots über mehrere Tage, Neustart-Test
+npm test             # 122 Tests, u. a. echte Datenbank, echte HTTP-Aufrufe, Bots über mehrere Tage, Neustart-Test
 npm run typecheck    # Typprüfung (Oberfläche + Server)
 npm run build        # Typprüfung und Produktions-Build
 ```
@@ -63,7 +63,7 @@ Der Code ist identisch: `server/db/db.ts` wählt anhand von `DATABASE_URL` den T
 
 | Variable | Pflicht | Standard | Zweck |
 |---|---|---|---|
-| `ADMIN_USER` | ja | – | Admin-Name für die Anmeldung im Welt-Tab und `POST /api/admin/login` |
+| `ADMIN_USER` | ja | – | Admin-Name für die Anmeldung im Markt-Bereich (Unter-Tab Admin) und `POST /api/admin/login` |
 | `ADMIN_PASSWORD` | ja | – | Admin-Passwort; der Server startet nicht ohne diese beiden Werte |
 | `ADMIN_KEY` | nein | `ladenreich-admin` | technischer Schlüssel für die Admin-API (Header `x-admin-key`); im eigenen Betrieb setzen |
 | `DATABASE_URL` | nein | – | Postgres-Verbindung; ohne Angabe lokale PGlite |
@@ -106,14 +106,28 @@ Die Spiellogik bleibt in `src/game/` (reine Funktionen, von Server und Tests gen
 | `world_state` | Weltuhr (`clock_offset_ms` für Simulations-Tage) und Tick-Zähler |
 | `schema_migrations` | angewendete Migrationen |
 
-### Zentrale (Homepage), Fähigkeiten und Appartement
+### Navigation und Zentrale (Homepage)
 
-Die **Zentrale** ist die erste Ansicht nach dem Anmelden und zeigt die ganze Spielwelt an einem Ort:
+Unten stehen fünf feste Haupt-Tabs: **Zentrale**, **Geschäfte**, **Personal**, **Freelancer** und **Markt**. Darüber stehen die Unter-Tabs des gewählten Bereichs:
 
-- **Firmenzentrale (HQ):** Prognose für heute, Anzahl Betriebe, Level, Gewinn gesamt und die Aktion **„Im Unternehmen arbeiten“**. Sie kostet 1 Fokus, gibt +4 XP und trainiert Verkauf (+2) und Logistik (+2). Ohne eigenen Betrieb geht sie nicht.
-- **Ladenstraße:** alle eigenen Betriebe, gruppiert nach Standort, mit Tagesprognose, Auslastung, Zufriedenheit und Personal.
-- **Lager:** Handelsware für den Markt mit Menge und Einkaufswert.
-- **Appartement:** der Spieler selbst mit vier **Fähigkeiten** (Verkauf, Handwerk, Logistik, Finanzen; je 1 bis 10), Trainingsfortschritt, Personal und Ausbau.
+| Haupt-Tab | Unter-Tabs |
+|---|---|
+| Zentrale | Start, HQ, Ladenstraße, Lager |
+| Geschäfte | Verkauf, Produktion |
+| Personal | Personal & Stats, Appartements, Werkzeuge |
+| Freelancer | Aufträge, Firmenarbeit |
+| Markt | Weltmarkt, Spieler, Admin |
+
+Über den Knopf **„Menü“** im Header klappt eine Liste aller Kategorien aus; ein Klick auf eine Kategorie zeigt ihre Unterkategorien. Die **Zentrale** ist die erste Ansicht nach dem Anmelden und zeigt klickbare Kacheln:
+
+- **Figur (du selbst):** öffnet die Freelancer-Seite mit Aufträgen und Firmenarbeit.
+- **Appartement:** öffnet **Personal & Stats** mit Fähigkeiten, Training und Personal; im Unter-Tab **Appartements** kaufst du größere Appartements (Stufen 1–3).
+- **HQ:** öffnet die **Übersicht** mit Stadtpuls, Wochenprojekt, letzter Abrechnung, Fortschritt und der Aktion **„Im Unternehmen arbeiten“** (1 Fokus, +4 XP, Training Verkauf/Logistik; braucht einen eigenen Betrieb).
+- **Geschäfte:** öffnet **Verkauf** (eigene Betriebe, Preise, neuer Betrieb) und **Produktion** (Rösterei).
+- **Lager:** öffnet das Handelslager mit Menge und Einkaufswert.
+- **Weltmarkt:** öffnet den **Markt** mit Weltmarkt, Spielerliste und Admin-Steuerung.
+
+**Fähigkeiten** (Verkauf, Handwerk, Logistik, Finanzen; je 1 bis 10), Trainingsfortschritt, Appartement-Personal und Ausbau wirken wie in Runde 9 beschrieben.
 
 **Fähigkeiten** verbessern die Regeln im Betrieb (je Punkt über 1 um 2 %):
 
@@ -130,7 +144,7 @@ Die **Zentrale** ist die erste Ansicht nach dem Anmelden und zeigt die ganze Spi
 
 Fünf Bots starten wie ein Mensch mit 300 €, Level 1 und nutzen dieselben Engine-Funktionen: Aufträge erledigen, Kramstand eröffnen, Preise setzen (Tipp-Preis mal Verhalten, Konkurrenz am Standort knapp unterbieten), Personal/Aufmachung kaufen, zum Laden ausbauen, jeden Spieltag eine Charge Handelsware produzieren und auf den Markt stellen, günstige Angebote anderer Spieler kaufen. Der Server lässt sie alle 5 Sekunden einen Tick laufen; zusätzlich nach Admin-Aktionen und beim Vorspulen.
 
-**Admin-UI** (Welt-Tab, Abschnitt „Admin: Bots steuern“): Anmeldung mit dem beim Start gesetzten `ADMIN_USER` und `ADMIN_PASSWORD`. Die Anmeldung läuft über `POST /api/admin/login` und liefert für die weitere Steuerung ein Admin-Token. **Admin-API**: Header `x-admin-key` (Env `ADMIN_KEY`, Standard `ladenreich-admin`) oder das Token aus dem Login.
+**Admin-UI** (Markt → Unter-Tab Admin, Abschnitt „Admin: Bots steuern“): Anmeldung mit dem beim Start gesetzten `ADMIN_USER` und `ADMIN_PASSWORD`. Die Anmeldung läuft über `POST /api/admin/login` und liefert für die weitere Steuerung ein Admin-Token. **Admin-API**: Header `x-admin-key` (Env `ADMIN_KEY`, Standard `ladenreich-admin`) oder das Token aus dem Login.
 
 | Aktion | UI | API |
 |---|---|---|
@@ -165,7 +179,8 @@ Marktregeln: höchstens 4 Angebote je Spieler, 1–50 Stück pro Angebot, Preis 
 - **Aufträge:** Fokus-Auftragsbrett, sicher oder riskant, Kontaktkarten nach zwei erfolgreichen Aufträgen derselben Art.
 - **Betriebe:** Kramstand und Laden an 10 Standorten, Kundenarten, Live-Vorschau, Umbau-Projekte mit Vorher/Nachher und Hinweis, wenn sich ein Projekt nicht lohnt, Stadtpuls, Wochenprojekt, Rösterei ab Level 4.
 - **Charakter:** Werkzeuge (Kundenblick, Sauberer Aufbau, Lieferfenster, Kassenblick) und weitere Werkzeuge (Preisblick, Werkzeugkiste) für je 1 Werkzeugpunkt.
-- **Zentrale (neu):** Homepage mit Firmenzentrale (HQ), Ladenstraße (Betriebe nach Standort), Lager und Appartement mit Fähigkeiten und Personal. Eigene Arbeit im Unternehmen verbessert Verkauf und Logistik.
+- **Navigation (neu):** fünf Haupt-Tabs unten (Zentrale, Geschäfte, Personal, Freelancer, Markt), wechselnde Unter-Tabs darüber, ausklappbares Header-Menü mit Kategorien und Unterkategorien, Kacheln in der Zentrale. „Läden“ heißt jetzt „Geschäfte“ (Verkauf und Produktion).
+- **Zentrale:** Homepage mit Firmenzentrale (HQ), Ladenstraße (Betriebe nach Standort), Lager und Appartement mit Fähigkeiten und Personal. Eigene Arbeit im Unternehmen verbessert Verkauf und Logistik.
 - **Welt:** Spielerliste, Marktplatz mit Angeboten, Handelslager, eigene Angebote, letzte Geschäfte, Admin-Steuerung.
 - **Design:** schlicht wie bisher – eine Akzentfarbe (#1f5c3f), neutrale Flächen, keine Verläufe oder Emojis, klare Schrift, viel Weißraum, mobil 390 px.
 

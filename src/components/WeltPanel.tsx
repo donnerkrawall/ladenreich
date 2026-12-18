@@ -25,6 +25,7 @@ interface Props {
   state: GameState;
   world: WorldSnapshot;
   stock: MarketStock;
+  section: 'market' | 'players' | 'admin';
   onBundle: (bundle: WorldBundle) => void;
   onState: (state: GameState) => void;
   onRefresh: () => void;
@@ -45,8 +46,8 @@ function productName(id: string): string {
   }
 }
 
-/** Welt-Tab: Spielerliste, Marktplatz (Handel mit Bots), Handelslager und Admin-Steuerung der Bots. */
-export function WeltPanel({ session, state, world, stock, onBundle, onState, onRefresh, onToast }: Props) {
+/** Markt-Bereich: Weltmarkt, Spielerliste und Admin-Steuerung der Bots als eigene Unter-Tabs. */
+export function WeltPanel({ session, state, world, stock, section, onBundle, onState, onRefresh, onToast }: Props) {
   const [busy, setBusy] = useState(false);
   const [sellProduct, setSellProduct] = useState<string>(PRODUCTS[0].id);
   const [sellQty, setSellQty] = useState('1');
@@ -148,6 +149,7 @@ export function WeltPanel({ session, state, world, stock, onBundle, onState, onR
 
   return (
     <div className="stack">
+      {section === 'players' && (
       <section className="panel">
         <div className="panel-head">
           <h2>Spieler in dieser Welt</h2>
@@ -175,7 +177,10 @@ export function WeltPanel({ session, state, world, stock, onBundle, onState, onR
           ))}
         </div>
       </section>
+      )}
 
+      {section === 'market' && (
+      <>
       <section className="panel">
         <div className="panel-head">
           <h2>Marktplatz</h2>
@@ -342,7 +347,10 @@ export function WeltPanel({ session, state, world, stock, onBundle, onState, onR
           </div>
         )}
       </section>
+      </>
+      )}
 
+      {section === 'admin' && (
       <section className="panel">
         <div className="panel-head">
           <h2>Admin: Bots steuern</h2>
@@ -523,6 +531,7 @@ export function WeltPanel({ session, state, world, stock, onBundle, onState, onR
           </>
         )}
       </section>
+      )}
     </div>
   );
 }

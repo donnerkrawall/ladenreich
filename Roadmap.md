@@ -2,6 +2,12 @@
 
 ## Erledigt
 
+### Runde 10 (v0.6) – Navigation
+- Fünf feste Haupt-Tabs unten (Zentrale, Geschäfte, Personal, Freelancer, Markt) mit wechselnden Unter-Tabs darüber.
+- Header-Menü zum Ausklappen: alle Kategorien, Klick zeigt Unterkategorien.
+- Zentrale mit Kacheln: Figur → Freelancer, Appartement → Personal & Stats (mit Unter-Tab Appartements kaufen), HQ → Übersicht, Geschäfte → Verkauf und Produktion, Lager → Lager, Weltmarkt → Markt.
+- „Läden“ heißt jetzt „Geschäfte“. Keine Änderung an Engine oder Datenbank. 122 Tests.
+
 ### Runde 9 (v0.5) – Zentrale, Fähigkeiten, Appartement
 - Zentrale als Homepage: HQ, Ladenstraße (Betriebe nach Standort), Lager, Appartement mit Fähigkeiten und Personal.
 - Eigene Arbeit im Unternehmen (1 Fokus, +4 XP, Training Verkauf/Logistik) neben Freelancing-Aufträgen.

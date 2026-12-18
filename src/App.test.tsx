@@ -94,14 +94,16 @@ describe('App gegen echten Server und echte Datenbank', () => {
     const player = await registerPlayer('Anna', { onboardingStep: 5 });
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Aufträge' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Freelancer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Aufträge' }));
     const jobCard = screen.getByText('Verkaufsaktion').closest('.job-card') as HTMLElement;
     fireEvent.click(within(jobCard).getByRole('button', { name: /Sicher/ }));
     expect(await screen.findByText(/sicher erledigt/)).toBeTruthy();
     fireEvent.click(within(jobCard).getByRole('button', { name: /Sicher/ }));
     await waitFor(async () => expect((await serverState(player.playerId)).cash).toBe(320));
 
-    fireEvent.click(screen.getAllByRole('button', { name: /^Betriebe/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Geschäfte' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Verkauf' }));
     const markt = screen.getByText('Wochenmarkt').closest('.location-row') as HTMLElement;
     fireEvent.click(within(markt).getByRole('button', { name: /Kramstand eröffnen/ }));
     expect(await screen.findByText('Stand Wochenmarkt')).toBeTruthy();
@@ -143,7 +145,8 @@ describe('App gegen echten Server und echte Datenbank', () => {
       ],
     });
     render(<App />);
-    fireEvent.click((await screen.findAllByRole('button', { name: /^Betriebe/ }))[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Geschäfte' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Verkauf' }));
 
     const before = document.querySelector('.preview-grid')?.textContent ?? '';
     const slider = screen.getByLabelText('Preisniveau') as HTMLInputElement;
@@ -159,11 +162,12 @@ describe('App gegen echten Server und echte Datenbank', () => {
     });
   });
 
-  it('Werkzeug im Charakter-Tab freischalten speichert auf dem Server', async () => {
+  it('Werkzeug im Personal-Bereich unter Werkzeuge freischalten speichert auf dem Server', async () => {
     const player = await registerPlayer('Cara', { skillPoints: 1, xp: 25, onboardingStep: 4 });
     render(<App />);
     expect(await screen.findByText('Nächster Schritt')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^Charakter/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Personal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Werkzeuge' }));
     const toolRow = screen.getByText('Kundenblick').closest('.tool-row') as HTMLElement;
     fireEvent.click(within(toolRow).getByRole('button', { name: 'Freischalten' }));
     expect(await within(toolRow).findByText('Freigeschaltet')).toBeTruthy();
@@ -195,13 +199,30 @@ describe('App gegen echten Server und echte Datenbank', () => {
     });
     render(<App />);
 
-    // Die ganze Spielwelt auf einer Seite: HQ, Ladenstraße, Lager, Appartement.
-    expect(await screen.findByText('Firmenzentrale')).toBeTruthy();
-    expect(screen.getByText('Ladenstraße')).toBeTruthy();
-    expect(screen.getByText('Lager')).toBeTruthy();
-    expect(screen.getByText('Appartement')).toBeTruthy();
-    expect(screen.getByText('Stand Wochenmarkt')).toBeTruthy();
+    // Die ganze Spielwelt als Kacheln: Figur, Appartement, HQ, Geschäfte, Lager, Weltmarkt.
+    expect(await screen.findByText('Dein Unternehmen')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Figur öffnen: Freelancer' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Appartement öffnen: Personal und Stats' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'HQ öffnen: Übersicht' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Geschäfte öffnen: Verkauf und Produktion' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Lager öffnen' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Weltmarkt öffnen: Markt' })).toBeTruthy();
+    expect(screen.getByText(/Firmenzentrale · Prognose/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Geschäfte öffnen: Verkauf und Produktion' }).textContent).toContain('Ladenstraße');
+
+    // Klick auf das Lager öffnet die Lagerseite.
+    fireEvent.click(screen.getByRole('button', { name: 'Lager öffnen' }));
+    expect(await screen.findByRole('heading', { name: 'Lager' })).toBeTruthy();
     expect(screen.getByText('Das Lager ist leer. Kaufe Ware auf dem Markt oder stelle eigene Ware ein, dann liegt sie hier.')).toBeTruthy();
+
+    // Klick auf das HQ öffnet die Übersicht mit mehreren Untersektionen.
+    fireEvent.click(screen.getByRole('button', { name: 'Zentrale' }));
+    fireEvent.click(screen.getByRole('button', { name: 'HQ öffnen: Übersicht' }));
+    expect(await screen.findByRole('heading', { name: 'Übersicht' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Stadtpuls' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Wochenprojekt' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Letzte Abrechnung' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Dein Fortschritt' })).toBeTruthy();
 
     // Im eigenen Unternehmen arbeiten.
     fireEvent.click(screen.getByRole('button', { name: 'Arbeiten (1 Fokus)' }));
@@ -214,7 +235,10 @@ describe('App gegen echten Server und echte Datenbank', () => {
       expect(state.focus).toBe(3);
     });
 
-    // Personal im Appartement einstellen: Fähigkeit Handwerk, Stufe Profi-Coach.
+    // Klick auf das Appartement öffnet Personal & Stats; dort Personal einstellen: Handwerk, Profi-Coach.
+    fireEvent.click(screen.getByRole('button', { name: 'Zentrale' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Appartement öffnen: Personal und Stats' }));
+    expect(await screen.findByRole('heading', { name: 'Personal & Stats' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Fähigkeit'), { target: { value: 'craft' } });
     fireEvent.change(screen.getByLabelText('Personalstufe'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Personal einstellen' }));
@@ -233,18 +257,34 @@ describe('App gegen echten Server und echte Datenbank', () => {
       const state = await serverState(player.playerId);
       expect(state.apartment.staff).toHaveLength(0);
     });
+
+    // Unter-Tab Appartements: größeres Appartement kaufen.
+    fireEvent.click(screen.getByRole('button', { name: 'Appartements' }));
+    expect(await screen.findByRole('heading', { name: 'Appartements kaufen' })).toBeTruthy();
+    expect(screen.getByText('Dein Appartement')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Kaufen \(/ }));
+    await waitFor(async () => {
+      const state = await serverState(player.playerId);
+      expect(state.apartment.level).toBe(2);
+      expect(state.cash).toBeCloseTo(2000 - 320 - 400, 2);
+    });
+    expect(await screen.findByText('Im Besitz')).toBeTruthy();
   });
 
-  it('Welt-Tab zeigt Bots, Markt und Admin-Steuerung; Kauf und Verkauf laufen über den Server', async () => {
+  it('Markt-Bereich zeigt Weltmarkt, Spieler und Admin-Steuerung; Kauf und Verkauf laufen über den Server', async () => {
     const player = await registerPlayer('Dora', { onboardingStep: 5 });
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: /^Welt/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Markt' }));
+    expect(await screen.findByRole('heading', { name: 'Marktplatz' })).toBeTruthy();
+
+    // Unter-Tab Spieler: fünf Bots plus der Mensch.
+    fireEvent.click(screen.getByRole('button', { name: 'Spieler' }));
     expect(await screen.findByText('Spieler in dieser Welt')).toBeTruthy();
-    // Fünf Bots plus der Mensch.
     expect(screen.getByText('Mara Kessler')).toBeTruthy();
     expect(screen.getByText('Lena Hoffmann')).toBeTruthy();
 
-    // Admin anmelden: erst falsches Passwort, dann richtiger Admin-Zugang.
+    // Unter-Tab Admin: erst falsches Passwort, dann richtiger Admin-Zugang.
+    fireEvent.click(screen.getByRole('button', { name: 'Admin' }));
     fireEvent.change(screen.getByLabelText('Admin-Passwort'), { target: { value: 'falsch' } });
     fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
     expect(await screen.findByText('Admin-Name oder Admin-Passwort ist falsch.')).toBeTruthy();
@@ -253,12 +293,13 @@ describe('App gegen echten Server und echte Datenbank', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
     expect(await screen.findByRole('button', { name: 'Bots handeln lassen' })).toBeTruthy();
 
-    // Bots handeln lassen → Angebote erscheinen.
+    // Bots handeln lassen → Angebote erscheinen im Unter-Tab Weltmarkt.
     fireEvent.click(screen.getByRole('button', { name: 'Bots handeln lassen' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Bots handeln lassen' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Weltmarkt' }));
     await waitFor(() => expect(screen.getAllByRole('button', { name: /Alle kaufen/ }).length).toBeGreaterThan(0));
 
     // Der Spieler ist zu arm für die meisten Angebote? 300 € reichen für Kaffee. Erstes Angebot kaufen.
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Bots handeln lassen' }) as HTMLButtonElement).disabled).toBe(false));
     const buyAll = screen.getAllByRole('button', { name: /Alle kaufen/ })[0] as HTMLButtonElement;
     fireEvent.click(buyAll);
     await waitFor(async () => {
@@ -266,6 +307,81 @@ describe('App gegen echten Server und echte Datenbank', () => {
       const total = Object.values(rec?.stock ?? {}).reduce((a, b) => a + b, 0);
       expect(total).toBeGreaterThan(0);
     });
+  });
+
+  it('Navigation: 5 Haupt-Tabs unten, wechselnde Unter-Tabs, Header-Menü und Kacheln', async () => {
+    await registerPlayer('Nora', { onboardingStep: 5, cash: 2000 });
+    render(<App />);
+    expect(await screen.findByText('Dein Unternehmen')).toBeTruthy();
+
+    // Fünf Haupt-Tabs unten.
+    for (const label of ['Zentrale', 'Geschäfte', 'Personal', 'Freelancer', 'Markt']) {
+      expect(screen.getByRole('button', { name: label })).toBeTruthy();
+    }
+    // Unter-Tabs der Zentrale.
+    for (const label of ['Start', 'HQ', 'Ladenstraße', 'Lager']) {
+      expect(screen.getByRole('button', { name: label })).toBeTruthy();
+    }
+    expect(screen.queryByRole('button', { name: 'Verkauf' })).toBeNull();
+
+    // Geschäfte: Verkauf und Produktion.
+    fireEvent.click(screen.getByRole('button', { name: 'Geschäfte' }));
+    expect(screen.getByRole('button', { name: 'Verkauf' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Produktion' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Produktion' }));
+    expect(await screen.findByRole('heading', { name: 'Produktion' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Rösterei' })).toBeTruthy();
+
+    // Personal: Personal & Stats, Appartements, Werkzeuge.
+    fireEvent.click(screen.getByRole('button', { name: 'Personal' }));
+    expect(await screen.findByRole('heading', { name: 'Personal & Stats' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Appartements' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Werkzeuge' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Appartements' }));
+    expect(await screen.findByRole('heading', { name: 'Appartements kaufen' })).toBeTruthy();
+
+    // Freelancer: Aufträge und Firmenarbeit.
+    fireEvent.click(screen.getByRole('button', { name: 'Freelancer' }));
+    expect(await screen.findByRole('heading', { name: 'Fokus-Auftragsbrett' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Firmenarbeit' }));
+    expect(await screen.findByRole('heading', { name: 'Firmenarbeit' })).toBeTruthy();
+
+    // Markt: Weltmarkt, Spieler, Admin.
+    fireEvent.click(screen.getByRole('button', { name: 'Markt' }));
+    expect(await screen.findByRole('heading', { name: 'Marktplatz' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Spieler' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Admin' })).toBeTruthy();
+
+    // Header-Menü: alle Kategorien, Klick zeigt Unterkategorien.
+    fireEvent.click(screen.getByRole('button', { name: 'Menü' }));
+    const menu = screen.getByRole('navigation', { name: 'Menü' });
+    for (const label of ['Zentrale', 'Geschäfte', 'Personal', 'Freelancer', 'Markt']) {
+      expect(within(menu).getByRole('button', { name: label })).toBeTruthy();
+    }
+    expect(within(menu).queryByRole('button', { name: 'Appartements' })).toBeNull();
+    fireEvent.click(within(menu).getByRole('button', { name: 'Personal' }));
+    expect(within(menu).getByRole('button', { name: 'Appartements' })).toBeTruthy();
+    fireEvent.click(within(menu).getByRole('button', { name: 'Appartements' }));
+    expect(await screen.findByRole('heading', { name: 'Appartements kaufen' })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Menü' })).toBeNull();
+
+    // Kacheln der Zentrale öffnen die passenden Seiten.
+    fireEvent.click(screen.getByRole('button', { name: 'Zentrale' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Figur öffnen: Freelancer' }));
+    expect(await screen.findByRole('heading', { name: 'Fokus-Auftragsbrett' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Zentrale' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'HQ öffnen: Übersicht' }));
+    expect(await screen.findByRole('heading', { name: 'Übersicht' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Zentrale' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Geschäfte öffnen: Verkauf und Produktion' }));
+    expect(await screen.findByRole('heading', { name: 'Neuer Betrieb' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Zentrale' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Weltmarkt öffnen: Markt' }));
+    expect(await screen.findByRole('heading', { name: 'Marktplatz' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Zentrale' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Lager öffnen' }));
+    expect(await screen.findByRole('heading', { name: 'Lager' })).toBeTruthy();
   });
 
   it('gespeicherte Sitzung wird nach einem Server-Neustart fortgesetzt', async () => {

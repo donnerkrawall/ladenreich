@@ -114,13 +114,23 @@ Produkte (Einkauf / Basis / Beliebtheit): Kaffee 1,55 / 3,80 / 1,2; Gebäck 1,05
 - **Appartement:** `apartment.level` (1–3, Ausbau 400 €/900 €, Plätze 2/3/4) und `apartment.staff` (Name, Fähigkeit, Stufe). Personalstufen: Aushilfe (50 €, 12 €/Tag, +1 Training/Tag), Trainer:in (140 €, 26 €/Tag, +2), Profi-Coach (320 €, 44 €/Tag, +3). Beim Tagesabschluss wird der Lohn von Umsatz/Gewinn abgezogen und das Training ausgeführt; Aufstiege stehen in `DayReport.statGains`, Löhne in `DayReport.apartmentWages`. Offline-Tage trainieren weiter und kosten Lohn.
 - **Datenhaltung:** Alle neuen Felder liegen im JSONB-Spielstand (`players.state`), keine neue Tabelle oder Migration nötig. `normalizeState` ergänzt alte Spielstände mit Startwerten und begrenzt fehlerhafte Werte (Fähigkeiten 1–10, Training 0–5, Appartement-Stufe 1–3, ungültiges Personal wird verworfen).
 
+## 6c. Navigation (Runde 10)
+
+- **Haupt-Tabs unten:** fünf feste Tabs in einer festen Leiste am unteren Rand – Zentrale, Geschäfte, Personal, Freelancer, Markt. Aktiver Tab mit grüner Oberkante und dunkler Schrift; Zähler für Betriebe, offene Trainingspunkte und Spieler klein darunter.
+- **Unter-Tabs:** direkt über dem Inhalt, horizontal scrollbar, aktiver Unter-Tab mit grüner Unterkante. Sie wechseln mit dem Haupt-Tab: Zentrale (Start, HQ, Ladenstraße, Lager), Geschäfte (Verkauf, Produktion), Personal (Personal & Stats, Appartements, Werkzeuge), Freelancer (Aufträge, Firmenarbeit), Markt (Weltmarkt, Spieler, Admin).
+- **Header-Menü:** Knopf „Menü“ klappt ein Panel unter dem Header aus. Es zeigt alle Kategorien; ein Klick auf eine Kategorie klappt ihre Unterkategorien als Schaltflächen auf. Ein Klick auf eine Unterkategorie öffnet die Seite und schließt das Menü.
+- **Zentrale als Kachel-Seite:** sechs Kacheln (Figur, Appartement, HQ, Geschäfte, Lager, Weltmarkt) mit Label, Titel, Kurzinfo und Linktext. Klick öffnet die passende Seite: Figur → Freelancer, Appartement → Personal & Stats, HQ → Übersicht, Geschäfte → Verkauf, Lager → Lager, Weltmarkt → Markt.
+- **Seiten:** `HomeStart` (Kacheln, Erste Schritte, Nächster Schritt, Deine erste Woche), `HqOverview` (Übersicht mit Stadtpuls, Wochenprojekt, Letzter Abrechnung, Fortschritt, Firmenarbeit), `StreetPage`, `WarehousePage`, `ApartmentStaffPage` (mit Knopf „Appartements kaufen“), `ApartmentsPage` (Stufen 1–3 als Karten, Kauf über `upgradeApartment`), `CompanyWorkPage`. „Läden“ heißt jetzt „Geschäfte“; Verkauf und Produktion sind getrennte Unter-Tabs.
+- **Kompatibilität:** `src/navigation.ts` bildet alte `Tab`-Ziele auf neue Tabs ab (`overview` → home/start, `shops` → business/sales, `jobs` → freelance/jobs, `character` → team/tools, `welt` → market/worldmarket). Engine, Datenbank und Migrationen bleiben unverändert.
+- **Gestaltung:** schlicht wie bisher, keine neuen Farben oder Schatten, feste untere Leiste mit weißem Hintergrund und dünner Kante, Kacheln und Appartement-Karten mit dünnem Rahmen. Mobil 390 px: fünf Tabs passen nebeneinander, Kacheln zweispaltig, Menü volle Breite, kein Überlauf.
+
 ## 7. Tests und CI
 
 - `server/helpers.test.ts`: frische PGlite-Datenbank (`memory://`) je Test, Migrationen, `createApp`, `listen(0)`, echte `fetch`-Aufrufe; Spieltag, Bots über mehrere Tage, Markthandel, Admin, Neustart mit Datei-Datenbank in Temp-Ordner.
-- `src/App.test.tsx`: echte Oberfläche im jsdom, relative `/api`-Aufrufe auf den Testserver umgeleitet; Start, Spieltag, Live-Vorschau, Werkzeug, Zentrale mit Firmenarbeit und Appartement-Personal, Welt-Tab/Admin/Marktkauf, Sitzung fortsetzen.
-- `src/game/*.test.ts`: Engine-, Balance- und Runden-Tests (reine Funktionen, weiter gültig), neu `home.test.ts` für Fähigkeiten, Firmenarbeit, Appartement und alte Spielstände. Insgesamt 121 Tests.
+- `src/App.test.tsx`: echte Oberfläche im jsdom, relative `/api`-Aufrufe auf den Testserver umgeleitet; Start, Spieltag, Live-Vorschau, Werkzeug, Zentrale mit Firmenarbeit, Appartement-Personal und Appartement-Kauf, Markt-Bereich mit Admin/Marktkauf, Navigation mit Haupt-Tabs, Unter-Tabs, Header-Menü und Kacheln, Sitzung fortsetzen.
+- `src/game/*.test.ts`: Engine-, Balance- und Runden-Tests (reine Funktionen, weiter gültig), `home.test.ts` für Fähigkeiten, Firmenarbeit, Appartement und alte Spielstände. Insgesamt 122 Tests.
 - `server/helpers.test.ts`: zusätzlich Firmenarbeit und Appartement-Personal über echte HTTP-Aufrufe inkl. Prüfung in der Datenbank.
-- CI: `screenshots.yml` baut, startet Server (PGDATA in `/tmp`) + `vite preview`, nimmt Screenshots inkl. Welt-Tab und Mobilansichten auf. `lockfile.yml` hält das Lockfile aktuell.
+- CI: `screenshots.yml` baut, startet Server (PGDATA in `/tmp`) + `vite preview`, nimmt Screenshots inkl. Markt-Bereich und Mobilansichten auf. `lockfile.yml` hält das Lockfile aktuell.
 
 ## 8. Entscheidungen und Abweichungen
 

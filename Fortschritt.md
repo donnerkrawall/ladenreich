@@ -1,5 +1,17 @@
 # Fortschritt
 
+## Runde 10 (Navigation: 5 Haupt-Tabs, Unter-Tabs, Header-Menü, Kacheln)
+
+- **Neue Navigation** in `src/navigation.ts`: fünf feste Haupt-Tabs unten – **Zentrale** (Start, HQ, Ladenstraße, Lager), **Geschäfte** (Verkauf, Produktion), **Personal** (Personal & Stats, Appartements, Werkzeuge), **Freelancer** (Aufträge, Firmenarbeit), **Markt** (Weltmarkt, Spieler, Admin). Die Unter-Tabs wechseln je nach Haupt-Tab und stehen horizontal scrollbar über dem Inhalt.
+- **Header-Menü:** Knopf „Menü“ klappt ein Panel mit allen Kategorien aus; ein Klick auf eine Kategorie zeigt ihre Unterkategorien, ein Klick auf eine Unterkategorie öffnet die Seite und schließt das Menü.
+- **Zentrale als Kachel-Seite:** Figur (öffnet Freelancer), Appartement (öffnet Personal & Stats), HQ (öffnet Übersicht), Geschäfte (öffnet Verkauf und Produktion), Lager (öffnet Lager), Weltmarkt (öffnet Markt).
+- **Seiten:** `HomeStart`, `HqOverview` (Übersicht mit Stadtpuls, Wochenprojekt, Letzter Abrechnung, Fortschritt), `StreetPage`, `WarehousePage`, `ApartmentStaffPage` (mit Link „Appartements kaufen“), `ApartmentsPage` (Stufen 1–3 kaufen über `upgradeApartment`), `CompanyWorkPage` (Firmenarbeit). „Läden“ heißt jetzt „Geschäfte“; `ShopsPanel` zeigt je Unter-Tab nur Verkauf oder Produktion (Rösterei), `WeltPanel` nur Weltmarkt, Spieler oder Admin.
+- **Kompatibilität:** Alte `Tab`-Ziele (`overview`, `shops`, `jobs`, `character`, `welt`) werden über `targetFor` auf die neuen Tabs abgebildet; Modals, Onboarding und bestehende Komponenten bleiben unverändert nutzbar. Keine Änderung an Engine, Datenbank oder Migrationen.
+- **Oberfläche:** `src/App.tsx` neu strukturiert, `src/styles.css` um `.main-tabs`, `.subtabs`, `.menu-*`, `.site-tiles`, `.apartment-*` erweitert (schlicht, Akzent `#1f5c3f`, mobil 390 px, feste untere Leiste). `scripts/screenshots.mjs` nutzt die neuen Tabs.
+- **Tests:** 122 Tests (neu: Navigation mit 5 Haupt-Tabs, wechselnden Unter-Tabs, Header-Menü, Kacheln und Appartement-Kauf; bestehende Oberflächentests auf die neue Navigation umgestellt). `tsc` und Build grün.
+
+---
+
 ## Runde 9 (Zentrale, Fähigkeiten, Appartement)
 
 - **Zentrale als Homepage** (Tab heißt jetzt „Zentrale“ statt „Übersicht“): Firmenzentrale (HQ) mit Prognose, Betrieben, Level, Gewinn und Firmenarbeit; Ladenstraße mit eigenen Betrieben gruppiert nach Standort (Miete, Prognose, Auslastung, Zufriedenheit, Personal); Lager mit Handelsware, Menge und Einkaufswert; Appartement mit Spieler, Fähigkeiten, Training, Personal und Ausbau. Darunter weiterhin Erste Schritte, Stadtpuls, Wochenprojekt, Letzte Abrechnung und Fortschritt.
