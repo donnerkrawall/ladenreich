@@ -1494,7 +1494,7 @@ export function nextStepHint(state: GameState): string {
   if (anyUnlisted) return 'Ein Betrieb hat kein Produkt im Sortiment und macht nur Verluste. Lege Preise fest.';
   const anyUnstaffed = state.shops.some((s) => s.staff.length === 0 && !s.ownerWorks);
   if (anyUnstaffed) return 'Ein Betrieb ist weder von dir noch von Personal besetzt. Stelle Personal ein oder arbeite selbst.';
-  if (state.skillPoints > 0) return 'Du hast einen Werkzeugpunkt übrig. Schalte im Charakter-Tab ein Werkzeug frei.';
+  if (state.skillPoints > 0) return 'Du hast einen Werkzeugpunkt übrig. Schalte im Bereich Personal unter Werkzeuge ein Werkzeug frei.';
   if (state.shops.some((s) => s.type === 'cart') && level >= SHOP_TYPES.shop.requiredLevel) {
     const cost = upgradeCostFor(state, state.shops.find((s) => s.type === 'cart')!);
     if (state.cash < cost) return `Spare ${formatMoney(cost)}, um deinen Kramstand zu einem Laden auszubauen.`;

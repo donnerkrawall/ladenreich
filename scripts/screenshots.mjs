@@ -14,19 +14,21 @@ const OUT = 'docs/screenshots';
 await mkdir(OUT, { recursive: true });
 
 const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+const context = await browser.newContext({ viewport: { width: 1280, height: 1250 } });
 const page = await context.newPage();
+const hideToast = () => page.addStyleTag({ content: '.toast { display: none !important; }' });
 
 await page.goto(BASE, { waitUntil: 'networkidle' });
 await page.evaluate(() => localStorage.clear());
 await page.reload({ waitUntil: 'networkidle' });
+await hideToast();
 
 // 1) Startbildschirm: neuen Spieler auf dem Server anlegen.
 await page.getByLabel('Spielername').fill('Chef');
 await page.getByLabel('Passwort').fill('screenshot-passwort');
 await page.getByRole('button', { name: 'Spiel starten' }).click();
 await page.waitForSelector('.hint-text');
-await page.screenshot({ path: `${OUT}/uebersicht-desktop.png`, fullPage: true });
+await page.screenshot({ path: `${OUT}/uebersicht-desktop.png` });
 
 // 2) Auftragsbrett mit einem erledigten Auftrag.
 await page.getByRole('button', { name: 'Freelancer', exact: true }).click();
@@ -35,7 +37,7 @@ await page.waitForSelector('.job-card');
 const first = page.locator('.job-card').first();
 await first.getByRole('button', { name: /Sicher/ }).click();
 await page.waitForSelector('.job-result');
-await page.screenshot({ path: `${OUT}/auftraege-desktop.png`, fullPage: true });
+await page.screenshot({ path: `${OUT}/auftraege-desktop.png` });
 
 // 3) Für die weiteren Ansichten einen fortgeschrittenen Spielstand über die echte Import-Schnittstelle laden.
 const session = await page.evaluate(() => JSON.parse(localStorage.getItem('ladenreich-mmo-session-v1') ?? '{}'));
@@ -92,6 +94,7 @@ const imported = await fetch(`${BASE}/api/player/import`, {
 });
 if (!imported.ok) throw new Error(`Import für Screenshots fehlgeschlagen: ${imported.status} ${await imported.text()}`);
 await page.reload({ waitUntil: 'networkidle' });
+await hideToast();
 await page.waitForSelector('.hint-text');
 
 await page.getByRole('button', { name: 'Geschäfte', exact: true }).click();
@@ -99,17 +102,17 @@ await page.getByRole('button', { name: 'Verkauf', exact: true }).click();
 await page.waitForSelector('.shop-card');
 await page.getByLabel('Preisniveau').fill('1.15');
 await page.waitForTimeout(150);
-await page.screenshot({ path: `${OUT}/betriebe-desktop.png`, fullPage: true });
+await page.screenshot({ path: `${OUT}/betriebe-desktop.png` });
 
 await page.getByRole('button', { name: 'Übernehmen' }).click();
 await page.getByRole('button', { name: /Tag 5 abschließen/ }).click();
 await page.waitForSelector('.modal');
-await page.screenshot({ path: `${OUT}/feierabend-desktop.png`, fullPage: true });
+await page.screenshot({ path: `${OUT}/feierabend-desktop.png` });
 await page.getByRole('button', { name: /Weiter mit Tag/ }).click();
 await page.getByRole('button', { name: 'Personal', exact: true }).click();
 await page.getByRole('button', { name: 'Werkzeuge', exact: true }).click();
 await page.waitForSelector('.tool-row');
-await page.screenshot({ path: `${OUT}/charakter-desktop.png`, fullPage: true });
+await page.screenshot({ path: `${OUT}/charakter-desktop.png` });
 
 // 4) Markt: Admin-Steuerung, erst Bots handeln lassen, dann Weltmarkt zeigen.
 await page.getByRole('button', { name: 'Markt', exact: true }).click();
@@ -127,26 +130,26 @@ await page.waitForFunction(() => {
 await page.getByRole('button', { name: 'Weltmarkt', exact: true }).click();
 await page.waitForSelector('text=Angebote');
 await page.waitForTimeout(400);
-await page.screenshot({ path: `${OUT}/welt-desktop.png`, fullPage: false });
+await page.screenshot({ path: `${OUT}/welt-desktop.png` });
 
 // 5) Mobil 390 px.
-await page.setViewportSize({ width: 390, height: 844 });
+await page.setViewportSize({ width: 390, height: 1100 });
 await page.getByRole('button', { name: 'Zentrale', exact: true }).click();
 await page.waitForSelector('.site-tiles');
-await page.screenshot({ path: `${OUT}/uebersicht-mobil.png`, fullPage: true });
+await page.screenshot({ path: `${OUT}/uebersicht-mobil.png` });
 await page.getByRole('button', { name: 'Geschäfte', exact: true }).click();
 await page.getByRole('button', { name: 'Verkauf', exact: true }).click();
 await page.waitForSelector('.shop-card');
-await page.screenshot({ path: `${OUT}/betriebe-mobil.png`, fullPage: true });
+await page.screenshot({ path: `${OUT}/betriebe-mobil.png` });
 await page.getByRole('button', { name: 'Freelancer', exact: true }).click();
 await page.getByRole('button', { name: 'Aufträge', exact: true }).click();
 await page.waitForSelector('.job-card');
-await page.screenshot({ path: `${OUT}/auftraege-mobil.png`, fullPage: true });
+await page.screenshot({ path: `${OUT}/auftraege-mobil.png` });
 await page.getByRole('button', { name: 'Markt', exact: true }).click();
 await page.getByRole('button', { name: 'Weltmarkt', exact: true }).click();
 await page.waitForSelector('text=Angebote');
 await page.waitForTimeout(300);
-await page.screenshot({ path: `${OUT}/welt-mobil.png`, fullPage: false });
+await page.screenshot({ path: `${OUT}/welt-mobil.png` });
 
 await browser.close();
 console.log('Screenshots geschrieben nach', OUT);
