@@ -5,10 +5,14 @@ Kurzreferenz für den laufenden Betrieb des MMO-Umbaus.
 ## Lokal
 
 ```bash
+export ADMIN_USER=admin
+export ADMIN_PASSWORD="ein-langes-eigenes-passwort"
 npm install
 npm run db:migrate
 npm run dev      # http://localhost:3000 (App), http://localhost:8787 (API)
 ```
+
+`ADMIN_USER` und `ADMIN_PASSWORD` sind Pflicht. Ohne sie startet der Server nicht. In der CI (Screenshots-Workflow) werden pro Lauf zufällige Werte erzeugt.
 
 ## Datenbank
 
@@ -28,12 +32,12 @@ npm run dev      # http://localhost:3000 (App), http://localhost:8787 (API)
 
 ## Admin
 
-- Admin-Anmeldung im Welt-Tab unter „Admin: Bots steuern“: Name `admin`, Passwort `SR0506admin`.
-- Änderbar über die Umgebungsvariablen `ADMIN_USER` und `ADMIN_PASSWORD`. Der technische Admin-Schlüssel für die API bleibt `ADMIN_KEY` (Standard `ladenreich-admin`).
+- Admin-Anmeldung im Welt-Tab unter „Admin: Bots steuern“: die beim Start gesetzten Werte `ADMIN_USER` und `ADMIN_PASSWORD`. Es gibt kein eingebautes Standardpasswort.
+- Der technische Admin-Schlüssel für die API bleibt `ADMIN_KEY` (Standard `ladenreich-admin`; im eigenen Betrieb setzen).
 - Dort: Bots an/aus, Kasse setzen, Verhalten ändern, Aktionen auslösen, Bots handeln lassen, 1–3 Tage vorspulen.
 
 ## CI
 
 - `Lockfile` hält `package-lock.json` aktuell.
-- `Screenshots` startet Server + Datenbank vor der Vorschau, legt ein Testkonto mit Passwort an, meldet den Admin mit Name und Passwort an, nimmt die Screenshots inkl. Welt-Tab auf und committet sie.
+- `Screenshots` erzeugt pro Lauf einen zufälligen Admin-Zugang in der Umgebung, startet Server + Datenbank vor der Vorschau, legt ein Testkonto mit Passwort an, meldet den Admin mit Name und Passwort an, nimmt die Screenshots inkl. Welt-Tab auf und committet sie.
 - Hinweis: Ein Commit des Bots `github-actions[bot]` löst wegen `if: github.actor != 'github-actions[bot]'` keine neuen Läufe aus. Nach einem Sync daher einen normalen Commit (oder `workflow_dispatch`) auslösen, damit Screenshots auf dem neuen Stand laufen.

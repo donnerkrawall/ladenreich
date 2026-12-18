@@ -14,6 +14,7 @@ import type { GameState } from './game/types';
  * Der Browser-Teil schickt echte HTTP-Aufrufe an /api, die hier auf den Testserver zeigen.
  */
 
+const TEST_ADMIN = { adminUser: 'admin', adminPassword: 'test-admin-pass' };
 let db: Db;
 let server: ServerApp;
 let closeServer: () => Promise<void>;
@@ -32,7 +33,7 @@ beforeEach(async () => {
   localStorage.clear();
   db = await openPgliteDb('memory://');
   await migrate(db);
-  server = createApp({ db });
+  server = createApp({ db, ...TEST_ADMIN });
   await server.ensureSeed();
   const started = await listen(server, 0);
   baseUrl = `http://127.0.0.1:${started.port}`;
@@ -186,8 +187,8 @@ describe('App gegen echten Server und echte Datenbank', () => {
     fireEvent.change(screen.getByLabelText('Admin-Passwort'), { target: { value: 'falsch' } });
     fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
     expect(await screen.findByText('Admin-Name oder Admin-Passwort ist falsch.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Admin-Name'), { target: { value: 'admin' } });
-    fireEvent.change(screen.getByLabelText('Admin-Passwort'), { target: { value: 'SR0506admin' } });
+    fireEvent.change(screen.getByLabelText('Admin-Name'), { target: { value: TEST_ADMIN.adminUser } });
+    fireEvent.change(screen.getByLabelText('Admin-Passwort'), { target: { value: TEST_ADMIN.adminPassword } });
     fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
     expect(await screen.findByRole('button', { name: 'Bots handeln lassen' })).toBeTruthy();
 

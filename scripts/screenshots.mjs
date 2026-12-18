@@ -4,8 +4,12 @@ import { mkdir } from 'node:fs/promises';
 // Nimmt Screenshots gegen die echte App mit Server und Datenbank auf.
 // Der Server muss laufen und /api bereichbar sein (CI startet ihn vorher, lokal: npm run dev).
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:4173';
-const ADMIN_USER = process.env.ADMIN_USER ?? 'admin';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? 'SR0506admin';
+const ADMIN_USER = process.env.ADMIN_USER ?? '';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? '';
+if (!ADMIN_USER || !ADMIN_PASSWORD) {
+  console.error('ADMIN_USER und ADMIN_PASSWORD müssen gesetzt sein.');
+  process.exit(1);
+}
 const OUT = 'docs/screenshots';
 await mkdir(OUT, { recursive: true });
 

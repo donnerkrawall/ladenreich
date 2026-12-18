@@ -4,11 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openPgliteDb, type Db } from './db/db';
 import { migrate } from './db/migrate';
-import { createApp, DEFAULT_ADMIN_KEY, listen, type App } from './app';
+import { createApp, DEFAULT_ADMIN_KEY, listen, requireAdminCredentials, type App } from './app';
 import { repos } from './db/repos';
 import { getProduct } from '../src/game/engine';
 
 const ADMIN = { 'x-admin-key': DEFAULT_ADMIN_KEY, 'content-type': 'application/json' };
+const TEST_ADMIN = { adminUser: 'admin', adminPassword: 'test-admin-pass' };
 
 interface TestServer {
   base: string;
@@ -17,7 +18,7 @@ interface TestServer {
 }
 
 async function boot(db: Db, now: () => number): Promise<TestServer> {
-  const app = createApp({ db, now });
+  const app = createApp({ db, now, ...TEST_ADMIN });
   await app.ensureSeed();
   const srv = await listen(app, 0);
   return {
@@ -361,12 +362,16 @@ describe('MMO-Server mit echter Datenbank (PGlite/Postgres)', () => {
     // Ohne Schlüssel kein Zugriff.
     expect((await call(srv.base, '/api/admin/bots')).status).toBe(403);
 
-    // Admin-Login mit Name und Passwort (Standard admin / SR0506admin).
+    // Ohne ADMIN_USER und ADMIN_PASSWORD startet der Server nicht.
+    expect(() => requireAdminCredentials({}, {})).toThrow('ADMIN_USER und ADMIN_PASSWORD müssen gesetzt sein');
+    expect(requireAdminCredentials({}, { ADMIN_USER: 'chef', ADMIN_PASSWORD: 'pw' })).toEqual({ adminUser: 'chef', adminPassword: 'pw' });
+
+    // Admin-Login mit Name und Passwort (Testwerte aus createApp).
     const adminWrong = await call<any>(srv.base, '/api/admin/login', { method: 'POST', body: { name: 'admin', password: 'falsch' } });
     expect(adminWrong.status).toBe(401);
-    const adminWrongName = await call<any>(srv.base, '/api/admin/login', { method: 'POST', body: { name: 'chef', password: 'SR0506admin' } });
+    const adminWrongName = await call<any>(srv.base, '/api/admin/login', { method: 'POST', body: { name: 'chef', password: TEST_ADMIN.adminPassword } });
     expect(adminWrongName.status).toBe(401);
-    const adminOk = await call<any>(srv.base, '/api/admin/login', { method: 'POST', body: { name: 'admin', password: 'SR0506admin' } });
+    const adminOk = await call<any>(srv.base, '/api/admin/login', { method: 'POST', body: { name: TEST_ADMIN.adminUser, password: TEST_ADMIN.adminPassword } });
     expect(adminOk.status).toBe(200);
     expect(adminOk.data.ok).toBe(true);
     // Das Login-Token funktioniert als Admin-Schlüssel für die Bot-Steuerung.
@@ -440,7 +445,7 @@ describe('Spielstand bleibt nach Server-Neustart erhalten', () => {
       // Erster Serverlauf mit Datei-Datenbank (wie lokal mit PGlite-Ordner).
       let db = await openPgliteDb(dir);
       await migrate(db);
-      let app = createApp({ db, now: () => clock });
+      let app = createApp({ db, now: () => clock, ...TEST_ADMIN });
       await app.ensureSeed();
       let srv = await listen(app, 0);
       const base = `http://127.0.0.1:${srv.port}`;
@@ -475,7 +480,7 @@ describe('Spielstand bleibt nach Server-Neustart erhalten', () => {
       // Zweiter Serverlauf auf demselben Ordner.
       db = await openPgliteDb(dir);
       await migrate(db);
-      app = createApp({ db, now: () => clock });
+      app = createApp({ db, now: () => clock, ...TEST_ADMIN });
       await app.ensureSeed();
       srv = await listen(app, 0);
       const base2 = `http://127.0.0.1:${srv.port}`;

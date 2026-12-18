@@ -2,7 +2,7 @@
 
 Browser-Wirtschaftssimulation als MMO: Ein Server mit PostgreSQL-Datenbank hält die Welt, der Browser ist nur die Anzeige und schickt Aktionen an den Server. Mehrere Spieler teilen sich eine Wirtschaft – aktuell fünf Bots, später echte Spieler. Handel zwischen Spielern ist das „PvP“ (wirtschaftlicher Wettbewerb, kein Kampf).
 
-**Stand:** v0.4 – MMO-Grundlage mit Server, Datenbank, 5 Bots, Spielermarkt und Admin-Steuerung. Die Einzelspieler-Spielregeln (Betriebe, Aufträge, Umbau, Rösterei, Werkzeuge) bleiben vollständig erhalten.
+**Stand:** v0.4 – MMO-Grundlage mit Server, Datenbank, 5 Bots, Spielermarkt und Admin-Steuerung (Admin-Zugang nur über Umgebungsvariablen). Die Einzelspieler-Spielregeln (Betriebe, Aufträge, Umbau, Rösterei, Werkzeuge) bleiben vollständig erhalten.
 
 ## Schnellstart lokal (Windows, macOS, Linux)
 
@@ -11,18 +11,33 @@ Voraussetzungen: Node.js 22 oder neuer und npm. Eine Datenbank-Installation ist 
 ```bash
 npm install          # Abhängigkeiten installieren
 npm run db:migrate   # Datenbank anlegen und Migrationen anwenden (passiert beim Serverstart auch automatisch)
+
+# Admin-Zugang setzen (Pflicht, bevor der Server startet). Beispielwerte durch eigene ersetzen:
+export ADMIN_USER=admin
+export ADMIN_PASSWORD="ein-langes-eigenes-passwort"
+
 npm run dev          # startet Server (Port 8787) und App (Port 3000) zusammen
 ```
+
+Unter Windows (PowerShell) stattdessen:
+
+```powershell
+$env:ADMIN_USER="admin"
+$env:ADMIN_PASSWORD="ein-langes-eigenes-passwort"
+npm run dev
+```
+
+Der Server startet nur, wenn `ADMIN_USER` und `ADMIN_PASSWORD` gesetzt sind. Fehlen sie, bricht er mit der Meldung „ADMIN_USER und ADMIN_PASSWORD müssen gesetzt sein, bevor der Server startet.“ ab. Es gibt kein fest eingebautes Standardpasswort; für jeden Start dieselben Werte in der Umgebung setzen (z. B. in der Shell, in einer `.env`-Datei deines Startskripts oder in den Umgebungsvariablen des Hosters).
 
 Dann im Browser öffnen: **http://localhost:3000**. Beim ersten Start legst du mit Name und Passwort ein Konto auf dem Server an. Mit „Anmelden“ kommst du von jedem Browser aus wieder an dein Konto. Fünf Bots spielen von Anfang an mit.
 
 Getrennt starten geht auch:
 
 ```bash
-npm run server       # nur API + Bots (http://localhost:8787)
+ADMIN_USER=admin ADMIN_PASSWORD="ein-langes-eigenes-passwort" npm run server       # nur API + Bots (http://localhost:8787)
 npm run dev:web      # nur Vite-Oberfläche (http://localhost:3000, /api wird an 8787 weitergeleitet)
 # oder Produktionsmodus in einem Prozess:
-npm run build && npm start   # Server liefert die gebaute App auf http://localhost:8787 aus
+npm run build && ADMIN_USER=admin ADMIN_PASSWORD="ein-langes-eigenes-passwort" npm start   # Server liefert die gebaute App auf http://localhost:8787 aus
 ```
 
 Der Spielstand liegt in der Datenbank (`.data/pglite`) und bleibt nach einem Server-Neustart erhalten. `.data/` ist in `.gitignore` und gehört nicht ins Repo.
@@ -40,11 +55,22 @@ Die Server- und Oberflächentests starten jeweils eine frische PGlite-Datenbank 
 ### Auf eine gehostete Datenbank wechseln (z. B. Supabase/Postgres)
 
 ```bash
-DATABASE_URL="postgresql://user:pass@host:5432/dbname" npm run db:migrate
-DATABASE_URL="postgresql://user:pass@host:5432/dbname" npm run server
+ADMIN_USER=admin ADMIN_PASSWORD="ein-langes-eigenes-passwort" DATABASE_URL="postgresql://user:pass@host:5432/dbname" npm run db:migrate
+ADMIN_USER=admin ADMIN_PASSWORD="ein-langes-eigenes-passwort" DATABASE_URL="postgresql://user:pass@host:5432/dbname" npm run server
 ```
 
-Der Code ist identisch: `server/db/db.ts` wählt anhand von `DATABASE_URL` den Treiber `pg` (Postgres) statt PGlite. Alle Abfragen sind Standard-SQL, die Migrationen in `server/db/migrations/*.sql` laufen auf beiden gleich. Weitere Umgebungsvariablen: `PORT` (Standard 8787), `ADMIN_USER` (Standard `admin`), `ADMIN_PASSWORD` (Standard `SR0506admin`), `ADMIN_KEY` (Standard `ladenreich-admin`, technischer Schlüssel für die Admin-API), `PGDATA` (Ordner der lokalen PGlite-Datenbank, Standard `.data/pglite`), `BOT_TICK_MS` (Bot-Takt, Standard 5000).
+Der Code ist identisch: `server/db/db.ts` wählt anhand von `DATABASE_URL` den Treiber `pg` (Postgres) statt PGlite. Alle Abfragen sind Standard-SQL, die Migrationen in `server/db/migrations/*.sql` laufen auf beiden gleich. Umgebungsvariablen:
+
+| Variable | Pflicht | Standard | Zweck |
+|---|---|---|---|
+| `ADMIN_USER` | ja | – | Admin-Name für die Anmeldung im Welt-Tab und `POST /api/admin/login` |
+| `ADMIN_PASSWORD` | ja | – | Admin-Passwort; der Server startet nicht ohne diese beiden Werte |
+| `ADMIN_KEY` | nein | `ladenreich-admin` | technischer Schlüssel für die Admin-API (Header `x-admin-key`); im eigenen Betrieb setzen |
+| `DATABASE_URL` | nein | – | Postgres-Verbindung; ohne Angabe lokale PGlite |
+| `PGDATA` | nein | `.data/pglite` | Ordner der lokalen PGlite-Datenbank |
+| `PORT` | nein | `8787` | Server-Port |
+| `BOT_TICK_MS` | nein | `5000` | Abstand der Bot-Ticks in Millisekunden |
+| `HOST` | nein | `0.0.0.0` | Adresse, auf der der Server lauscht |
 
 ## Wie das MMO aufgebaut ist
 
@@ -84,7 +110,7 @@ Die Spiellogik bleibt in `src/game/` (reine Funktionen, von Server und Tests gen
 
 Fünf Bots starten wie ein Mensch mit 300 €, Level 1 und nutzen dieselben Engine-Funktionen: Aufträge erledigen, Kramstand eröffnen, Preise setzen (Tipp-Preis mal Verhalten, Konkurrenz am Standort knapp unterbieten), Personal/Aufmachung kaufen, zum Laden ausbauen, jeden Spieltag eine Charge Handelsware produzieren und auf den Markt stellen, günstige Angebote anderer Spieler kaufen. Der Server lässt sie alle 5 Sekunden einen Tick laufen; zusätzlich nach Admin-Aktionen und beim Vorspulen.
 
-**Admin-UI** (Welt-Tab, Abschnitt „Admin: Bots steuern“): Anmeldung mit Admin-Name und Admin-Passwort (Standard `admin` / `SR0506admin`, änderbar über `ADMIN_USER` und `ADMIN_PASSWORD`). Die Anmeldung läuft über `POST /api/admin/login` und liefert für die weitere Steuerung ein Admin-Token. **Admin-API**: Header `x-admin-key` (Standard `ladenreich-admin`, Env `ADMIN_KEY`) oder das Token aus dem Login.
+**Admin-UI** (Welt-Tab, Abschnitt „Admin: Bots steuern“): Anmeldung mit dem beim Start gesetzten `ADMIN_USER` und `ADMIN_PASSWORD`. Die Anmeldung läuft über `POST /api/admin/login` und liefert für die weitere Steuerung ein Admin-Token. **Admin-API**: Header `x-admin-key` (Env `ADMIN_KEY`, Standard `ladenreich-admin`) oder das Token aus dem Login.
 
 | Aktion | UI | API |
 |---|---|---|
@@ -109,7 +135,7 @@ Fünf Bots starten wie ein Mensch mit 300 €, Level 1 und nutzen dieselben Engi
 | `POST /api/market/listings` `{productId, quantity, pricePerUnit}` | Ware aus dem Handelslager anbieten |
 | `POST /api/market/listings/:id/buy` `{quantity?}` | kaufen (ohne Menge: alles) |
 | `DELETE /api/market/listings/:id` | Angebot zurückziehen (Ware kommt ins Lager) |
-| `POST /api/admin/login` `{name, password}` | Admin-Anmeldung (Standard `admin` / `SR0506admin`), Antwort enthält das Admin-Token |
+| `POST /api/admin/login` `{name, password}` | Admin-Anmeldung mit `ADMIN_USER` / `ADMIN_PASSWORD`, Antwort enthält das Admin-Token |
 | `GET /api/health` | Gesundheitsprüfung |
 
 Marktregeln: höchstens 4 Angebote je Spieler, 1–50 Stück pro Angebot, Preis 0,05–999 €. Bots bieten zu `Einkaufspreis × (1 + 0,08 + 0,07 × Preisverhalten)` an, unterbieten aber günstigere Angebote bis zur Untergrenze `Einkaufspreis × 1,04`. Bots kaufen Angebote bis `Einkaufspreis × (1 + 0,05 + 0,10 × Handelsfreude)`, günstigste zuerst, je Produkt höchstens einmal pro Tick, bis 8 Stück im Lager. Jeder Kauf ist eine Datenbank-Transaktion.

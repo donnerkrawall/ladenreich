@@ -1,10 +1,19 @@
 # Fortschritt
 
+## Runde 8 (Admin-Zugang nur aus der Umgebung)
+
+- Kein Standard-Adminpasswort mehr im Code oder in der Doku. `ADMIN_USER` und `ADMIN_PASSWORD` müssen gesetzt sein, sonst bricht der Serverstart mit klarer Meldung ab (`requireAdminCredentials` in `server/app.ts`, geprüft in `server/index.ts`).
+- Admin-Name im Welt-Tab nicht mehr vorbelegt; die Doku nennt keine Beispiel-Zugangsdaten mehr.
+- Tests setzen eigene Testwerte über `createApp` (`adminUser`, `adminPassword`); `requireAdminCredentials` wird ohne und mit Umgebung geprüft. `scripts/screenshots.mjs` verlangt `ADMIN_USER` und `ADMIN_PASSWORD`; der Screenshots-Workflow erzeugt pro Lauf zufällige Werte.
+- README: Schnellstart mit Pflicht-Umgebungsvariablen (bash und PowerShell), Tabelle aller Umgebungsvariablen.
+
+---
+
 ## Runde 7 (Admin-Login)
 
-- Admin-Anmeldung mit Name und Passwort: Standard `admin` / `SR0506admin`, änderbar über `ADMIN_USER` und `ADMIN_PASSWORD`. Route `POST /api/admin/login` prüft in konstanter Zeit (`safeEqual` in `server/auth.ts`) und liefert das Admin-Token; die Admin-API nimmt weiterhin auch `x-admin-key`.
-- Admin-Panel im Welt-Tab: Felder „Admin-Name“ (vorbelegt `admin`) und „Admin-Passwort“ statt des Schlüsselfelds. `scripts/screenshots.mjs` nutzt die neuen Felder.
-- Tests: Server-Test für Admin-Login (falscher Name, falsches Passwort, richtiger Zugang, Token nutzt Bot-Steuerung) und Oberflächentest (falsches Passwort zeigt Fehler, `admin` / `SR0506admin` öffnet das Panel). 104 Tests bestanden, `tsc` grün.
+- Admin-Anmeldung mit Name und Passwort aus der Umgebung (`ADMIN_USER` und `ADMIN_PASSWORD`; in Runde 8 zur Pflicht gemacht und ohne Standardwerte). Route `POST /api/admin/login` prüft in konstanter Zeit (`safeEqual` in `server/auth.ts`) und liefert das Admin-Token; die Admin-API nimmt weiterhin auch `x-admin-key`.
+- Admin-Panel im Welt-Tab: Felder „Admin-Name“ und „Admin-Passwort“ statt des Schlüsselfelds. `scripts/screenshots.mjs` nutzt die neuen Felder.
+- Tests: Server-Test für Admin-Login (falscher Name, falsches Passwort, richtiger Zugang, Token nutzt Bot-Steuerung) und Oberflächentest (falsches Passwort zeigt Fehler, richtiger Admin-Zugang öffnet das Panel). 104 Tests bestanden, `tsc` grün.
 
 ---
 
@@ -86,7 +95,7 @@ Alles als MMO mit Server und Datenbank bauen, 5 steuerbare Bots, lokale Datenban
 
 ### Wie man es startet und testet
 
-Siehe README: `npm install`, `npm run db:migrate`, `npm run dev`, Browser auf http://localhost:3000. Tests: `npm test` (104 Tests, frische Datenbank je Testdatei). Admin-Schlüssel lokal: `ladenreich-admin`.
+Siehe README: `npm install`, `npm run db:migrate`, `npm run dev`, Browser auf http://localhost:3000. Tests: `npm test` (104 Tests, frische Datenbank je Testdatei). Admin-Schlüssel lokal: `ladenreich-admin`; Admin-Login nur über `ADMIN_USER` und `ADMIN_PASSWORD` aus der Umgebung.
 
 ---
 

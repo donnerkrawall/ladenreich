@@ -13,9 +13,6 @@ import { runAdminBotAction, seedBots, setBotCash, tickBots, type AdminBotAction,
 import { buildWorldSnapshot, WORLD_DAY_MS } from './world';
 
 export const DEFAULT_ADMIN_KEY = 'ladenreich-admin';
-export const DEFAULT_ADMIN_USER = 'admin';
-export const DEFAULT_ADMIN_PASSWORD = 'SR0506admin';
-
 export interface AppDeps {
   db: Db;
   now?: () => number;
@@ -24,6 +21,19 @@ export interface AppDeps {
   adminUser?: string;
   adminPassword?: string;
   makeId?: () => string;
+}
+
+/** Admin-Zugang kommt aus der Umgebung (oder aus deps im Test). Beides muss gesetzt sein. */
+export function requireAdminCredentials(
+  deps: Pick<AppDeps, 'adminUser' | 'adminPassword'> = {},
+  env: Record<string, string | undefined> = process.env,
+): { adminUser: string; adminPassword: string } {
+  const adminUser = (deps.adminUser ?? env.ADMIN_USER ?? '').trim();
+  const adminPassword = deps.adminPassword ?? env.ADMIN_PASSWORD ?? '';
+  if (!adminUser || !adminPassword) {
+    throw new Error('ADMIN_USER und ADMIN_PASSWORD müssen gesetzt sein, bevor der Server startet.');
+  }
+  return { adminUser, adminPassword };
 }
 
 export interface App {
@@ -80,8 +90,7 @@ export function createApp(deps: AppDeps): App {
   const now = deps.now ?? (() => Date.now());
   const rng = deps.rng ?? Math.random;
   const adminKey = deps.adminKey ?? process.env.ADMIN_KEY ?? DEFAULT_ADMIN_KEY;
-  const adminUser = deps.adminUser ?? process.env.ADMIN_USER ?? DEFAULT_ADMIN_USER;
-  const adminPassword = deps.adminPassword ?? process.env.ADMIN_PASSWORD ?? DEFAULT_ADMIN_PASSWORD;
+  const { adminUser, adminPassword } = requireAdminCredentials(deps);
   const ctx: BotContext = { db, now, rng, makeId: deps.makeId };
   const market = new MarketService({
     db,

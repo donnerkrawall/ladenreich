@@ -5,7 +5,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db/db';
 import { migrate } from './db/migrate';
-import { createApp } from './app';
+import { createApp, requireAdminCredentials } from './app';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '0.0.0.0';
@@ -24,6 +24,8 @@ const MIME: Record<string, string> = {
 };
 
 async function main(): Promise<void> {
+  // Ohne Admin-Zugang aus der Umgebung startet der Server nicht.
+  requireAdminCredentials();
   const db = await openDb();
   const freshly = await migrate(db);
   const app = createApp({ db });

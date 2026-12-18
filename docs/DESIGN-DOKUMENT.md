@@ -72,7 +72,7 @@ Migrationen laufen in einer eigenen Transaktion, werden in `schema_migrations` v
 
 - Start wie ein Mensch: `createInitialState` mit 300 €, Level 1, gleiche Regeln und Engine-Funktionen.
 - **Tick** (alle 5 s, `BOT_TICK_MS`): verpasste Tage nachholen → Aufträge (riskant ab Arbeitsfleiß ≥ 1,1, Anzahl abhängig vom Arbeitsfleiß) → Kramstand eröffnen, wenn Kasse ≥ 330 €, sonst später; ab Level 3 und Kasse ≥ 1.520 € auch Laden; Personal (Aushilfe, wenn Platz und Geld), Aufmachung (wenn Kasse ≥ Kosten + 220 €), Umbau zum Laden ab 2.400 € → Preise an Nachfrage und Verhalten setzen (`Tipp × (0,88 + 0,14 × Preisverhalten)`, mind. Einkauf × 1,05) und Konkurrenz am selben Standort um 0,05 € unterbieten → Markt (Produktion, Angebot, Käufe).
-- **Sichtbare Steuerung:** Admin-UI im Welt-Tab (an/aus, Kasse, Verhalten niedrig/mittel/hoch = 0,5/1/1,5, Aktionen Auftrag/Betrieb/Preise/Markt, Bots handeln lassen, 1–3 Tage vorspulen). Anmeldung mit Admin-Name und Admin-Passwort über `POST /api/admin/login` (Env `ADMIN_USER`, Standard `admin`; `ADMIN_PASSWORD`, Standard `SR0506admin`), Antwort ist das Admin-Token. Die Admin-API akzeptiert weiterhin den Header `x-admin-key` (Env `ADMIN_KEY`, Standard lokal `ladenreich-admin`) oder das Token aus dem Login.
+- **Sichtbare Steuerung:** Admin-UI im Welt-Tab (an/aus, Kasse, Verhalten niedrig/mittel/hoch = 0,5/1/1,5, Aktionen Auftrag/Betrieb/Preise/Markt, Bots handeln lassen, 1–3 Tage vorspulen). Anmeldung mit Admin-Name und Admin-Passwort über `POST /api/admin/login` (Env `ADMIN_USER` und `ADMIN_PASSWORD`, beide Pflicht), Antwort ist das Admin-Token. Die Admin-API akzeptiert weiterhin den Header `x-admin-key` (Env `ADMIN_KEY`, Standard lokal `ladenreich-admin`) oder das Token aus dem Login.
 - **Grenzen:** Bots nutzen noch keine Rösterei und keine Kontaktkarten; Kasse kann durch Investitionen kurzfristig negativ werden. Beides ist offen.
 
 ## 6. Spielregeln (unverändert aus v0.2/v0.3)
@@ -112,6 +112,6 @@ Produkte (Einkauf / Basis / Beliebtheit): Kaffee 1,55 / 3,80 / 1,2; Gebäck 1,05
 
 - Lokale Datenbank ist PGlite (eingebettetes PostgreSQL) statt einer separaten Postgres-Installation: kein Setup auf dem PC des Besitzers, gleiches SQL, ein Treiberwechsel auf `pg`/Supabase genügt.
 - Einfache echte Anmeldung mit Name und Passwort (scrypt + Salt, Route `/api/auth/login`, Migration `002`). Kein E-Mail-Reset, kein Rate-Limit; Sitzung bleibt Token im Browser wie bisher, damit alte Sitzungen gültig bleiben.
-- Admin-Zugang: Login mit Name und Passwort (`ADMIN_USER` / `ADMIN_PASSWORD`, Standard `admin` / `SR0506admin`), technischer Schlüssel `ADMIN_KEY` (Standard `ladenreich-admin`). Die Startwerte stehen in der Demo im Code und sind für eigenen Betrieb über die Umgebung zu ersetzen.
+- Admin-Zugang: Login mit Name und Passwort aus der Umgebung (`ADMIN_USER` / `ADMIN_PASSWORD`), beide Pflicht; ohne sie startet der Server nicht (`requireAdminCredentials` in `server/app.ts`). Kein Standardpasswort im Code oder in der Doku. Technischer Schlüssel `ADMIN_KEY` (Standard `ladenreich-admin`).
 - Markt als eigene Ebene mit Handelslager; Betriebe behalten zunächst den festen Einkaufspreis.
 - Browser-Spielstand (`ladenreich-save-v2`) wird nicht mehr verwendet; Server ist die einzige Quelle. Import/Export bleiben als Text über den Server erhalten.

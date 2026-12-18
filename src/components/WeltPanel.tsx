@@ -51,7 +51,7 @@ export function WeltPanel({ session, state, world, stock, onBundle, onState, onR
   const [sellProduct, setSellProduct] = useState<string>(PRODUCTS[0].id);
   const [sellQty, setSellQty] = useState('1');
   const [sellPrice, setSellPrice] = useState('');
-  const [adminName, setAdminName] = useState('admin');
+  const [adminName, setAdminName] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [adminKey, setAdminKey] = useState<string | null>(() => {
     try {
@@ -356,8 +356,8 @@ export function WeltPanel({ session, state, world, stock, onBundle, onState, onR
           <>
             <p className="muted small">
               Mit dem Admin-Zugang kannst du Bots pausieren, ihre Kasse setzen, ihr Verhalten ändern, einzelne
-              Aktionen auslösen und Tage vorspulen. Änderbar über die Umgebungsvariablen <code>ADMIN_USER</code> und{' '}
-              <code>ADMIN_PASSWORD</code>.
+              Aktionen auslösen und Tage vorspulen. Der Admin-Zugang wird beim Serverstart über die Umgebungsvariablen{' '}
+              <code>ADMIN_USER</code> und <code>ADMIN_PASSWORD</code> festgelegt.
             </p>
             <div className="welt-form">
               <input
