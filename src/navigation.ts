@@ -9,12 +9,14 @@ export type SubTab =
   | 'warehouse'
   | 'sales'
   | 'production'
+  | 'branches'
   | 'staff'
   | 'apartments'
   | 'tools'
   | 'jobs'
   | 'company'
   | 'worldmarket'
+  | 'orders'
   | 'players'
   | 'admin';
 
@@ -46,6 +48,7 @@ export const NAV: NavMain[] = [
     subs: [
       { id: 'sales', label: 'Verkauf' },
       { id: 'production', label: 'Produktion' },
+      { id: 'branches', label: 'Filialen' },
     ],
   },
   {
@@ -70,6 +73,7 @@ export const NAV: NavMain[] = [
     label: 'Markt',
     subs: [
       { id: 'worldmarket', label: 'Weltmarkt' },
+      { id: 'orders', label: 'Auftragsbörse' },
       { id: 'players', label: 'Spieler' },
       { id: 'admin', label: 'Admin' },
     ],

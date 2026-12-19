@@ -1,9 +1,25 @@
-import { APARTMENT, APARTMENT_STAFF_TIERS, FOCUS_MAX, SKILL_IDS, STAT_MAX, STAT_MIN, STAT_STEP } from './data';
+import {
+  APARTMENT,
+  APARTMENT_STAFF_TIERS,
+  BRANCH,
+  BRANCH_MANAGERS,
+  FOCUS_MAX,
+  PRODUCTS,
+  SKILL_IDS,
+  STAT_MAX,
+  STAT_MIN,
+  STAT_STEP,
+} from './data';
 import { advanceOffline, createInitialState, initialStats, initialTraining, refreshFocus } from './engine';
+import { normalizeNpcConfig } from './npcs';
 import { ROASTERY } from './data';
 import type {
   ApartmentStaff,
   ApartmentState,
+  BranchCard,
+  BranchCardOption,
+  BranchManagerState,
+  BranchOneDayEffect,
   ContactCard,
   DayReport,
   GameState,
@@ -145,13 +161,24 @@ export function normalizeState(raw: unknown, now: number = Date.now()): GameStat
     apartment = { level: level as 1 | 2 | 3, staff };
   }
 
-  const shops = (data.shops as Shop[]).map((s) => ({
-    ...s,
-    dayBoost:
-      s.dayBoost === 'sales' || s.dayBoost === 'craft' || s.dayBoost === 'logistics' || s.dayBoost === 'finance'
-        ? s.dayBoost
-        : null,
-  }));
+  const shops = (data.shops as Shop[]).map((s) => {
+    const manager = normalizeBranchManager(s.manager);
+    return {
+      ...s,
+      dayBoost:
+        s.dayBoost === 'sales' || s.dayBoost === 'craft' || s.dayBoost === 'logistics' || s.dayBoost === 'finance'
+          ? s.dayBoost
+          : null,
+      manager,
+      ownerWorks: manager ? false : s.ownerWorks !== false,
+    };
+  });
+
+  const branchCards: BranchCard[] = Array.isArray(data.branchCards)
+    ? (data.branchCards as Partial<BranchCard>[])
+        .map(normalizeBranchCard)
+        .filter((c): c is BranchCard => c !== null && shops.some((s) => s.id === c.shopId && s.manager))
+    : [];
 
   const state: GameState = {
     ...base,
@@ -177,8 +204,79 @@ export function normalizeState(raw: unknown, now: number = Date.now()): GameStat
     apartment,
     companyShifts: typeof data.companyShifts === 'number' && data.companyShifts > 0 ? Math.floor(data.companyShifts) : 0,
     lastWork: null,
+    npcs: normalizeNpcConfig(data.npcs),
+    branchCards,
+    lastNpcJob: null,
   };
   return state;
+}
+
+function normalizeOneDay(raw: unknown): BranchOneDayEffect | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const e = raw as Partial<BranchOneDayEffect>;
+  if (typeof e.label !== 'string' || !e.label.trim()) return null;
+  const out: BranchOneDayEffect = { label: e.label.slice(0, 160) };
+  if (typeof e.appealDelta === 'number' && Number.isFinite(e.appealDelta)) {
+    out.appealDelta = Math.max(-0.5, Math.min(0.5, e.appealDelta));
+  }
+  if (typeof e.capacityFactor === 'number' && Number.isFinite(e.capacityFactor)) {
+    out.capacityFactor = Math.max(0.3, Math.min(1.5, e.capacityFactor));
+  }
+  return out;
+}
+
+/** Ergänzt alte Betriebe um eine gültige Filialleitung oder setzt sie auf null. */
+function normalizeBranchManager(raw: unknown): BranchManagerState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Partial<BranchManagerState>;
+  const profile = BRANCH_MANAGERS.find((p) => p.id === m.profileId);
+  if (!profile) return null;
+  const priceLevel = typeof m.priceLevel === 'number' && Number.isFinite(m.priceLevel)
+    ? Math.min(BRANCH.priceLevelMax, Math.max(BRANCH.priceLevelMin, Math.round(m.priceLevel / BRANCH.priceLevelStep) * BRANCH.priceLevelStep))
+    : 100;
+  const productIds = Array.isArray(m.products)
+    ? [...new Set(m.products.filter((id): id is string => typeof id === 'string' && PRODUCTS.some((p) => p.id === id)))].slice(0, BRANCH.maxProducts)
+    : [];
+  const products = productIds.length > 0 ? productIds : ['coffee', 'pastry'];
+  const stockBudget = typeof m.stockBudget === 'number' && Number.isFinite(m.stockBudget)
+    ? Math.min(BRANCH.budgetMax, Math.max(BRANCH.budgetMin, Math.round(m.stockBudget / BRANCH.budgetStep) * BRANCH.budgetStep))
+    : BRANCH.defaultBudget.shop;
+  return {
+    profileId: profile.id,
+    priceLevel,
+    products,
+    stockBudget,
+    hiredOnDay: typeof m.hiredOnDay === 'number' && Number.isFinite(m.hiredOnDay) ? Math.floor(m.hiredOnDay) : 1,
+    oneDay: normalizeOneDay(m.oneDay),
+  };
+}
+
+function normalizeBranchCard(raw: unknown): BranchCard | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const c = raw as Partial<BranchCard>;
+  if (typeof c.id !== 'string' || typeof c.shopId !== 'string') return null;
+  if (c.kind !== 'delivery' && c.kind !== 'sick' && c.kind !== 'rival') return null;
+  if (!Array.isArray(c.options)) return null;
+  const options: BranchCardOption[] = c.options
+    .filter((o): o is BranchCardOption => !!o && typeof o.id === 'string' && typeof o.label === 'string')
+    .map((o) => {
+      const next: BranchCardOption = { id: o.id, label: o.label.slice(0, 160) };
+      if (typeof o.cost === 'number' && Number.isFinite(o.cost) && o.cost >= 0) next.cost = Math.round(o.cost * 100) / 100;
+      const effect = normalizeOneDay(o.effect);
+      if (effect) next.effect = effect;
+      return next;
+    });
+  if (options.length === 0) return null;
+  return {
+    id: c.id,
+    shopId: c.shopId,
+    shopName: typeof c.shopName === 'string' ? c.shopName.slice(0, 80) : 'Filiale',
+    kind: c.kind,
+    title: typeof c.title === 'string' ? c.title.slice(0, 80) : 'Ausnahme',
+    text: typeof c.text === 'string' ? c.text.slice(0, 300) : '',
+    options,
+    createdOnDay: typeof c.createdOnDay === 'number' && Number.isFinite(c.createdOnDay) ? Math.floor(c.createdOnDay) : 1,
+  };
 }
 
 /** Exportiert den Spielstand als Text. */

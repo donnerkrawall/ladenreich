@@ -5,15 +5,19 @@ import {
   closeShop,
   deliverWeeklyProject,
   doJob,
+  doNpcJob,
   downgradeDecor,
   endDay,
   fireApartmentStaff,
+  fireBranchManager,
   fireStaff,
   hireApartmentStaff,
+  hireBranchManager,
   hireStaff,
   moveShop,
   openRoastery,
   openShop,
+  resolveBranchCard,
   setDailyGoal,
   setOwnerWorks,
   setPrice,
@@ -21,6 +25,7 @@ import {
   skipOnboarding,
   unlockExtraTool,
   unlockTool,
+  updateBranch,
   upgradeDecor,
   upgradeShopToLaden,
   upgradeApartment,
@@ -70,7 +75,12 @@ export type PlayerAction =
   | { type: 'workInCompany' }
   | { type: 'hireApartmentStaff'; stat: SkillId; tier: 1 | 2 | 3 }
   | { type: 'fireApartmentStaff'; memberId: string }
-  | { type: 'upgradeApartment' };
+  | { type: 'upgradeApartment' }
+  | { type: 'hireBranchManager'; shopId: string; profileId: string }
+  | { type: 'updateBranch'; shopId: string; priceLevel?: number; productIds?: string[]; stockBudget?: number }
+  | { type: 'fireBranchManager'; shopId: string }
+  | { type: 'resolveBranchCard'; cardId: string; optionId: string }
+  | { type: 'doNpcJob' };
 
 export interface ActionResult {
   state: GameState;
@@ -179,6 +189,21 @@ export function applyPlayerAction(
       return { state: fireApartmentStaff(state, str('memberId')) };
     case 'upgradeApartment':
       return { state: upgradeApartment(state) };
+    case 'hireBranchManager':
+      return { state: hireBranchManager(state, shopId(), str('profileId')) };
+    case 'updateBranch': {
+      const patch: { priceLevel?: number; productIds?: string[]; stockBudget?: number } = {};
+      if (a.priceLevel !== undefined) patch.priceLevel = Number(a.priceLevel);
+      if (Array.isArray(a.productIds)) patch.productIds = a.productIds.map((id) => String(id));
+      if (a.stockBudget !== undefined) patch.stockBudget = Number(a.stockBudget);
+      return { state: updateBranch(state, shopId(), patch) };
+    }
+    case 'fireBranchManager':
+      return { state: fireBranchManager(state, shopId()) };
+    case 'resolveBranchCard':
+      return { state: resolveBranchCard(state, str('cardId'), str('optionId')) };
+    case 'doNpcJob':
+      return { state: doNpcJob(state, now) };
     default:
       throw new Error('Unbekannte Aktion.');
   }

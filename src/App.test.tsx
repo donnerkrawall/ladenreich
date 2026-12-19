@@ -293,6 +293,22 @@ describe('App gegen echten Server und echte Datenbank', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
     expect(await screen.findByRole('button', { name: 'Bots handeln lassen' })).toBeTruthy();
 
+    // E1: NPC-Vorlage im Admin-UI bearbeiten und speichern.
+    const npcName = (await screen.findByLabelText('NPC-Name 1')) as HTMLInputElement;
+    expect(npcName.value).toBe('Bäckerei Krümel');
+    fireEvent.change(npcName, { target: { value: 'Café Sonne' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Vorlage speichern' }));
+    await waitFor(async () => {
+      const cfg = (await repos(db).world.getNpcConfig()) as any;
+      expect(cfg[0].name).toBe('Café Sonne');
+    });
+    // Standardvorlage stellt die drei Läden wieder her.
+    fireEvent.click(screen.getByRole('button', { name: 'Standardvorlage' }));
+    await waitFor(async () => {
+      const cfg = (await repos(db).world.getNpcConfig()) as any;
+      expect(cfg[0].name).toBe('Bäckerei Krümel');
+    });
+
     // Bots handeln lassen → Angebote erscheinen im Unter-Tab Weltmarkt.
     fireEvent.click(screen.getByRole('button', { name: 'Bots handeln lassen' }));
     await waitFor(() => expect((screen.getByRole('button', { name: 'Bots handeln lassen' }) as HTMLButtonElement).disabled).toBe(false));
@@ -307,6 +323,81 @@ describe('App gegen echten Server und echte Datenbank', () => {
       const total = Object.values(rec?.stock ?? {}).reduce((a, b) => a + b, 0);
       expect(total).toBeGreaterThan(0);
     });
+  });
+
+  it('Filialen und Auftragsbörse: Filialleitung, Leitplanken und feste Gesuche laufen über den Server', async () => {
+    const player = await registerPlayer('Hanna', {
+      onboardingStep: 5,
+      cash: 5000,
+      xp: 200,
+      shops: [
+        {
+          id: 'shop-1',
+          name: 'Stand Wochenmarkt',
+          type: 'cart',
+          locationId: 'markt',
+          decor: 0,
+          dayBoost: null,
+          prices: { coffee: 4.2, pastry: 3.05 },
+          staff: [],
+          ownerWorks: true,
+          openedOnDay: 1,
+        },
+        {
+          id: 'shop-2',
+          name: 'Altstadtgasse Laden',
+          type: 'shop',
+          locationId: 'altstadt',
+          decor: 0,
+          dayBoost: null,
+          prices: { coffee: 5.05, pastry: 3.8, sandwich: 6.35, lemonade: 3.75 },
+          staff: [],
+          ownerWorks: true,
+          openedOnDay: 2,
+        },
+      ],
+    });
+    render(<App />);
+    expect(await screen.findByText('Dein Unternehmen')).toBeTruthy();
+
+    // Geschäfte → Filialen: nur der zweite Betrieb bekommt eine Filialleitung.
+    fireEvent.click(screen.getByRole('button', { name: 'Geschäfte' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Filialen' }));
+    expect(await screen.findByRole('heading', { name: 'Filialleitung' })).toBeTruthy();
+    const card = screen.getByText('Altstadtgasse Laden').closest('.shop-card') as HTMLElement;
+    expect(card).toBeTruthy();
+    expect(screen.queryByText('Stand Wochenmarkt')).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: /Einstellen \(180/ }));
+    await waitFor(async () => {
+      const s = await serverState(player.playerId);
+      expect(s.shops[1].manager?.profileId).toBe('sparsam');
+      expect(s.shops[1].ownerWorks).toBe(false);
+    });
+
+    // Leitplanken ändern: Lagerbudget senken und speichern.
+    expect(await screen.findByText('Leitplanken')).toBeTruthy();
+    fireEvent.change(within(card).getByLabelText('Lagerbudget'), { target: { value: '90' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'Leitplanken speichern' }));
+    await waitFor(async () => {
+      const s = await serverState(player.playerId);
+      expect(s.shops[1].manager?.stockBudget).toBe(90);
+    });
+
+    // Markt → Auftragsbörse: leere Börse zeigt NPC-Aufträge, eigener Auftrag geht in Treuhand.
+    fireEvent.click(screen.getByRole('button', { name: 'Markt' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Auftragsbörse' }));
+    expect(await screen.findByRole('heading', { name: 'Auftragsbörse' })).toBeTruthy();
+    expect(await screen.findByText('Die Börse ist gerade leer. NPC-Aufträge springen ein.')).toBeTruthy();
+    const cashBefore = (await serverState(player.playerId)).cash;
+    const postButtons = screen.getAllByRole('button', { name: /Einstellen \(/ });
+    // Dritte Vorlage: 15 Sandwiches für 84 € Lohn.
+    fireEvent.click(postButtons[2]);
+    await waitFor(async () => {
+      const s = await serverState(player.playerId);
+      expect(s.cash).toBeLessThan(cashBefore - 50);
+    });
+    expect(await screen.findAllByText(/15 × Sandwich für 84,00 €/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Liefern \(84,00 €\)/ })).toBeTruthy();
   });
 
   it('Navigation: 5 Haupt-Tabs unten, wechselnde Unter-Tabs, Header-Menü und Kacheln', async () => {
@@ -324,10 +415,11 @@ describe('App gegen echten Server und echte Datenbank', () => {
     }
     expect(screen.queryByRole('button', { name: 'Verkauf' })).toBeNull();
 
-    // Geschäfte: Verkauf und Produktion.
+    // Geschäfte: Verkauf, Produktion und Filialen.
     fireEvent.click(screen.getByRole('button', { name: 'Geschäfte' }));
     expect(screen.getByRole('button', { name: 'Verkauf' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Produktion' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filialen' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Produktion' }));
     expect(await screen.findByRole('heading', { name: 'Produktion' })).toBeTruthy();
@@ -350,6 +442,7 @@ describe('App gegen echten Server und echte Datenbank', () => {
     // Markt: Weltmarkt, Spieler, Admin.
     fireEvent.click(screen.getByRole('button', { name: 'Markt' }));
     expect(await screen.findByRole('heading', { name: 'Marktplatz' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Auftragsbörse' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Spieler' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Admin' })).toBeTruthy();
 

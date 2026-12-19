@@ -33,6 +33,7 @@ import {
   type MarketStock,
 } from '../src/game/market';
 import type { GameState } from '../src/game/types';
+import { normalizeNpcConfig } from '../src/game/npcs';
 import type { Db } from './db/db';
 import { repos, type BotRecord } from './db/repos';
 import { MarketService } from './marketService';
@@ -373,6 +374,7 @@ export async function tickBots(ctx: BotContext): Promise<{ active: number; world
   const offset = await r.world.getClockOffsetMs();
   const worldNow = ctx.now() + offset;
   await r.world.incrementTick();
+  const npcs = normalizeNpcConfig(await r.world.getNpcConfig());
   const bots = await r.bots.listBots();
   let active = 0;
   for (let i = 0; i < bots.length; i++) {
@@ -380,7 +382,7 @@ export async function tickBots(ctx: BotContext): Promise<{ active: number; world
     if (!bot.enabled) continue;
     active += 1;
     try {
-      await runOneBot(ctx, bot, i, worldNow, 'tick');
+      await runOneBot(ctx, { ...bot, state: { ...bot.state, npcs } }, i, worldNow, 'tick');
     } catch (error) {
       await r.log.add(bot.playerId, 'bot.error', { message: error instanceof Error ? error.message : String(error) });
     }
@@ -395,8 +397,9 @@ export async function runAdminBotAction(ctx: BotContext, botId: string, action: 
   if (!bot) throw new Error('Bot nicht gefunden.');
   const offset = await r.world.getClockOffsetMs();
   const worldNow = ctx.now() + offset;
+  const npcs = normalizeNpcConfig(await r.world.getNpcConfig());
   const index = BOT_SEEDS.findIndex((s) => s.name === bot.name);
-  await runOneBot(ctx, bot, index >= 0 ? index : 0, worldNow, action);
+  await runOneBot(ctx, { ...bot, state: { ...bot.state, npcs } }, index >= 0 ? index : 0, worldNow, action);
   await r.log.add(bot.playerId, 'admin.botAction', { action, name: bot.name });
 }
 

@@ -38,6 +38,8 @@ import {
   WarehousePage,
 } from './components/Dashboard';
 import { ShopsPanel } from './components/ShopsPanel';
+import { BranchPanel } from './components/BranchPanel';
+import { OrderBoardPanel } from './components/OrderBoardPanel';
 import { JobsPanel } from './components/JobsPanel';
 import { SkillsPanel } from './components/SkillsPanel';
 import { WeltPanel } from './components/WeltPanel';
@@ -450,7 +452,9 @@ export default function App() {
               <li><strong>Appartement:</strong> Stelle Personal ein. Es trainiert jeden Tag eine Fähigkeit (Verkauf, Handwerk, Logistik oder Finanzen) und kostet Lohn beim Tagesabschluss. Höhere Fähigkeiten verbessern Nachfrage, Kapazität und Kosten.</li>
               <li><strong>Navigation:</strong> Unten sind fünf Haupt-Tabs (Zentrale, Geschäfte, Personal, Freelancer, Markt). Darüber stehen die Unter-Tabs des gewählten Bereichs. Über „Menü“ im Header siehst du alle Kategorien und ihre Unterkategorien.</li>
               <li><strong>Zentrale:</strong> Kacheln für dich (Freelancer), Appartement (Personal &amp; Stats), HQ (Übersicht), Geschäfte (Verkauf und Produktion), Lager und Weltmarkt.</li>
-              <li><strong>Markt:</strong> Unter-Tabs Weltmarkt (Handel mit Bots und Spielern), Spieler und Admin (Bot-Steuerung).</li>
+              <li><strong>Markt:</strong> Unter-Tabs Weltmarkt (Handel mit Bots und Spielern), Auftragsbörse (feste Gesuche annehmen und einstellen), Spieler und Admin (Bot-Steuerung und NPC-Vorlage).</li>
+              <li><strong>Filialen:</strong> Für den zweiten und dritten Betrieb stellst du eine Filialleitung ein. Du setzt nur Preisniveau, Sortiment (bis drei Produkte) und Lagerbudget. Pro Tag kommen ein bis zwei Ausnahme-Karten, über die du entscheidest.</li>
+              <li><strong>Stadtleben:</strong> Drei NPC-Läden haben sichtbare Preise und Spezialitäten. Einmal pro Woche senkt ein Laden seinen Preis für drei Tage um 10 %. Ab einem festen Laden reagieren Kunden auf deinen Preis im Vergleich zum NPC. Die NPC-Vorlage stellt der Admin im Admin-UI ein.</li>
               <li><strong>Feierabend:</strong> Jeder Tag endet mit einem Bericht. Dort wählst du ein Tagesziel für morgen.</li>
               <li>Deine Betriebe laufen weiter, wenn du nicht da bist. Maximal 7 Tage werden nachgeholt, ohne XP.</li>
             </ul>
@@ -562,7 +566,8 @@ export default function App() {
         {mainTab === 'home' && subTab === 'hq' && <HqOverview state={state} act={act} onGo={navigate} />}
         {mainTab === 'home' && subTab === 'street' && <StreetPage state={state} onGo={navigate} />}
         {mainTab === 'home' && subTab === 'warehouse' && <WarehousePage stock={stock} onGo={navigate} />}
-        {mainTab === 'business' && (
+        {mainTab === 'business' && subTab === 'branches' && <BranchPanel state={state} act={act} onNavigate={go} />}
+        {mainTab === 'business' && subTab !== 'branches' && (
           <ShopsPanel
             state={state}
             act={act}
@@ -576,7 +581,17 @@ export default function App() {
         {mainTab === 'team' && subTab === 'tools' && <SkillsPanel state={state} act={act} tools={TOOLS} />}
         {mainTab === 'freelance' && subTab === 'jobs' && <JobsPanel state={state} act={act} onGo={navigate} now={now} />}
         {mainTab === 'freelance' && subTab === 'company' && <CompanyWorkPage state={state} act={act} onNavigate={go} />}
-        {mainTab === 'market' && world && (
+        {mainTab === 'market' && subTab === 'orders' && (
+          <OrderBoardPanel
+            session={session}
+            state={state}
+            stock={stock}
+            onState={(next) => setState(next)}
+            onStock={(next) => setStock(next)}
+            onToast={setToast}
+          />
+        )}
+        {mainTab === 'market' && subTab !== 'orders' && world && (
           <WeltPanel
             session={session}
             state={state}

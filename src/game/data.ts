@@ -1,10 +1,14 @@
 import type {
   ApartmentStaffTierInfo,
+  BranchManagerProfile,
   CityEvent,
   CustomerTypeId,
   ExtraToolId,
   JobType,
   Location,
+  NpcCompetitor,
+  NpcOrderTemplate,
+  OrderTemplate,
   Product,
   ProjectInfo,
   RoasteryQuality,
@@ -547,6 +551,142 @@ export const CITY_EVENTS: CityEvent[] = [
 ];
 
 /** D4: Wochenprojekt. Ein Projekt pro Woche, wechselt im Wochenrhythmus. */
+/** D1: Filialleitung. Drei Profile mit je einer sichtbaren Stärke und Schwäche. */
+export const BRANCH_MANAGERS: BranchManagerProfile[] = [
+  {
+    id: 'sparsam',
+    name: 'Sparsame Leitung',
+    strength: 'Miete, Unterhalt und Personallöhne kosten 10 % weniger.',
+    weakness: 'Weniger Ausstrahlung: Anziehung −0,05.',
+    hireCost: 180,
+    wage: 34,
+    costFactor: 0.9,
+    appealBonus: -0.05,
+    capacityBonus: 0,
+    budgetFactor: 1,
+  },
+  {
+    id: 'verkaeufer',
+    name: 'Verkaufstalent',
+    strength: 'Anziehung +0,08: mehr Kunden und Zufriedenheit.',
+    weakness: 'Teurer: Miete, Unterhalt und Personallöhne kosten 10 % mehr.',
+    hireCost: 220,
+    wage: 42,
+    costFactor: 1.1,
+    appealBonus: 0.08,
+    capacityBonus: 0,
+    budgetFactor: 1,
+  },
+  {
+    id: 'organisator',
+    name: 'Organisationstalent',
+    strength: 'Kapazität +12 %.',
+    weakness: 'Plant vorsichtig: 10 % des Lagerbudgets bleiben als Reserve liegen.',
+    hireCost: 200,
+    wage: 38,
+    costFactor: 1,
+    appealBonus: 0,
+    capacityBonus: 0.12,
+    budgetFactor: 0.9,
+  },
+];
+
+/** D1: Leitplanken, Karten und Kosten der Filialleitung. */
+export const BRANCH = {
+  maxProducts: 3,
+  priceLevelMin: 80,
+  priceLevelMax: 120,
+  priceLevelStep: 5,
+  budgetMin: 20,
+  budgetMax: 400,
+  budgetStep: 10,
+  defaultBudget: { cart: 60, shop: 120 } as Record<'cart' | 'shop', number>,
+  /** Höchstens so viele offene Ausnahme-Karten je Filiale. */
+  maxOpenCards: 4,
+  /** Jeden dritten Tag kommen zwei Karten statt einer. */
+  secondCardEvery: 3,
+  /** So viele Stück Ersatzware kauft die Leitung bei ausgefallener Lieferung. */
+  deliveryUnits: 12,
+  sickCost: 25,
+  rivalCost: 15,
+  deliveryAppealPenalty: -0.1,
+  sickCapacityFactor: 0.85,
+  rivalAppealPenalty: -0.06,
+};
+
+/** E1: Standardvorlage für das Stadtleben. Der Admin kann sie im Admin-UI ändern. */
+export const DEFAULT_NPCS: NpcCompetitor[] = [
+  {
+    id: 'baeckerei-kruemel',
+    name: 'Bäckerei Krümel',
+    locationId: 'wohnviertel',
+    productId: 'pastry',
+    price: 2.8,
+    specialty: 'Frisches Gebäck aus dem Ofen',
+    enabled: true,
+  },
+  {
+    id: 'cafe-am-eck',
+    name: 'Café am Eck',
+    locationId: 'campus',
+    productId: 'coffee',
+    price: 3.6,
+    specialty: 'Kaffee für die Pause',
+    enabled: true,
+  },
+  {
+    id: 'hafenkiosk',
+    name: 'Hafenkiosk',
+    locationId: 'hafen',
+    productId: 'sandwich',
+    price: 5.9,
+    specialty: 'Sandwiches für unterwegs',
+    enabled: true,
+  },
+];
+
+/** E1: Regeln der NPC-Konkurrenz. */
+export const NPC_RULES = {
+  /** Preistoleranz um den NPC-Preis (±15 %). */
+  tolerance: 0.15,
+  /** Einmal pro Woche senkt ein NPC seinen Preis um 10 %, nie unter die Selbstkosten. */
+  weeklyPromoPercent: -10,
+  promoDays: 3,
+  /** NPC-Preis muss mindestens Einkaufspreis × 1,02 sein. */
+  minPriceFactor: 1.02,
+  maxNpcs: 3,
+  overflowEveryDays: 2,
+  overflowUnits: 6,
+  overflowPayFactor: 1.8,
+  overflowXp: 10,
+};
+
+/** E2: Regeln der Spieler-Auftragsbörse. */
+export const ORDER_RULES = {
+  /** Einstellgebühr als Geldsenke; auf den Lohn gibt es keine Gebühr. */
+  feeRate: 0.05,
+  maxOwnPerDay: 1,
+  maxTakenPerDay: 2,
+  /** Erlaubtes Band um den Referenzpreis (±15 %). */
+  tolerance: 0.15,
+  /** Frist: bis zum Ende des nächsten Welt-Tags. */
+  deadlineDays: 1,
+};
+
+/** E2: Drei Waren, ein Auftragstyp – feste Vorlagen ohne freie Preise. */
+export const ORDER_TEMPLATES: OrderTemplate[] = [
+  { id: 'kaffee-20', productId: 'coffee', quantity: 20, reward: 76 },
+  { id: 'gebaeck-20', productId: 'pastry', quantity: 20, reward: 56 },
+  { id: 'sandwich-15', productId: 'sandwich', quantity: 15, reward: 84 },
+];
+
+/** E2: NPC-Aufträge springen ein, wenn die Börse leer ist. */
+export const NPC_ORDER_TEMPLATES: NpcOrderTemplate[] = [
+  { id: 'stadtkueche', buyerName: 'Stadtküche', productId: 'sandwich', quantity: 10, reward: 56 },
+  { id: 'baeckerei', buyerName: 'Bäckerei Krümel', productId: 'pastry', quantity: 12, reward: 33.6 },
+  { id: 'buero', buyerName: 'Büroteam am Markt', productId: 'coffee', quantity: 15, reward: 57 },
+];
+
 export const WEEKLY_PROJECTS: WeeklyProjectInfo[] = [
   {
     id: 'stadtfest',

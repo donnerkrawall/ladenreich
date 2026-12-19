@@ -8,7 +8,8 @@ import type { DayReport, GameState } from '../src/game/types';
 import type { Db } from './db/db';
 import { repos, type PlayerRecord } from './db/repos';
 import { hashPassword, passwordProblem, safeEqual, verifyAgainstDummy, verifyPassword } from './auth';
-import { MarketService, ServiceError } from './marketService';
+import { MarketService, OrderService, ServiceError } from './marketService';
+import { normalizeNpcConfig, parseNpcConfig } from '../src/game/npcs';
 import { runAdminBotAction, seedBots, setBotCash, tickBots, type AdminBotAction, type BotContext } from './bots';
 import { buildWorldSnapshot, WORLD_DAY_MS } from './world';
 
@@ -98,9 +99,19 @@ export function createApp(deps: AppDeps): App {
     worldNow: async () => now() + (await repos(db).world.getClockOffsetMs()),
     makeId: deps.makeId,
   });
+  const orders = new OrderService({ db, now, makeId: deps.makeId });
 
   async function worldNow(): Promise<number> {
     return now() + (await repos(db).world.getClockOffsetMs());
+  }
+
+  async function worldDayNow(): Promise<number> {
+    return Math.floor((await worldNow()) / WORLD_DAY_MS);
+  }
+
+  /** E1: aktuelle NPC-Vorlage der Welt (Admin-Vorlage oder Standard aus data.ts). */
+  async function currentNpcs() {
+    return normalizeNpcConfig(await repos(db).world.getNpcConfig());
   }
 
   async function authPlayer(req: IncomingMessage): Promise<PlayerRecord> {
@@ -118,7 +129,9 @@ export function createApp(deps: AppDeps): App {
 
   /** Lädt den Spieler, holt verpasste Tage nach und gibt den aktuellen Zustand zurück. */
   async function advancePlayer(player: PlayerRecord, worldNowMs: number): Promise<{ state: GameState; reports: DayReport[] }> {
-    const res = advanceOffline(player.state, worldNowMs);
+    // Die NPC-Vorlage der Welt gilt für alle Spieler und wird bei jedem Laden aufgesetzt.
+    const npcs = await currentNpcs();
+    const res = advanceOffline({ ...player.state, npcs }, worldNowMs);
     if (res.reports.length > 0) {
       await repos(db).players.saveState(player.id, res.state);
     }
@@ -160,7 +173,7 @@ export function createApp(deps: AppDeps): App {
       const id = (deps.makeId ?? randomUUID)();
       const token = (deps.makeId ?? randomUUID)() + '-' + (deps.makeId ?? randomUUID)();
       const wn = await worldNow();
-      const state = createInitialState(wn, name);
+      const state = { ...createInitialState(wn, name), npcs: await currentNpcs() };
       await r.players.create({ id, name, isBot: false, token, passwordHash: hashPassword(password), state, stock: {} });
       await r.log.add(id, 'player.create', { name });
       const snap = await snapshot(id);
@@ -245,7 +258,7 @@ export function createApp(deps: AppDeps): App {
       if (typeof body.text !== 'string') throw new ServiceError('Der Text ist kein gültiger Spielstand.');
       const wn = await worldNow();
       const imported = importState(body.text, wn);
-      const state: GameState = { ...imported, playerName: player.name };
+      const state: GameState = { ...imported, playerName: player.name, npcs: await currentNpcs() };
       await repos(db).players.saveState(player.id, state);
       await repos(db).log.add(player.id, 'player.import', { day: state.day });
       const snap = await snapshot(player.id);
@@ -256,7 +269,7 @@ export function createApp(deps: AppDeps): App {
     if (method === 'POST' && path === '/api/player/reset') {
       const player = await authPlayer(req);
       const wn = await worldNow();
-      const state = createInitialState(wn, player.name);
+      const state = { ...createInitialState(wn, player.name), npcs: await currentNpcs() };
       await repos(db).players.saveState(player.id, state);
       await repos(db).players.saveStock(player.id, {});
       await repos(db).log.add(player.id, 'player.reset', {});
@@ -313,6 +326,33 @@ export function createApp(deps: AppDeps): App {
       return;
     }
 
+    if (method === 'GET' && path === '/api/orders') {
+      const player = await authPlayer(req);
+      const worldDay = await worldDayNow();
+      const board = await orders.getBoard(player.id, worldDay);
+      json(res, 200, { board });
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/orders') {
+      const player = await authPlayer(req);
+      const body = await readJson(req);
+      const templateId = typeof body.templateId === 'string' ? body.templateId : '';
+      const worldDay = await worldDayNow();
+      const result = await orders.postOrder(player.id, templateId, worldDay);
+      json(res, 201, result);
+      return;
+    }
+
+    const deliverOrderMatch = path.match(/^\/api\/orders\/([^/]+)\/deliver$/);
+    if (method === 'POST' && deliverOrderMatch) {
+      const player = await authPlayer(req);
+      const worldDay = await worldDayNow();
+      const result = await orders.deliverOrder(player.id, decodeURIComponent(deliverOrderMatch[1]), worldDay);
+      json(res, 200, result);
+      return;
+    }
+
     if (method === 'POST' && path === '/api/admin/login') {
       const body = await readJson(req);
       const name = typeof body.name === 'string' ? body.name.trim() : '';
@@ -330,6 +370,21 @@ export function createApp(deps: AppDeps): App {
       authAdmin(req);
       const snap = await snapshot();
       json(res, 200, snap);
+      return;
+    }
+
+    if (method === 'PUT' && path === '/api/admin/npcs') {
+      authAdmin(req);
+      const body = await readJson(req);
+      let npcs;
+      try {
+        npcs = parseNpcConfig(body.npcs);
+      } catch (error) {
+        throw new ServiceError(error instanceof Error ? error.message : 'Die NPC-Vorlage ist ungültig.', 400);
+      }
+      await repos(db).world.setNpcConfig(npcs);
+      await repos(db).log.add(null, 'admin.npcs', { count: npcs.length, names: npcs.map((n) => n.name) });
+      json(res, 200, await snapshot());
       return;
     }
 

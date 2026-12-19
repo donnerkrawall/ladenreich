@@ -2,6 +2,8 @@ import {
   APARTMENT,
   APARTMENT_STAFF_TIERS,
   APPEAL_OWNER_SHIFT,
+  BRANCH,
+  BRANCH_MANAGERS,
   APPEAL_PER_DECOR_LEVEL,
   CARDS_PER_SKILL,
   CARD_APPEAL_BONUS,
@@ -50,10 +52,16 @@ import {
   XP_PER_SHOP_DAY,
   XP_PER_UPGRADE,
 } from './data';
+import { defaultNpcs, npcDemandFactor, npcOverflowJobForDay } from './npcs';
 import type {
   ApartmentStaff,
   ApartmentStaffTierInfo,
   BrakeAction,
+  BranchCard,
+  BranchCardOption,
+  BranchManagerProfile,
+  BranchManagerState,
+  BranchOneDayEffect,
   CityEvent,
   CompanyWorkResult,
   ContactCard,
@@ -67,6 +75,7 @@ import type {
   JobResult,
   JobType,
   Location,
+  NpcJobResult,
   Product,
   ProjectInfo,
   RoasteryState,
@@ -222,6 +231,9 @@ export function createInitialState(now: number, playerName = 'Chef'): GameState 
     apartment: { level: 1, staff: [] },
     companyShifts: 0,
     lastWork: null,
+    npcs: defaultNpcs(),
+    branchCards: [],
+    lastNpcJob: null,
   };
 }
 
@@ -295,21 +307,22 @@ export function shopCapacity(
   tools: Record<SkillId, boolean>,
   ownerWorked: boolean,
   logisticsStat = STAT_MIN,
+  staffedByManager = false,
 ): number {
   const cfg = SHOP_TYPES[shop.type];
   const staffCapacity = shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).capacityBonus, 0);
   let cap = cfg.baseCapacity * (tools.logistics ? 1 + LOGISTICS_CAPACITY_BONUS : 1) + staffCapacity;
-  if (shop.staff.length === 0 && !ownerWorked) cap *= UNSTAFFED_CAPACITY_FACTOR;
+  if (shop.staff.length === 0 && !ownerWorked && !staffedByManager) cap *= UNSTAFFED_CAPACITY_FACTOR;
   if (ownerWorked) cap *= 1 + OWNER_SHIFT_CAPACITY_BONUS;
   if (shop.dayBoost === 'logistics') cap *= 1 + CARD_CAPACITY_BONUS;
   cap *= 1 + STAT_EFFECT_PER_POINT * (Math.max(STAT_MIN, logisticsStat) - 1);
   return Math.round(cap);
 }
 
-export function shopAppeal(shop: Shop, ownerWorked: boolean, salesStat = STAT_MIN): number {
+export function shopAppeal(shop: Shop, ownerWorked: boolean, salesStat = STAT_MIN, staffedByManager = false): number {
   let appeal = 1 + APPEAL_PER_DECOR_LEVEL * shop.decor;
   appeal += shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).serviceBonus, 0);
-  if (shop.staff.length === 0 && !ownerWorked) appeal -= 0.05;
+  if (shop.staff.length === 0 && !ownerWorked && !staffedByManager) appeal -= 0.05;
   if (ownerWorked) appeal += APPEAL_OWNER_SHIFT;
   if (shop.dayBoost === 'craft') appeal += CARD_APPEAL_BONUS;
   appeal += STAT_EFFECT_PER_POINT * (Math.max(STAT_MIN, salesStat) - 1);
@@ -533,16 +546,25 @@ export function priceFactorFor(
 export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOptions): ShopDayResult {
   const loc = getLocation(shop.locationId);
   const cfg = SHOP_TYPES[shop.type];
-  const { ownerWorked } = opts;
+  const manager = shop.manager ?? null;
+  const profile = manager ? getBranchProfile(manager.profileId) : null;
+  // D1: Eine Filiale läuft selbst. Der Spieler arbeitet dort nicht, die Leitung ist immer vor Ort.
+  const ownerWorked = opts.ownerWorked && !manager;
 
   const mix = locationMixForDay(loc, state.day);
   let visitors = effectiveVisitors(state, loc);
   if (shop.dayBoost === 'sales') visitors *= 1 + CARD_VISITOR_BONUS;
   const usesOwnRoast = !!state.roastery && 'coffee' in shop.prices && roasteryCupsPerShop(state) > 0;
-  const appeal =
-    shopAppeal(shop, ownerWorked, state.stats.sales) +
+  let appeal =
+    shopAppeal(shop, ownerWorked, state.stats.sales, !!manager) +
     (usesOwnRoast && state.roastery ? roasteryAppealBonus(state.roastery) : 0);
-  const capacity = shopCapacity(shop, state.tools, ownerWorked, state.stats.logistics);
+  let capacity = shopCapacity(shop, state.tools, ownerWorked, state.stats.logistics, !!manager);
+  if (manager && profile) {
+    appeal += profile.appealBonus + (manager.oneDay?.appealDelta ?? 0);
+    capacity *= 1 + profile.capacityBonus;
+    if (manager.oneDay?.capacityFactor) capacity *= manager.oneDay.capacityFactor;
+    capacity = Math.round(capacity);
+  }
 
   const listed = listedProductIds(shop)
     .map((id) => getProduct(id))
@@ -569,7 +591,8 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
       const price = shop.prices[product.id];
       const share = weight / sumWeight;
       const priceFactor = priceFactorFor(product, loc, price, mix);
-      const demand = visitors * appeal * share * priceFactor;
+      // E1: NPC-Konkurrenz am selben Standort (nur für feste Läden, nicht für Kramstände).
+      const demand = visitors * appeal * share * priceFactor * npcDemandFactor(state, shop, product, price);
       raw.push({ product, price, ratio: price / referencePrice(product, loc), demand });
     }
   }
@@ -577,7 +600,7 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
   const rawDemand = raw.reduce((sum, r) => sum + r.demand, 0);
   const scale = rawDemand > 0 ? Math.min(1, capacity / rawDemand) : 0;
 
-  const lines = raw.map((r) => {
+  let lines = raw.map((r) => {
     const units = r.demand * scale;
     return {
       productId: r.product.id,
@@ -588,6 +611,23 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
       margin: units * (r.price - r.product.cost),
     };
   });
+
+  // D1: Das Lagerbudget begrenzt, wie viel Ware die Filiale pro Tag einkaufen darf.
+  let budgetLimited = false;
+  if (manager && profile) {
+    const budget = round2(Math.max(0, manager.stockBudget) * profile.budgetFactor);
+    const cogsBefore = lines.reduce((sum, l) => sum + l.units * getProduct(l.productId).cost, 0);
+    if (cogsBefore > budget + 0.0001) {
+      const budgetScale = budget / cogsBefore;
+      lines = lines.map((l) => ({
+        ...l,
+        units: l.units * budgetScale,
+        revenue: l.revenue * budgetScale,
+        margin: l.margin * budgetScale,
+      }));
+      budgetLimited = true;
+    }
+  }
 
   const units = lines.reduce((sum, l) => sum + l.units, 0);
   const revenue = round2(lines.reduce((sum, l) => sum + l.revenue, 0));
@@ -602,14 +642,17 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
   const cogs = round2(lines.reduce((sum, l) => sum + l.units * getProduct(l.productId).cost, 0) - roastSaving);
   // Finanzen-Fähigkeit senkt Miete, Löhne und Unterhalt (je Punkt über 1 um 2 %).
   const financeFactor = 1 - STAT_EFFECT_PER_POINT * (Math.max(STAT_MIN, state.stats.finance) - 1);
-  const rent = round2(loc.rent * (shop.dayBoost === 'finance' ? 1 - CARD_RENT_DISCOUNT : 1) * financeFactor);
-  const wages = round2(shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).wage, 0) * financeFactor);
-  const upkeep = round2(shop.decor * cfg.upkeepPerDecorLevel * financeFactor);
-  const profit = round2(revenue - cogs - rent - wages - upkeep);
+  // D1: Das Profil der Filialleitung verändert die laufenden Kosten.
+  const costFactor = profile?.costFactor ?? 1;
+  const rent = round2(loc.rent * (shop.dayBoost === 'finance' ? 1 - CARD_RENT_DISCOUNT : 1) * financeFactor * costFactor);
+  const wages = round2(shop.staff.reduce((sum, s) => sum + getStaffTier(s.tier).wage, 0) * financeFactor * costFactor);
+  const upkeep = round2(shop.decor * cfg.upkeepPerDecorLevel * financeFactor * costFactor);
+  const managerWage = profile ? round2(profile.wage * financeFactor) : 0;
+  const profit = round2(revenue - cogs - rent - wages - upkeep - managerWage);
   const demand = round2(rawDemand);
-  const lostUnits = Math.max(0, rawDemand - capacity);
+  const lostUnits = Math.max(0, rawDemand - units);
 
-  const unstaffed = shop.staff.length === 0 && !ownerWorked;
+  const unstaffed = shop.staff.length === 0 && !ownerWorked && !manager;
   const lostShare = rawDemand > 0 ? Math.max(0, rawDemand - capacity) / rawDemand : 0;
   const avgRatio =
     units > 0
@@ -642,6 +685,8 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
     unstaffed,
     ownerWorked,
     satisfaction,
+    managerWage,
+    budgetLimited,
     lines: lines.map((l) => ({
       ...l,
       units: Math.round(l.units * 10) / 10,
@@ -706,6 +751,13 @@ export function customerVoices(state: GameState, shop: Shop, res?: ShopDayResult
   if (maxRatio > 1.25) add('schnaeppchen', 'Zu teuer!');
   if (shop.decor === 0 && locationMixForDay(loc, state.day).geniesser >= 0.3) add('geniesser', 'Kein Platz!');
   if (r.unstaffed) add('eilig', 'Zu langsam!');
+  if (shop.type === 'shop') {
+    const tooPricey = listed.some((id) => {
+      const p = getProduct(id);
+      return npcDemandFactor(state, shop, p, shop.prices[id]) < 0.999;
+    });
+    if (tooPricey) add('schnaeppchen', 'Beim Nachbarn billiger!');
+  }
   if (voices.length === 0) {
     add('geniesser', 'Genau richtig!');
     add('eilig', 'Schnell bedient.');
@@ -717,7 +769,7 @@ export interface BrakeInfo {
   text: string;
   /** Geschätzter Gewinnverlust in € pro Tag (0, wenn unbekannt) */
   loss: number;
-  kind: 'soldout' | 'unstaffed' | 'lowDemand' | 'empty' | 'ok';
+  kind: 'soldout' | 'unstaffed' | 'lowDemand' | 'empty' | 'ok' | 'budget';
 }
 
 export function mainBrake(state: GameState, shop: Shop, res?: ShopDayResult): BrakeInfo {
@@ -726,6 +778,14 @@ export function mainBrake(state: GameState, shop: Shop, res?: ShopDayResult): Br
     return { kind: 'empty', text: 'Kein Produkt im Sortiment. Der Betrieb macht nur Verluste.', loss: 0 };
   }
   const avgMargin = r.units > 0 ? (r.revenue - r.cogs) / r.units : 0;
+  if (r.budgetLimited) {
+    const loss = round2(r.lostUnits * Math.max(0.5, avgMargin));
+    return {
+      kind: 'budget',
+      text: `Das Lagerbudget bremst: ${Math.round(r.lostUnits)} Verkäufe blieben liegen, weil die Filiale nicht mehr Ware einkaufen durfte.`,
+      loss,
+    };
+  }
   if (r.lostUnits > 0.5) {
     const loss = round2(r.lostUnits * Math.max(0.5, avgMargin));
     return {
@@ -895,6 +955,7 @@ export function openShop(state: GameState, type: ShopType, locationId: string, n
     staff: [],
     ownerWorks: true,
     openedOnDay: state.day,
+    manager: null,
   };
 
   let next: GameState = {
@@ -936,7 +997,11 @@ export function upgradeShopToLaden(state: GameState, shopId: string): GameState 
 
 export function closeShop(state: GameState, shopId: string): GameState {
   if (!state.shops.some((s) => s.id === shopId)) throw new Error('Betrieb nicht gefunden.');
-  return { ...state, shops: state.shops.filter((s) => s.id !== shopId) };
+  return {
+    ...state,
+    shops: state.shops.filter((s) => s.id !== shopId),
+    branchCards: (state.branchCards ?? []).filter((c) => c.shopId !== shopId),
+  };
 }
 
 export function moveShop(state: GameState, shopId: string, newLocationId: string): GameState {
@@ -961,7 +1026,14 @@ export function moveShop(state: GameState, shopId: string, newLocationId: string
     ...state,
     cash: round2(state.cash - cost),
     shops: state.shops.map((s) =>
-      s.id === shopId ? { ...s, locationId: newLocationId, prices, name: renamed } : s,
+      s.id === shopId
+        ? {
+            ...s,
+            locationId: newLocationId,
+            prices: s.manager ? branchPrices(s.manager.products, newLoc, s.manager.priceLevel) : prices,
+            name: renamed,
+          }
+        : s,
     ),
   };
 }
@@ -970,6 +1042,9 @@ export function setPrice(state: GameState, shopId: string, productId: string, pr
   const shop = state.shops.find((s) => s.id === shopId);
   if (!shop) throw new Error('Betrieb nicht gefunden.');
   getProduct(productId);
+  if (shop.manager) {
+    throw new Error('Die Filiale stellt ihre Preise selbst. Ändere das Preisniveau unter Geschäfte → Filialen.');
+  }
 
   const prices = { ...shop.prices };
   if (price === null) {
@@ -991,6 +1066,9 @@ export function setPrice(state: GameState, shopId: string, productId: string, pr
 export function applyPriceMultiplier(state: GameState, shopId: string, multiplier: number): GameState {
   const shop = state.shops.find((s) => s.id === shopId);
   if (!shop) throw new Error('Betrieb nicht gefunden.');
+  if (shop.manager) {
+    throw new Error('Die Filiale stellt ihre Preise selbst. Ändere das Preisniveau unter Geschäfte → Filialen.');
+  }
   if (!Number.isFinite(multiplier) || multiplier < 0.5 || multiplier > 1.5) {
     throw new Error('Der Preisregler geht von 50 % bis 150 %.');
   }
@@ -1003,7 +1081,11 @@ export function applyPriceMultiplier(state: GameState, shopId: string, multiplie
 }
 
 export function setOwnerWorks(state: GameState, shopId: string, works: boolean): GameState {
-  if (!state.shops.some((s) => s.id === shopId)) throw new Error('Betrieb nicht gefunden.');
+  const target = state.shops.find((s) => s.id === shopId);
+  if (!target) throw new Error('Betrieb nicht gefunden.');
+  if (target.manager && works) {
+    throw new Error('Die Filiale läuft selbst. Entlasse zuerst die Filialleitung, wenn du dort arbeiten willst.');
+  }
   const next = {
     ...state,
     shops: state.shops.map((s) => (s.id === shopId ? { ...s, ownerWorks: works } : s)),
@@ -1325,6 +1407,273 @@ export function deliverWeeklyProject(state: GameState, mode: 'self' | 'partner')
 }
 
 /* ------------------------------------------------------------------ */
+/* D1: Filialleitung                                                   */
+/* ------------------------------------------------------------------ */
+
+export function getBranchProfile(id: string): BranchManagerProfile {
+  const profile = BRANCH_MANAGERS.find((p) => p.id === id);
+  if (!profile) throw new Error('Unbekanntes Profil für die Filialleitung.');
+  return profile;
+}
+
+export interface BranchPatch {
+  priceLevel?: number;
+  productIds?: string[];
+  stockBudget?: number;
+}
+
+/** Preise einer Filiale: Tipp-Preis am Standort × Preisniveau. */
+export function branchPrices(products: string[], loc: Location, priceLevel: number): Record<string, number> {
+  const prices: Record<string, number> = {};
+  for (const id of products) {
+    const tip = suggestedPrice(getProduct(id), loc);
+    prices[id] = Math.max(0.05, roundTo5Cents((tip * priceLevel) / 100));
+  }
+  return prices;
+}
+
+function requireBranchShop(state: GameState, shopId: string): { shop: Shop; manager: BranchManagerState } {
+  const shop = state.shops.find((s) => s.id === shopId);
+  if (!shop) throw new Error('Betrieb nicht gefunden.');
+  if (!shop.manager) throw new Error('Dieser Betrieb hat keine Filialleitung.');
+  return { shop, manager: shop.manager };
+}
+
+/** Stellt eine Filialleitung für den zweiten oder dritten Betrieb ein. */
+export function hireBranchManager(state: GameState, shopId: string, profileId: string): GameState {
+  const shop = state.shops.find((s) => s.id === shopId);
+  if (!shop) throw new Error('Betrieb nicht gefunden.');
+  if (state.shops.length < 2) {
+    throw new Error('Eine Filialleitung braucht einen zweiten Betrieb. Ab Level 5 darfst du einen zweiten Betrieb eröffnen.');
+  }
+  if (state.shops[0].id === shop.id) {
+    throw new Error('Dein erster Betrieb bleibt deine eigene Leitung. Die Filialleitung führt den zweiten oder dritten Betrieb.');
+  }
+  if (shop.manager) throw new Error('Dieser Betrieb hat schon eine Filialleitung.');
+  const profile = getBranchProfile(profileId);
+  if (state.cash < profile.hireCost) {
+    throw new Error(`Nicht genug Geld. Die Einstellung kostet ${formatMoney(profile.hireCost)}.`);
+  }
+  const loc = getLocation(shop.locationId);
+  const listed = listedProductIds(shop).slice(0, BRANCH.maxProducts);
+  const products = listed.length > 0 ? listed : STARTER_PRODUCTS[shop.type].slice(0, BRANCH.maxProducts);
+  const manager: BranchManagerState = {
+    profileId: profile.id,
+    priceLevel: 100,
+    products,
+    stockBudget: BRANCH.defaultBudget[shop.type],
+    hiredOnDay: state.day,
+    oneDay: null,
+  };
+  return {
+    ...state,
+    cash: round2(state.cash - profile.hireCost),
+    shops: state.shops.map((s) =>
+      s.id === shopId ? { ...s, ownerWorks: false, manager, prices: branchPrices(products, loc, 100) } : s,
+    ),
+  };
+}
+
+/** Setzt die drei Leitplanken der Filiale: Preisniveau, Sortiment, Lagerbudget. */
+export function updateBranch(state: GameState, shopId: string, patch: BranchPatch): GameState {
+  const { shop, manager } = requireBranchShop(state, shopId);
+  const loc = getLocation(shop.locationId);
+  let priceLevel = manager.priceLevel;
+  if (patch.priceLevel !== undefined) {
+    const value = Number(patch.priceLevel);
+    if (!Number.isFinite(value) || value < BRANCH.priceLevelMin || value > BRANCH.priceLevelMax) {
+      throw new Error(`Das Preisniveau geht von ${BRANCH.priceLevelMin} % bis ${BRANCH.priceLevelMax} %.`);
+    }
+    priceLevel = Math.min(
+      BRANCH.priceLevelMax,
+      Math.max(BRANCH.priceLevelMin, Math.round(value / BRANCH.priceLevelStep) * BRANCH.priceLevelStep),
+    );
+  }
+  let products = manager.products;
+  if (patch.productIds !== undefined) {
+    if (!Array.isArray(patch.productIds)) throw new Error('Das Sortiment muss eine Liste sein.');
+    const unique = [...new Set(patch.productIds.map((id) => String(id)))];
+    if (unique.length < 1) throw new Error('Die Filiale braucht mindestens ein Produkt im Sortiment.');
+    if (unique.length > BRANCH.maxProducts) {
+      throw new Error(`Die Filiale führt höchstens ${BRANCH.maxProducts} Produkte.`);
+    }
+    for (const id of unique) getProduct(id);
+    products = unique;
+  }
+  let stockBudget = manager.stockBudget;
+  if (patch.stockBudget !== undefined) {
+    const value = Number(patch.stockBudget);
+    if (!Number.isFinite(value) || value < BRANCH.budgetMin || value > BRANCH.budgetMax) {
+      throw new Error(`Das Lagerbudget geht von ${formatMoney(BRANCH.budgetMin)} bis ${formatMoney(BRANCH.budgetMax)} pro Tag.`);
+    }
+    stockBudget = Math.min(
+      BRANCH.budgetMax,
+      Math.max(BRANCH.budgetMin, Math.round(value / BRANCH.budgetStep) * BRANCH.budgetStep),
+    );
+  }
+  const prices = branchPrices(products, loc, priceLevel);
+  return {
+    ...state,
+    shops: state.shops.map((s) =>
+      s.id === shopId ? { ...s, ownerWorks: false, prices, manager: { ...manager, priceLevel, products, stockBudget } } : s,
+    ),
+  };
+}
+
+/** Entlässt die Filialleitung. Offene Ausnahme-Karten der Filiale verfallen. */
+export function fireBranchManager(state: GameState, shopId: string): GameState {
+  requireBranchShop(state, shopId);
+  return {
+    ...state,
+    shops: state.shops.map((s) => (s.id === shopId ? { ...s, manager: null } : s)),
+    branchCards: (state.branchCards ?? []).filter((c) => c.shopId !== shopId),
+  };
+}
+
+function combineOneDay(
+  previous: BranchOneDayEffect | null | undefined,
+  next: BranchOneDayEffect | undefined,
+): BranchOneDayEffect | null {
+  if (!next) return previous ?? null;
+  if (!previous) return { ...next };
+  return {
+    label: `${previous.label} · ${next.label}`,
+    appealDelta: (previous.appealDelta ?? 0) + (next.appealDelta ?? 0),
+    capacityFactor: (previous.capacityFactor ?? 1) * (next.capacityFactor ?? 1),
+  };
+}
+
+/** Entscheidet eine Ausnahme-Karte: sofort bezahlen oder eine Tageswirkung hinnehmen. */
+export function resolveBranchCard(state: GameState, cardId: string, optionId: string): GameState {
+  const cards = state.branchCards ?? [];
+  const card = cards.find((c) => c.id === cardId);
+  if (!card) throw new Error('Diese Ausnahme-Karte gibt es nicht mehr.');
+  const shop = state.shops.find((s) => s.id === card.shopId);
+  if (!shop?.manager) throw new Error('Diese Filiale gibt es nicht mehr.');
+  const option = card.options.find((o) => o.id === optionId);
+  if (!option) throw new Error('Diese Auswahl gibt es nicht.');
+  let cash = state.cash;
+  if (option.cost && option.cost > 0) {
+    if (cash < option.cost) throw new Error(`Nicht genug Geld. Die Auswahl kostet ${formatMoney(option.cost)}.`);
+    cash = round2(cash - option.cost);
+  }
+  const manager = option.effect
+    ? { ...shop.manager, oneDay: combineOneDay(shop.manager.oneDay, option.effect) }
+    : shop.manager;
+  return {
+    ...state,
+    cash,
+    shops: state.shops.map((s) => (s.id === shop.id ? { ...s, manager } : s)),
+    branchCards: cards.filter((c) => c.id !== cardId),
+  };
+}
+
+function cardCost(label: string, cost: number): BranchCardOption {
+  return { id: 'pay', label: `${label} (${formatMoney(cost)})`, cost };
+}
+
+function cardWait(label: string, effect: BranchOneDayEffect): BranchCardOption {
+  return { id: 'wait', label, effect };
+}
+
+/** Baut die Ausnahme-Karten eines Tages für eine Filiale, abhängig von Tag und Betrieb. */
+function branchCardsForShop(shop: Shop, shopIndex: number, day: number, pending: number): BranchCard[] {
+  const manager = shop.manager;
+  if (!manager) return [];
+  const free = Math.max(0, BRANCH.maxOpenCards - pending);
+  if (free === 0) return [];
+  const count = Math.min(free, day % BRANCH.secondCardEvery === 0 ? 2 : 1);
+  const cards: BranchCard[] = [];
+  for (let i = 0; i < count; i++) {
+    const kind = (day + shopIndex + i) % 3;
+    const base = { id: `branch-${shop.id}-${day}-${i}`, shopId: shop.id, shopName: shop.name, createdOnDay: day };
+    if (kind === 0) {
+      const productId = manager.products[(day + i) % Math.max(1, manager.products.length)] ?? 'coffee';
+      const product = getProduct(productId);
+      const cost = roundTo5Cents(product.cost * BRANCH.deliveryUnits);
+      cards.push({
+        ...base,
+        kind: 'delivery',
+        title: 'Lieferung ausgefallen',
+        text: `Die Lieferung ${product.name} für ${shop.name} kommt nicht. Die Leitung braucht eine Entscheidung.`,
+        options: [
+          cardCost(`Ersatz kaufen für ${BRANCH.deliveryUnits} Stück`, cost),
+          cardWait('Heute ohne Ersatz öffnen', {
+            label: 'Weniger Ware: Anziehung −0,10 für den nächsten Tagesabschluss',
+            appealDelta: BRANCH.deliveryAppealPenalty,
+          }),
+        ],
+      });
+    } else if (kind === 1) {
+      cards.push({
+        ...base,
+        kind: 'sick',
+        title: 'Personal krank',
+        text: `In ${shop.name} fällt eine Kraft aus. Die Leitung fragt, ob du eine Aushilfe bezahlst.`,
+        options: [
+          cardCost('Aushilfe bezahlen', BRANCH.sickCost),
+          cardWait('Schmal besetzt öffnen', {
+            label: `Kapazität ${Math.round((BRANCH.sickCapacityFactor - 1) * 100)} % für den nächsten Tagesabschluss`,
+            capacityFactor: BRANCH.sickCapacityFactor,
+          }),
+        ],
+      });
+    } else {
+      cards.push({
+        ...base,
+        kind: 'rival',
+        title: 'Aktion der Konkurrenz',
+        text: `Ein Laden in der Nähe wirbt mit Rabatten. ${shop.name} kann mit Schildern und Rabattmarken dagegenhalten.`,
+        options: [
+          cardCost('Aktion mitmachen', BRANCH.rivalCost),
+          cardWait('Nichts tun', {
+            label: 'Kunden bleiben aus: Anziehung −0,06 für den nächsten Tagesabschluss',
+            appealDelta: BRANCH.rivalAppealPenalty,
+          }),
+        ],
+      });
+    }
+  }
+  return cards;
+}
+
+/* ------------------------------------------------------------------ */
+/* E1: Überlauf-Auftrag eines NPC-Ladens                               */
+/* ------------------------------------------------------------------ */
+
+/** Führt den Überlauf-Auftrag des Tages aus. Er kostet 1 Fokus und ist sicher. */
+export function doNpcJob(state: GameState, now: number): GameState {
+  if (state.lastNpcJob && state.lastNpcJob.day === state.day) {
+    throw new Error('Der Überlauf-Auftrag für heute ist schon erledigt.');
+  }
+  const job = npcOverflowJobForDay(state);
+  if (!job) throw new Error('Heute gibt es keinen Überlauf-Auftrag.');
+  const refreshed = refreshFocus(state, now);
+  if (refreshed.focus < 1) {
+    throw new Error('Kein Fokus übrig. Warte 30 Minuten auf den nächsten Punkt oder schließe den Tag ab.');
+  }
+  const start = refreshed.focus >= FOCUS_MAX ? now : refreshed.focusUpdatedAt;
+  const result: NpcJobResult = {
+    title: `${job.npcName}: ${job.units} × ${job.productName}`,
+    pay: job.pay,
+    xp: job.xp,
+    day: state.day,
+  };
+  let next: GameState = {
+    ...refreshed,
+    focus: refreshed.focus - 1,
+    focusUpdatedAt: start,
+    cash: round2(refreshed.cash + job.pay),
+    jobsDone: refreshed.jobsDone + 1,
+    jobsDoneToday: refreshed.jobsDoneToday + 1,
+    jobIncomeToday: round2(refreshed.jobIncomeToday + job.pay),
+    lastNpcJob: result,
+  };
+  next = addXp(next, job.xp);
+  return next;
+}
+
+/* ------------------------------------------------------------------ */
 /* Tagesziele                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -1366,7 +1715,7 @@ export function endDayWithReport(
 
   for (const shop of refreshed.shops) {
     let ownerWorked = false;
-    if (!opts.ignoreOwnerWorks && shop.ownerWorks && focus >= 1) {
+    if (!opts.ignoreOwnerWorks && !shop.manager && shop.ownerWorks && focus >= 1) {
       ownerWorked = true;
       focus -= 1;
       ownerShifts += 1;
@@ -1428,11 +1777,27 @@ export function endDayWithReport(
     statGains,
   };
 
-  // Kontaktkarten gelten für genau einen Tagesabschluss.
-  const shopsAfter = refreshed.shops.map((s) => (s.dayBoost ? { ...s, dayBoost: null } : s));
+  // Kontaktkarten und Tageswirkungen der Filialleitung gelten für genau einen Tagesabschluss.
+  const shopsAfter = refreshed.shops.map((s) => ({
+    ...s,
+    dayBoost: s.dayBoost ? null : s.dayBoost,
+    manager: s.manager ? { ...s.manager, oneDay: null } : s.manager,
+  }));
+  // D1: Jede Filiale erzeugt ein bis zwei Ausnahme-Karten (höchstens vier offen).
+  const existingCards = (refreshed.branchCards ?? []).filter((c) =>
+    shopsAfter.some((s) => s.id === c.shopId && s.manager),
+  );
+  const newCards: BranchCard[] = [];
+  refreshed.shops.forEach((shop, index) => {
+    if (!shop.manager) return;
+    const pending =
+      existingCards.filter((c) => c.shopId === shop.id).length + newCards.filter((c) => c.shopId === shop.id).length;
+    newCards.push(...branchCardsForShop(shop, index, refreshed.day, pending));
+  });
   let next: GameState = {
     ...working,
     shops: shopsAfter,
+    branchCards: [...existingCards, ...newCards],
     day: refreshed.day + 1,
     cash: report.cashAfter,
     focus,
@@ -1443,6 +1808,7 @@ export function endDayWithReport(
     dailyGoal: null,
     lastJobResult: null,
     lastWork: null,
+    lastNpcJob: null,
     history: [report, ...refreshed.history].slice(0, MAX_HISTORY),
     totalRevenue: round2(refreshed.totalRevenue + totalRevenue),
     totalProfit: round2(refreshed.totalProfit + totalProfit),

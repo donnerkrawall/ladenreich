@@ -3,7 +3,7 @@
 Ursprung: Chat „Neue Ideen für Sim Game“ (15 Ideen, Stand 16.12.2026).
 Diese Datei wurde im Repo nachgetragen und mit dem geprüften Umsetzungsstand versehen.
 
-Letzte Prüfung: 18.12.2026
+Letzte Prüfung: 19.12.2026
 
 **Status:** erledigt / teilweise / offen
 
@@ -20,12 +20,12 @@ Letzte Prüfung: 18.12.2026
 | C1 | Werkzeugkasten statt Prozentbaum | teilweise (4 Startwerkzeuge + 2 Zusatzwerkzeuge) |
 | C2 | XP fühlen, nicht farmen | erledigt (Runde 2) |
 | C3 | Meisterweg ab Stufe 4 | offen |
-| D1 | Filialleitung statt zweiter Excel-Tab | offen |
+| D1 | Filialleitung statt zweiter Excel-Tab | erledigt – 19.12.2026 (Runde 12, angepasst) |
 | D2 | Nebenbetrieb: eine kleine Rösterei | teilweise (Rösterei Runde 4, vereinfacht) |
 | D3 | Stadtpuls: eine Event-Woche, die den Laden verändert | erledigt (Runde 3) |
 | D4 | Wochenprojekt mit eigener Ware und seltene Stadtaufträge | erledigt (Runde 3, vereinfacht) |
-| E1 | NPC-Konkurrenz als Stadtleben | offen |
-| E2 | Spieler-Auftragsbörse statt freiem Markt | offen |
+| E1 | NPC-Konkurrenz als Stadtleben | erledigt – 19.12.2026 (Runde 12, angepasst) |
+| E2 | Spieler-Auftragsbörse statt freiem Markt | erledigt – 19.12.2026 (Runde 12, angepasst) |
 
 **Hinweis:** Alle A- und B-Ideen waren bereits vor dieser Prüfung im Spiel umgesetzt. Die Statuszeilen nennen die Runde und die Stellen im Code. Abweichungen von der ursprünglichen Idee stehen jeweils dabei.
 
@@ -89,12 +89,40 @@ Letzte Prüfung: 18.12.2026
 
 ## D. Fortschritt, Nebenbetriebe und Endgame
 
-- **D1 – Filialleitung statt zweiter Excel-Tab:** offen.
-- **D2 – Nebenbetrieb: eine kleine Rösterei:** teilweise. Die Rösterei ist seit Runde 4 da (Menge, Qualität, Röstung, günstigerer Kaffee, Anziehung), aber ohne Verkauf an lokale Cafés.
-- **D3 – Stadtpuls:** erledigt (Runde 3). Vier Events im Wochenrhythmus, drei Tage vorher sichtbar, verschieben Kundenmix und Kundenstrom und bringen Bonus auf Aufträge.
-- **D4 – Wochenprojekt mit eigener Ware:** erledigt (Runde 3, vereinfacht). Ein Wochenprojekt pro Woche mit eigener Ware oder Partnerkauf, Belohnung in Geld und XP.
+### D1 – Filialleitung statt zweiter Excel-Tab
+
+- **Idee:** Der zweite Betrieb läuft mit Leitplanken und Ausnahme-Karten statt Mikromanagement. Der Spieler gibt nur Preisniveau, Sortiment und Budget vor und entscheidet bei Ausnahmen.
+- **Status:** erledigt – 19.12.2026 (Runde 12, angepasst)
+- **Umgesetzt:** `BRANCH` und `BRANCH_MANAGERS` in `src/game/data.ts`; `hireBranchManager`, `updateBranch`, `fireBranchManager`, `resolveBranchCard`, `branchPrices`, `getBranchProfile` in `src/game/engine.ts`; `src/components/BranchPanel.tsx` unter Geschäfte → Filialen (Karten, Profile einstellen, Leitplanken, Prognose, Entlassen). Drei Profile: Sparsame Leitung (Miete, Unterhalt und Personallöhne −10 %, Anziehung −0,05), Verkaufstalent (Anziehung +0,08, Kosten +10 %), Organisationstalent (Kapazität +12 %, 10 % des Lagerbudgets bleiben als Reserve). Leitplanken: Preisniveau 80–120 % (Tipp-Preis mal Faktor), Sortiment bis 3 Produkte, Lagerbudget 20–400 €/Tag (begrenzt Wareneinkauf). Die Filiale braucht keinen Fokus, ist immer besetzt und führt das Sortiment selbst. Pro Tag 1–2 Ausnahme-Karten (Lieferung ausgefallen, Personal krank, Konkurrenzaktion), höchstens 4 offen je Filiale. Entscheidung: sofort bezahlen oder Tageswirkung (Anziehung/Kapazität) für den nächsten Tagesabschluss. Leitung, Karten und Effekte liegen im Spielstand; alte Stände werden ergänzt.
+- **Abweichung:** Nur der 2. und 3. Betrieb (nicht jeder weitere); drei Kartenarten mit je zwei Optionen; Einstellungsgebühr 180/220/200 € und Tageslohn 34/42/38 €; bei Filialen sind direkte Preiseingriffe gesperrt.
+
+### D2 – Nebenbetrieb: eine kleine Rösterei
+
+- **Idee:** Eine kleine Rösterei als Nebenbetrieb.
+- **Status:** teilweise. Die Rösterei ist seit Runde 4 da (Menge, Qualität, Röstung, günstigerer Kaffee, Anziehung), aber ohne Verkauf an lokale Cafés.
+
+### D3 – Stadtpuls: eine Event-Woche, die den Laden verändert
+
+- **Idee:** Stadt-Events verändern Kundenmix und Kundenstrom.
+- **Status:** erledigt (Runde 3). Vier Events im Wochenrhythmus, drei Tage vorher sichtbar, verschieben Kundenmix und Kundenstrom und bringen Bonus auf Aufträge.
+
+### D4 – Wochenprojekt mit eigener Ware und seltene Stadtaufträge
+
+- **Idee:** Ein Wochenprojekt mit eigener Ware oder Partnerkauf, Belohnung in Geld und XP.
+- **Status:** erledigt (Runde 3, vereinfacht). Ein Wochenprojekt pro Woche mit eigener Ware oder Partnerkauf, Belohnung in Geld und XP.
 
 ## E. Markt und Konkurrenz
 
-- **E1 – NPC-Konkurrenz als Stadtleben:** offen. Die Bots übernehmen im MMO teilweise diese Rolle.
-- **E2 – Spieler-Auftragsbörse statt freiem Markt:** offen. Ein Spielermarkt mit Angeboten und Käufen ist vorhanden, aber keine standardisierte Auftragsbörse.
+### E1 – NPC-Konkurrenz als Stadtleben
+
+- **Idee:** Benannte NPC-Läden mit sichtbaren Preisen und Spezialitäten, die auf Preise reagieren, einmal pro Woche eine Aktion fahren und kleine Aufträge abgeben. Die Vorlage kann der Admin einstellen.
+- **Status:** erledigt – 19.12.2026 (Runde 12, angepasst)
+- **Umgesetzt:** Standardvorlage `DEFAULT_NPCS` in `src/game/data.ts`: Bäckerei Krümel (Gebäck, 2,80 €, Wohnviertel), Café am Eck (Kaffee, 3,60 €, Campus), Hafenkiosk (Sandwich, 5,90 €, Hafen). Regeln in `src/game/npcs.ts`: Preistoleranz ±15 % in festen Läden (Nachfragefaktor bis 0,75 bei zu teuer, bis 1,06 bei günstiger), einmal pro Woche (Tage 1–3, dann rotierend) −10 % Aktion für drei Tage, nie unter Einkaufspreis; NPC-Preis muss mindestens Einkaufspreis × 1,02 sein. Sichtbar im Verkauf unter „Stadtleben: NPC-Läden“ (`ShopsPanel.tsx`) mit Preisvergleich zu eigenen Betrieben. Ab geradem Spieltag fragt ein NPC-Laden nach Überlauf-Hilfe (max. 1/Tag, 1 Fokus, sicher, 10 XP) in `JobsPanel.tsx`. Admin-Vorlage liegt in `world_state.npc_config` (Migration `003_orders_npcs.sql`), API `PUT /api/admin/npcs`, Editor im Admin-UI (`WeltPanel.tsx`: Name, Standort, Spezialität, Preis, Kurztext, Aktiv, max. 3 Läden, Standardvorlage). Neue Vorlage gilt beim nächsten Laden/Zug der Spieler und Bots.
+- **Abweichung:** NPC-Läden sind Preissignal und Auftraggeber, kein eigener Warenfluss; Kramstände sind von der Konkurrenz ausgenommen. Die Standardläden stehen bewusst nicht an den Balance-Teststandorten Markt, Altstadt, Parkwiese und Einkaufsmeile. Eine Wochenaktion nur für den ersten aktiven Laden, rotierend alle 7 Tage ab Tag 1.
+
+### E2 – Spieler-Auftragsbörse statt freiem Markt
+
+- **Idee:** Standardisierte Gesuche: Spieler stellen feste Aufträge ein, andere liefern aus ihrem Handelslager. Lohn im Treuhand, kleine Gebühr, NPC-Aufträge als Ersatz, wenn die Börse leer ist.
+- **Status:** erledigt – 19.12.2026 (Runde 12, angepasst)
+- **Umgesetzt:** Migration `003_orders_npcs.sql` (`order_board`, `order_deliveries`), Regeln in `src/game/orders.ts`, Zahlen in `src/game/data.ts` (`ORDER_RULES`, `ORDER_TEMPLATES`, `NPC_ORDER_TEMPLATES`), `OrderService` in `server/marketService.ts`, Routen `GET /api/orders`, `POST /api/orders {templateId}`, `POST /api/orders/:id/deliver`, UI `src/components/OrderBoardPanel.tsx` unter Markt → Auftragsbörse. Drei feste Vorlagen: 20 Kaffee für 76 €, 20 Gebäck für 56 €, 15 Sandwiches für 84 €. 5 % Einstellgebühr (Geldsenke), Lohn sofort in Treuhand, keine Gebühr auf den Lohn. Pro Tag 1 eigener Auftrag und höchstens 2 Annahmen. Frist bis Ende des nächsten Welt-Tags; läuft der Auftrag ab, kommt der Lohn zurück, die Gebühr bleibt. Gelieferte Ware geht an den Einsteller ins Handelslager. Ist kein Spieler-Auftrag offen, zeigen zwei NPC-Aufträge pro Welt-Tag, was die Stadt braucht.
+- **Abweichung:** Nur feste Vorlagen statt freier Menge und freien Preises (Lohn im Band ±15 % um den Referenzpreis wäre möglich, die UI bietet nur die drei Vorlagen). Frist in Welt-Tagen statt „bis morgen Abend“. NPC-Aufträge werden aus dem Welt-Tag erzeugt und nicht dauerhaft gespeichert. Der Weltmarkt mit Angeboten bleibt daneben bestehen.

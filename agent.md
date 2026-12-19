@@ -2,7 +2,7 @@
 
 ## Projekt
 
-Ladenreich ist ein Browser-MMO-Wirtschaftsspiel: React 19, TypeScript 7, Vite 8, Vitest 5 im Browser; Node-Server (ohne Framework, `tsx`) mit PostgreSQL-Datenbank (lokal PGlite als WASM, gehostet `pg`/Supabase). Version 0.6 (Runde 10: Navigation mit 5 Haupt-Tabs, Unter-Tabs, Header-Menü und Kacheln; davor Runde 9: Zentrale, Fähigkeiten, Appartement; MMO-Umbau, Anmeldung, Admin-Login).
+Ladenreich ist ein Browser-MMO-Wirtschaftsspiel: React 19, TypeScript 7, Vite 8, Vitest 5 im Browser; Node-Server (ohne Framework, `tsx`) mit PostgreSQL-Datenbank (lokal PGlite als WASM, gehostet `pg`/Supabase). Version 0.7 (Runde 12: Filialleitung D1, NPC-Stadtleben E1 mit Admin-Vorlage, Spieler-Auftragsbörse E2; davor Runde 11: IDEEN.md, Runde 10: Navigation mit 5 Haupt-Tabs, Runde 9: Zentrale, Fähigkeiten, Appartement; MMO-Umbau, Anmeldung, Admin-Login).
 
 ## Architektur in einem Satz
 
@@ -10,10 +10,10 @@ Der Browser (`src/App.tsx`, `src/components/*`, `src/api.ts`) zeigt nur an und s
 
 ## Regeln
 
-- **Spiellogik bleibt rein in `src/game/`** (engine.ts, actions.ts, market.ts). Kein React, kein SQL, kein Node-spezifischer Code dort.
+- **Spiellogik bleibt rein in `src/game/`** (engine.ts, actions.ts, market.ts, npcs.ts, orders.ts, save.ts). Kein React, kein SQL, kein Node-spezifischer Code dort.
 - **Kein SQL außerhalb von `server/db/`** (repos.ts, db.ts, migrate.ts) und `server/marketService.ts` (Transaktionen). Keine Spiellogik in Repositories.
 - **Neue Spieleraktion:** Typ in `PlayerAction` (`src/game/actions.ts`) + Fall in `applyPlayerAction` + Aufrufstelle im Baustein über `act({type: ...})`. Keine lokale Zustandsänderung im Browser.
-- **Neue DB-Felder/Tabellen:** neue Migration `server/db/migrations/002_...sql` (nie 001 ändern), dazu Passendes in `repos.ts`. Standardwerte für alte Spielstände in `normalizeState` (`src/game/save.ts`).
+- **Neue DB-Felder/Tabellen:** neue Migration `server/db/migrations/003_...sql` (nächste freie Nummer, nie ältere ändern), dazu Passendes in `repos.ts`. Standardwerte für alte Spielstände in `normalizeState` (`src/game/save.ts`).
 - **Alle Spielzahlen in `src/game/data.ts`** und Marktregeln in `MARKET` (`src/game/market.ts`).
 - **Fehler auf Deutsch werfen**, der Server gibt `{error: message}` zurück, der Client zeigt sie als Toast.
 - **Datenbankwechsel:** nur `DATABASE_URL` setzen. SQL muss auf PGlite und Postgres laufen (Standard-SQL, `$1`-Parameter, JSONB mit `::jsonb`, keine Extensions).
@@ -57,15 +57,16 @@ Workflows:
 
 ## Stand
 
-- `server/app.ts` Routen: `/api/health`, `/api/players`, `/api/auth/login`, `/api/session`, `/api/player/{action,password,export,import,reset}`, `/api/world`, `/api/market/listings[/:id[/buy]]`, `/api/admin/{login,bots,bots/:id,bots/:id/action,tick,advance}`.
+- `server/app.ts` Routen: `/api/health`, `/api/players`, `/api/auth/login`, `/api/session`, `/api/player/{action,password,export,import,reset}`, `/api/world`, `/api/market/listings[/:id[/buy]]`, `/api/orders[/:id/deliver]`, `/api/admin/{login,npcs,bots,bots/:id,bots/:id/action,tick,advance}`.
 - `server/auth.ts`: Passwort-Hash (scrypt + Salt), Prüfung, Regel 4–100 Zeichen. `players.password_hash` aus Migration `002_player_password.sql`.
 - `server/bots.ts`: `BOT_SEEDS` (5 Profile), `seedBots`, `tickBots`, `runAdminBotAction`, `setBotCash`; Produktion/Angebot einmal pro Spieltag, Käufe max. 3 je Tick, je Produkt einmal.
-- `server/marketService.ts`: `createListing`, `cancelListing`, `buyListing` (Transaktion, `for update`, Komplettverkauf → `listing_id = null`).
-- `src/game/actions.ts`: 28 `PlayerAction`-Typen (neu: `workInCompany`, `hireApartmentStaff`, `fireApartmentStaff`, `upgradeApartment`), `applyPlayerAction(state, action, now, rng)`.
+- `server/marketService.ts`: `createListing`, `cancelListing`, `buyListing` (Transaktion, `for update`, Komplettverkauf → `listing_id = null`); `OrderService` (`getBoard`, `postOrder`, `deliverOrder`, `expireOverdue`) für die Auftragsbörse.
+- `src/game/actions.ts`: `PlayerAction`-Typen (neu in Runde 12: `hireBranchManager`, `updateBranch`, `fireBranchManager`, `resolveBranchCard`, `doNpcJob`), `applyPlayerAction(state, action, now, rng)`.
+- Runde 12: `src/game/types.ts` um `NpcCompetitor`, `BranchManagerProfile`, `BranchManagerState`, `BranchCard`, `NpcOverflowJob`, `OrderTemplate`, `BoardOrder`, `OrderBoardView`; `src/game/data.ts` um `BRANCH`, `BRANCH_MANAGERS`, `DEFAULT_NPCS`, `NPC_RULES`, `ORDER_RULES`, `ORDER_TEMPLATES`, `NPC_ORDER_TEMPLATES`; `src/game/npcs.ts` (NPC-Regeln, `parseNpcConfig`, `npcEffectivePrice`, `npcDemandFactor`, `npcOverflowJobForDay`); `src/game/orders.ts` (`orderFee`, `orderPostCost`, `validateOrderReward`, `npcOrdersForDay`, `buildOrderBoardView`); `src/game/engine.ts` um Filialleitung, NPC-Nachfrage, Überlauf-Auftrag; `src/game/save.ts` ergänzt `npcs`, `branchCards`, `manager`. Migration `003_orders_npcs.sql` (`order_board`, `order_deliveries`, `world_state.npc_config`). UI: `src/components/BranchPanel.tsx`, `src/components/OrderBoardPanel.tsx`, NPC-Anzeige in `ShopsPanel.tsx`, Überlauf-Auftrag in `JobsPanel.tsx`, NPC-Editor in `WeltPanel.tsx`.
 - `src/game/market.ts`: `MARKET`-Regeln, `marketTargetPrice`, `botBuyLimit`, `validateListingInput`, `normalizeStock`, `normalizeBehavior`.
 - `src/components/WeltPanel.tsx`: Spielerliste, Markt, Lager, Verkaufen, Geschäfte, Admin-Panel.
 - Runde 9: `src/game/types.ts` um `PlayerStats`, `StatTraining`, `ApartmentState`, `CompanyWorkResult`, `lastWork`, `companyShifts`; `src/game/data.ts` um `STAT_DEFS`, `STAT_STEP = 6`, `STAT_MAX = 10`, `COMPANY_WORK`, `APARTMENT`, `APARTMENT_STAFF_TIERS`; `src/game/engine.ts` um `trainStat`, `workInCompany`, `hireApartmentStaff`, `fireApartmentStaff`, `upgradeApartment`, `apartmentSlots`, `apartmentUpgradeCost`; Stat-Wirkung in `simulateShopDay`/`shopCapacity`/`shopAppeal`/`decorUpgradeCost`/`upgradeCostFor`; `endDayWithReport` zieht Appartement-Löhne ab und trainiert Personal. Alte Spielstände werden in `src/game/save.ts` ergänzt.
-- `src/navigation.ts`: `NAV` (Zentrale, Geschäfte, Personal, Freelancer, Markt), `MainTab`, `SubTab`, `Tab`, `targetFor`, `navMain`, `defaultSub`.
+- `src/navigation.ts`: `NAV` (Zentrale, Geschäfte mit Filialen, Personal, Freelancer, Markt mit Auftragsbörse), `MainTab`, `SubTab`, `Tab`, `targetFor`, `navMain`, `defaultSub`.
 - `src/components/Dashboard.tsx`: Seiten `HomeStart` (Kacheln), `HqOverview`, `StreetPage`, `WarehousePage`, `ApartmentStaffPage`, `ApartmentsPage`, `CompanyWorkPage`; `ShopsPanel` mit `section` (Verkauf/Produktion), `WeltPanel` mit `section` (Weltmarkt/Spieler/Admin); `SkillsPanel` zeigt Fähigkeiten.
-- Tests: 122 (Engine 50, Balance 14, Runde 3 13, Runde 4 5, Runde 5 6, Runde 9 `home.test.ts` 15, Server 9, App 10).
-- Offen: E-Mail-Reset und Rate-Limit, Bot-Feinschliff (Kassenreserve, Rösterei), Markt-Ware in Betrieben, Werkzeuge/Meisterwege, D1, E1, Lieferketten.
+- Tests: 140 (Engine 50, Balance 14, Runde 3 13, Runde 4 5, Runde 5 6, Runde 9 `home.test.ts` 15, Runde 12 14, Server 12, App 11).
+- Offen: E-Mail-Reset und Rate-Limit, Bot-Feinschliff (Kassenreserve, Rösterei, Filialleitung/Auftragsbörse für Bots), Markt-Ware in Betrieben, Werkzeuge/Meisterwege, C3, Lieferketten.

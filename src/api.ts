@@ -1,6 +1,6 @@
 import type { PlayerAction } from './game/actions';
 import type { BotBehavior, MarketListing, MarketStock, MarketTrade } from './game/market';
-import type { DayReport, GameState } from './game/types';
+import type { DayReport, GameState, NpcCompetitor, OrderBoardView } from './game/types';
 
 /** Browser-Anbindung an den Ladenreich-Server. Der Browser rechnet nichts, er zeigt nur an und schickt Aktionen. */
 
@@ -45,6 +45,8 @@ export interface WorldSnapshot {
   dbDialect: string;
   players: WorldPlayer[];
   bots: WorldBot[];
+  /** E1: aktuelle NPC-Vorlage der Welt. */
+  npcs: NpcCompetitor[];
   listings: MarketListing[];
   trades: MarketTrade[];
   actionLog: WorldLogEntry[];
@@ -223,4 +225,36 @@ export async function adminTick(adminKey: string): Promise<WorldBundle & { activ
 
 export async function adminAdvance(adminKey: string, days: number): Promise<WorldBundle & { days: number }> {
   return request<WorldBundle & { days: number }>('/api/admin/advance', { adminKey, method: 'POST', body: { days } });
+}
+
+/** E1: NPC-Vorlage (Stadtleben) über das Admin-UI speichern. */
+export async function adminSaveNpcs(adminKey: string, npcs: NpcCompetitor[]): Promise<WorldBundle> {
+  return request<WorldBundle>('/api/admin/npcs', { adminKey, method: 'PUT', body: { npcs } });
+}
+
+/** E2: Spieler-Auftragsbörse. */
+export interface OrderResult {
+  state: GameState;
+  stock: MarketStock;
+  board: OrderBoardView;
+  delivered?: {
+    orderId: string;
+    creatorName: string;
+    isNpc: boolean;
+    productId: string;
+    quantity: number;
+    reward: number;
+  };
+}
+
+export async function fetchOrderBoard(session: Session): Promise<{ board: OrderBoardView }> {
+  return request<{ board: OrderBoardView }>('/api/orders', { session });
+}
+
+export async function postOrder(session: Session, templateId: string): Promise<OrderResult> {
+  return request<OrderResult>('/api/orders', { session, method: 'POST', body: { templateId } });
+}
+
+export async function deliverOrder(session: Session, orderId: string): Promise<OrderResult> {
+  return request<OrderResult>(`/api/orders/${encodeURIComponent(orderId)}/deliver`, { session, method: 'POST', body: {} });
 }

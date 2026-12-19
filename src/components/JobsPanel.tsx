@@ -5,6 +5,7 @@ import {
   formatMoney,
   jobBoardForDay,
 } from '../game/engine';
+import { npcOverflowJobForDay } from '../game/npcs';
 import type { GameState, JobType } from '../game/types';
 import type { Act } from '../game/actions';
 import type { Tab } from '../App';
@@ -26,6 +27,9 @@ export function JobsPanel({ state, act, onGo, now }: Props) {
   const last = state.lastJobResult;
   const noFocus = state.focus < 1;
   const pulse = cityPulseForDay(state.day);
+  const hasFixedShop = state.shops.some((s) => s.type === 'shop');
+  const overflowDone = state.lastNpcJob?.day === state.day;
+  const overflow = overflowDone ? null : npcOverflowJobForDay(state);
 
   return (
     <div className="stack">
@@ -103,6 +107,48 @@ export function JobsPanel({ state, act, onGo, now }: Props) {
           </div>
         )}
       </section>
+
+      {hasFixedShop && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Überlauf-Aufträge der Stadt</h2>
+            <span className="muted small">NPC-Läden geben ab, was sie selbst nicht schaffen</span>
+          </div>
+          <p className="muted small">
+            Sobald du einen festen Laden hast, fragen NPC-Läden an geraden Tagen nach Hilfe. Höchstens ein Auftrag pro Tag,
+            sicher, kostet 1 Fokus.
+          </p>
+          {overflowDone && state.lastNpcJob && (
+            <div className="job-result" role="status">
+              <strong>{state.lastNpcJob.title}:</strong> erledigt. +{formatMoney(state.lastNpcJob.pay)}, +{state.lastNpcJob.xp} XP
+            </div>
+          )}
+          {overflow ? (
+            <article className="job-card">
+              <div className="job-branch">Überlauf-Auftrag</div>
+              <h3>{overflow.npcName}: {overflow.units} × {overflow.productName}</h3>
+              <p className="muted small">
+                Der Laden hat mehr Nachfrage als eigene Kapazität und gibt den Überlauf ab.
+              </p>
+              <div className="actions">
+                <button
+                  className="btn btn-secondary btn-mini"
+                  disabled={noFocus}
+                  onClick={() => act({ type: 'doNpcJob' })}
+                >
+                  Annehmen (+{formatMoney(overflow.pay)}, +{overflow.xp} XP)
+                </button>
+              </div>
+            </article>
+          ) : (
+            <p className="muted small">
+              {overflowDone
+                ? 'Der Überlauf-Auftrag für heute ist erledigt. Morgen geht es weiter.'
+                : 'Heute kein Überlauf-Auftrag. An geraden Tagen fragen NPC-Läden nach Hilfe.'}
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="panel">
         <h2>So funktioniert Fokus</h2>

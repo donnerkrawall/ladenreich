@@ -180,6 +180,149 @@ export interface RoasteryState {
   roast: RoasteryRoast;
 }
 
+/** E1: Benannter NPC-Laden mit sichtbarem Preis und Spezialität. */
+export interface NpcCompetitor {
+  id: string;
+  name: string;
+  locationId: string;
+  /** Produkt, das der NPC vor allem verkauft */
+  productId: string;
+  /** Normalpreis der Spezialität in € pro Stück */
+  price: number;
+  /** Kurztext zur Spezialität */
+  specialty: string;
+  enabled: boolean;
+}
+
+/** D1: Drei Profile für die Filialleitung, jedes mit sichtbarer Stärke und Schwäche. */
+export type BranchManagerId = 'sparsam' | 'verkaeufer' | 'organisator';
+
+export interface BranchManagerProfile {
+  id: BranchManagerId;
+  name: string;
+  strength: string;
+  weakness: string;
+  hireCost: number;
+  /** Lohn pro Tag in € */
+  wage: number;
+  /** Faktor auf Miete, Unterhalt und Personallöhne der Filiale */
+  costFactor: number;
+  /** Zuschlag auf die Anziehung */
+  appealBonus: number;
+  /** Zuschlag auf die Kapazität */
+  capacityBonus: number;
+  /** Faktor auf das Lagerbudget */
+  budgetFactor: number;
+}
+
+/** Wirkung einer Ausnahme-Karte für genau einen Tagesabschluss. */
+export interface BranchOneDayEffect {
+  label: string;
+  appealDelta?: number;
+  capacityFactor?: number;
+}
+
+/** D1: Filialleitung eines Betriebs mit den drei Leitplanken. */
+export interface BranchManagerState {
+  profileId: BranchManagerId;
+  /** Preisniveau in Prozent (80 bis 120) auf die Tipp-Preise */
+  priceLevel: number;
+  /** Sortiment der Filiale: bis zu drei Produkt-IDs */
+  products: string[];
+  /** Lagerbudget in € pro Tag */
+  stockBudget: number;
+  hiredOnDay: number;
+  /** Wirkung einer Ausnahme-Karte für den nächsten Tagesabschluss */
+  oneDay: BranchOneDayEffect | null;
+}
+
+export interface BranchCardOption {
+  id: string;
+  label: string;
+  /** Sofort fällige Kosten in € */
+  cost?: number;
+  /** Wirkung für den nächsten Tagesabschluss */
+  effect?: BranchOneDayEffect;
+}
+
+/** D1: Ausnahme-Karte, über die nur der Spieler entscheidet. */
+export interface BranchCard {
+  id: string;
+  shopId: string;
+  shopName: string;
+  kind: 'delivery' | 'sick' | 'rival';
+  title: string;
+  text: string;
+  options: BranchCardOption[];
+  createdOnDay: number;
+}
+
+/** E1: Kleiner Überlauf-Auftrag eines NPC-Ladens. */
+export interface NpcOverflowJob {
+  npcId: string;
+  npcName: string;
+  productId: string;
+  productName: string;
+  units: number;
+  pay: number;
+  xp: number;
+}
+
+export interface NpcJobResult {
+  title: string;
+  pay: number;
+  xp: number;
+  day: number;
+}
+
+/** E2: Feste Vorlage für die Spieler-Auftragsbörse. */
+export interface OrderTemplate {
+  id: string;
+  productId: string;
+  quantity: number;
+  reward: number;
+}
+
+/** E2: NPC-Ersatzauftrag, wenn die Börse leer ist. */
+export interface NpcOrderTemplate {
+  id: string;
+  buyerName: string;
+  productId: string;
+  quantity: number;
+  reward: number;
+}
+
+/** E2: Auftrag, wie er auf der Börse angezeigt wird. */
+export interface BoardOrder {
+  id: string;
+  creatorName: string;
+  isNpc: boolean;
+  isOwn: boolean;
+  productId: string;
+  quantity: number;
+  reward: number;
+  dueWorldDay: number;
+}
+
+export interface OrderDeliveryView {
+  id: string;
+  creatorName: string;
+  productId: string;
+  quantity: number;
+  reward: number;
+  worldDay: number;
+}
+
+export interface OrderBoardView {
+  worldDay: number;
+  /** Offene Spieler-Aufträge; ist die Börse leer, stehen hier NPC-Aufträge. */
+  orders: BoardOrder[];
+  npcFallback: boolean;
+  postedToday: number;
+  takenToday: number;
+  deliveries: OrderDeliveryView[];
+}
+
 export interface Shop {
   id: string;
   name: string;
@@ -193,6 +336,8 @@ export interface Shop {
   staff: Staff[];
   ownerWorks: boolean;
   openedOnDay: number;
+  /** D1: Filialleitung; null oder fehlend = keine Leitung */
+  manager?: BranchManagerState | null;
 }
 
 export interface ProductLineResult {
@@ -225,6 +370,10 @@ export interface ShopDayResult {
   /** Zufriedenheit 0 bis 100 */
   satisfaction: number;
   lines: ProductLineResult[];
+  /** D1: Lohn der Filialleitung (0 oder fehlend = keine Leitung) */
+  managerWage?: number;
+  /** D1: Das Lagerbudget hat den Verkauf begrenzt */
+  budgetLimited?: boolean;
 }
 
 export interface CustomerVoice {
@@ -320,4 +469,10 @@ export interface GameState {
   companyShifts: number;
   /** Ergebnis der letzten eigenen Firmenarbeit */
   lastWork: CompanyWorkResult | null;
+  /** E1: NPC-Vorlage der Welt (vom Server aus der Welt-Konfiguration gesetzt) */
+  npcs?: NpcCompetitor[];
+  /** D1: Offene Ausnahme-Karten der Filialleitungen */
+  branchCards?: BranchCard[];
+  /** E1: Ergebnis des letzten Überlauf-Auftrags */
+  lastNpcJob?: NpcJobResult | null;
 }

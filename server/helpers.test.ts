@@ -6,7 +6,7 @@ import { openPgliteDb, type Db } from './db/db';
 import { migrate } from './db/migrate';
 import { createApp, DEFAULT_ADMIN_KEY, listen, requireAdminCredentials, type App } from './app';
 import { repos } from './db/repos';
-import { getProduct } from '../src/game/engine';
+import { createInitialState, getProduct, openShop } from '../src/game/engine';
 
 const ADMIN = { 'x-admin-key': DEFAULT_ADMIN_KEY, 'content-type': 'application/json' };
 const TEST_ADMIN = { adminUser: 'admin', adminPassword: 'test-admin-pass' };
@@ -497,6 +497,212 @@ describe('MMO-Server mit echter Datenbank (PGlite/Postgres)', () => {
       body: { action: 'explode' },
     });
     expect(bad.status).toBe(400);
+  });
+
+  it('Filialleitung (D1): zweiter Betrieb läuft mit Leitplanken und Ausnahme-Karten über HTTP', async () => {
+    const player = await createPlayer(srv.base, 'Filialchef');
+    let st = { ...createInitialState(clock, 'Filialchef'), xp: 200, cash: 5000 };
+    st = openShop(st, 'cart', 'markt');
+    st = openShop(st, 'shop', 'altstadt');
+    await repos(db).players.saveState(player.id, st);
+    const [first, second] = st.shops;
+
+    // Filialleitung nur für den zweiten Betrieb.
+    const wrong = await act(srv.base, player.auth, { type: 'hireBranchManager', shopId: first.id, profileId: 'sparsam' });
+    expect(wrong.status).toBe(400);
+    expect(wrong.data.error).toMatch(/eigene Leitung/);
+    const hired = await act(srv.base, player.auth, { type: 'hireBranchManager', shopId: second.id, profileId: 'verkaeufer' });
+    expect(hired.status).toBe(200);
+    expect(hired.data.state.shops[1].manager.profileId).toBe('verkaeufer');
+    expect(hired.data.state.shops[1].ownerWorks).toBe(false);
+
+    // Leitplanken ändern; direkte Preiseingriffe sind gesperrt.
+    const updated = await act(srv.base, player.auth, {
+      type: 'updateBranch',
+      shopId: second.id,
+      priceLevel: 110,
+      productIds: ['coffee', 'pastry'],
+      stockBudget: 90,
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.data.state.shops[1].manager.priceLevel).toBe(110);
+    expect(updated.data.state.shops[1].manager.stockBudget).toBe(90);
+    expect(Object.keys(updated.data.state.shops[1].prices).sort()).toEqual(['coffee', 'pastry']);
+    const manual = await act(srv.base, player.auth, { type: 'setPrice', shopId: second.id, productId: 'coffee', price: 3 });
+    expect(manual.status).toBe(400);
+    expect(manual.data.error).toMatch(/stellt ihre Preise selbst/);
+
+    // Tag abschließen: nur der eigene Betrieb kostet Fokus, die Filiale erzeugt eine Karte.
+    const day = await act(srv.base, player.auth, { type: 'endDay' });
+    expect(day.status).toBe(200);
+    expect(day.data.report.ownerShifts).toBe(1);
+    expect(day.data.state.focus).toBe(3);
+    const cards = day.data.state.branchCards;
+    expect(cards).toHaveLength(1);
+    expect(cards[0].shopId).toBe(second.id);
+    const card = cards[0];
+    expect(card.options).toHaveLength(2);
+
+    // Karte bezahlen: Geld weg, Karte erledigt.
+    const pay = card.options.find((o: any) => typeof o.cost === 'number');
+    expect(pay).toBeDefined();
+    const cashBefore = day.data.state.cash;
+    const resolved = await act(srv.base, player.auth, { type: 'resolveBranchCard', cardId: card.id, optionId: pay.id });
+    expect(resolved.status).toBe(200);
+    expect(resolved.data.state.cash).toBeCloseTo(cashBefore - pay.cost, 2);
+    expect(resolved.data.state.branchCards.some((c: any) => c.id === card.id)).toBe(false);
+
+    // Karte wirken lassen: Tageswirkung gilt bis zum nächsten Tagesabschluss.
+    const day2 = await act(srv.base, player.auth, { type: 'endDay' });
+    expect(day2.status).toBe(200);
+    const card2 = day2.data.state.branchCards[0];
+    const wait = card2.options.find((o: any) => o.effect);
+    expect(wait).toBeDefined();
+    const waited = await act(srv.base, player.auth, { type: 'resolveBranchCard', cardId: card2.id, optionId: wait.id });
+    expect(waited.status).toBe(200);
+    expect(waited.data.state.shops[1].manager.oneDay).not.toBeNull();
+    const day3 = await act(srv.base, player.auth, { type: 'endDay' });
+    expect(day3.status).toBe(200);
+    expect(day3.data.state.shops[1].manager.oneDay).toBeNull();
+
+    // Entlassen: danach führt der Spieler wieder selbst.
+    const fired = await act(srv.base, player.auth, { type: 'fireBranchManager', shopId: second.id });
+    expect(fired.status).toBe(200);
+    expect(fired.data.state.shops[1].manager).toBeNull();
+    expect(fired.data.state.branchCards).toHaveLength(0);
+    // Die Leitung bleibt nach einem Server-Neustart erhalten, wenn sie besteht.
+    const again = await act(srv.base, player.auth, { type: 'hireBranchManager', shopId: second.id, profileId: 'organisator' });
+    expect(again.status).toBe(200);
+    const stored = (await repos(db).players.findById(player.id))!;
+    expect(stored.state.shops[1].manager?.profileId).toBe('organisator');
+  });
+
+  it('Admin stellt die NPC-Vorlage ein; Spieler laden sie beim nächsten Zug', async () => {
+    const player = await createPlayer(srv.base, 'Stadtkind');
+    // Standardvorlage: 3 NPCs im Welt-Snapshot.
+    const world0 = (await call<any>(srv.base, '/api/world')).data.world;
+    expect(world0.npcs).toHaveLength(3);
+    expect(world0.npcs[0].name).toBe('Bäckerei Krümel');
+
+    // Ohne Admin-Schlüssel kein Speichern.
+    const forbidden = await call<any>(srv.base, '/api/admin/npcs', { method: 'PUT', body: { npcs: [] } });
+    expect(forbidden.status).toBe(403);
+
+    // Preis unter Selbstkosten wird mit deutschem Fehler abgelehnt.
+    const cheap = await call<any>(srv.base, '/api/admin/npcs', {
+      method: 'PUT',
+      headers: ADMIN,
+      body: {
+        npcs: [{ id: 'test-laden', name: 'Testladen', locationId: 'parkwiese', productId: 'coffee', price: 0.5, specialty: 'Billig', enabled: true }],
+      },
+    });
+    expect(cheap.status).toBe(400);
+    expect(cheap.data.error).toMatch(/mindestens/);
+
+    // Gültige Vorlage mit zwei Läden speichern.
+    const template = [
+      { id: 'test-laden', name: 'Testladen', locationId: 'parkwiese', productId: 'coffee', price: 3.9, specialty: 'Kaffee am Park', enabled: true },
+      { id: 'zweiter-laden', name: 'Zweiter Laden', locationId: 'wohnviertel', productId: 'sandwich', price: 6.2, specialty: 'Snacks', enabled: false },
+    ];
+    const saved = await call<any>(srv.base, '/api/admin/npcs', { method: 'PUT', headers: ADMIN, body: { npcs: template } });
+    expect(saved.status).toBe(200);
+    expect(saved.data.world.npcs).toHaveLength(2);
+    expect(saved.data.world.npcs[0].name).toBe('Testladen');
+
+    // Der nächste Zug des Spielers übernimmt die neue Vorlage.
+    const job = await act(srv.base, player.auth, { type: 'doJob', jobId: 'sales', mode: 'safe' });
+    expect(job.status).toBe(200);
+    expect(job.data.state.npcs).toHaveLength(2);
+    expect(job.data.state.npcs[0].name).toBe('Testladen');
+    expect(job.data.state.npcs[1].enabled).toBe(false);
+    const world1 = (await call<any>(srv.base, '/api/world')).data.world;
+    expect(world1.npcs.map((n: any) => n.id)).toEqual(['test-laden', 'zweiter-laden']);
+  });
+
+  it('Auftragsbörse (E2): einstellen mit Gebühr, liefern, Tageslimit, NPC-Ersatz und Ablauf mit Rückzahlung', async () => {
+    const p1 = await createPlayer(srv.base, 'Bäckerin');
+    const p2 = await createPlayer(srv.base, 'Lieferant');
+    const rec1 = (await repos(db).players.findById(p1.id))!;
+    await repos(db).players.saveState(p1.id, { ...rec1.state, cash: 1000 });
+
+    // Leere Börse: NPC-Aufträge springen ein.
+    const initial = await call<any>(srv.base, '/api/orders', { headers: p1.auth });
+    expect(initial.status).toBe(200);
+    expect(initial.data.board.npcFallback).toBe(true);
+    expect(initial.data.board.orders.length).toBeGreaterThan(0);
+    expect(initial.data.board.orders.every((o: any) => o.isNpc)).toBe(true);
+
+    // Fester Auftrag: 15 Sandwiches für 84 € Lohn + 5 % Gebühr (4,20 €).
+    const posted = await call<any>(srv.base, '/api/orders', { method: 'POST', headers: p1.auth, body: { templateId: 'sandwich-15' } });
+    expect(posted.status).toBe(201);
+    expect(posted.data.state.cash).toBeCloseTo(1000 - 88.2, 2);
+    expect(posted.data.board.npcFallback).toBe(false);
+    expect(posted.data.board.orders).toHaveLength(1);
+    const orderId = posted.data.board.orders[0].id;
+    expect(posted.data.board.orders[0].isOwn).toBe(true);
+    expect(posted.data.board.orders[0].isNpc).toBe(false);
+
+    // Zweiter eigener Auftrag am selben Tag wird abgelehnt.
+    const again = await call<any>(srv.base, '/api/orders', { method: 'POST', headers: p1.auth, body: { templateId: 'kaffee-20' } });
+    expect(again.status).toBe(400);
+    expect(again.data.error).toMatch(/einen eigenen Auftrag/);
+    // Unbekannte Vorlage und Freitext werden abgelehnt.
+    const unknown = await call<any>(srv.base, '/api/orders', { method: 'POST', headers: p1.auth, body: { templateId: 'gratis' } });
+    expect(unknown.status).toBe(400);
+    expect(unknown.data.error).toMatch(/Auftrag gibt es nicht/);
+
+    // Eigener Auftrag kann nicht selbst angenommen werden.
+    const self = await call<any>(srv.base, `/api/orders/${encodeURIComponent(orderId)}/deliver`, { method: 'POST', headers: p1.auth, body: {} });
+    expect(self.status).toBe(400);
+    expect(self.data.error).toMatch(/eigenen Auftrag/);
+
+    // Ohne Ware im Handelslager keine Lieferung.
+    const empty = await call<any>(srv.base, `/api/orders/${encodeURIComponent(orderId)}/deliver`, { method: 'POST', headers: p2.auth, body: {} });
+    expect(empty.status).toBe(400);
+
+    // p2 liefert aus dem Handelslager und bekommt den vollen Lohn (keine Gebühr auf den Lohn).
+    await repos(db).players.saveStock(p2.id, { sandwich: 40 });
+    const delivered = await call<any>(srv.base, `/api/orders/${encodeURIComponent(orderId)}/deliver`, { method: 'POST', headers: p2.auth, body: {} });
+    expect(delivered.status).toBe(200);
+    expect(delivered.data.delivered.reward).toBe(84);
+    expect(delivered.data.state.cash).toBeCloseTo(384, 2);
+    expect(delivered.data.stock.sandwich).toBe(25);
+    // Börse wieder leer → NPC-Aufträge übernehmen die Anzeige.
+    expect(delivered.data.board.npcFallback).toBe(true);
+    // Die gelieferte Ware landet im Handelslager des Einstellers.
+    const p1stock = (await call<any>(srv.base, '/api/world', { headers: p1.auth })).data.stock;
+    expect(p1stock.sandwich).toBe(15);
+    const p1rec = (await repos(db).players.findById(p1.id))!;
+    expect(p1rec.state.cash).toBeCloseTo(1000 - 88.2, 2);
+
+    // p2 hat heute schon einmal geliefert (den Spieler-Auftrag) und darf nur noch einen NPC-Auftrag annehmen.
+    await repos(db).players.saveStock(p2.id, { sandwich: 40, coffee: 40, pastry: 40 });
+    const board2 = await call<any>(srv.base, '/api/orders', { headers: p2.auth });
+    expect(board2.data.board.npcFallback).toBe(true);
+    expect(board2.data.board.takenToday).toBe(1);
+    const npcOrders = board2.data.board.orders;
+    expect(npcOrders).toHaveLength(2);
+    const npc1 = await call<any>(srv.base, `/api/orders/${encodeURIComponent(npcOrders[0].id)}/deliver`, { method: 'POST', headers: p2.auth, body: {} });
+    expect(npc1.status).toBe(200);
+    expect(npc1.data.delivered.isNpc).toBe(true);
+    const npc2 = await call<any>(srv.base, `/api/orders/${encodeURIComponent(npcOrders[1].id)}/deliver`, { method: 'POST', headers: p2.auth, body: {} });
+    expect(npc2.status).toBe(400);
+    expect(npc2.data.error).toMatch(/höchstens 2/);
+
+    // Ablauf: neuer Auftrag am nächsten Welt-Tag, zwei Tage später kommt der Lohn zurück, die Gebühr bleibt.
+    clock += 24 * 60 * 60 * 1000;
+    const rec1b = (await repos(db).players.findById(p1.id))!;
+    await repos(db).players.saveState(p1.id, { ...rec1b.state, cash: 1000 });
+    // p2's Tageslimit ist an einem neuen Welt-Tag wieder frei, hier zählt nur p1.
+    const posted2 = await call<any>(srv.base, '/api/orders', { method: 'POST', headers: p1.auth, body: { templateId: 'kaffee-20' } });
+    expect(posted2.status).toBe(201);
+    expect(posted2.data.state.cash).toBeCloseTo(1000 - 79.8, 2);
+    clock += 48 * 60 * 60 * 1000;
+    const expiredBoard = await call<any>(srv.base, '/api/orders', { headers: p1.auth });
+    expect(expiredBoard.status).toBe(200);
+    expect(expiredBoard.data.board.npcFallback).toBe(true);
+    const p1after = (await repos(db).players.findById(p1.id))!;
+    expect(p1after.state.cash).toBeCloseTo(1000 - 79.8 + 76, 2);
   });
 });
 

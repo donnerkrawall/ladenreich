@@ -5,6 +5,7 @@ import {
   adminFetchBots,
   adminLogin,
   adminPatchBot,
+  adminSaveNpcs,
   adminTick,
   buyListing,
   cancelListing,
@@ -13,10 +14,11 @@ import {
   type WorldBundle,
   type WorldSnapshot,
 } from '../api';
-import { PRODUCTS } from '../game/data';
+import { DEFAULT_NPCS, LOCATIONS, NPC_RULES, PRODUCTS } from '../game/data';
 import { formatMoney, formatPrice, getProduct } from '../game/engine';
 import type { MarketStock } from '../game/market';
-import type { GameState } from '../game/types';
+import { npcPriceNote } from '../game/npcs';
+import type { GameState, NpcCompetitor } from '../game/types';
 
 const ADMIN_STORAGE_KEY = 'ladenreich-admin-key';
 
@@ -528,10 +530,187 @@ export function WeltPanel({ session, state, world, stock, section, onBundle, onS
                 </div>
               ))}
             </div>
+            <NpcAdminSection adminKey={adminKey} npcs={world.npcs ?? []} day={state.day} busy={busy} run={run} />
           </>
         )}
       </section>
       )}
+    </div>
+  );
+}
+
+/** E1: Vorlage für das Stadtleben im Admin-UI bearbeiten. */
+function NpcAdminSection({
+  adminKey,
+  npcs,
+  day,
+  busy,
+  run,
+}: {
+  adminKey: string;
+  npcs: NpcCompetitor[];
+  day: number;
+  busy: boolean;
+  run: (fn: () => Promise<WorldBundle>, successMessage?: string) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState<NpcCompetitor[]>(() => npcs.map((n) => ({ ...n })));
+
+  useEffect(() => {
+    setDraft(npcs.map((n) => ({ ...n })));
+  }, [npcs]);
+
+  const update = (index: number, patch: Partial<NpcCompetitor>) => {
+    setDraft((list) => list.map((n, i) => (i === index ? { ...n, ...patch } : n)));
+  };
+  const add = () => {
+    if (draft.length >= NPC_RULES.maxNpcs) return;
+    setDraft((list) => [
+      ...list,
+      {
+        id: `npc-${Date.now().toString(36)}`,
+        name: 'Neuer Laden',
+        locationId: 'altstadt',
+        productId: 'coffee',
+        price: getProduct('coffee').basePrice,
+        specialty: 'Kaffee und mehr',
+        enabled: true,
+      },
+    ]);
+  };
+  const remove = (index: number) => {
+    setDraft((list) => (list.length <= 1 ? list : list.filter((_, i) => i !== index)));
+  };
+  const save = (list: NpcCompetitor[]) => {
+    void run(() => adminSaveNpcs(adminKey, list), 'NPC-Vorlage gespeichert.');
+  };
+
+  return (
+    <div className="subsection">
+      <div className="subsection-head">
+        <h3>Stadtleben: NPC-Vorlage</h3>
+        <span className="muted small">E1 · gilt für alle Spieler</span>
+      </div>
+      <p className="muted small">
+        Zwei bis drei benannte NPC-Läden mit sichtbarem Preis und Spezialität. Einmal pro Woche senkt ein Laden seinen Preis
+        für drei Tage um 10 %, nie unter die Selbstkosten. Die Vorlage gilt für alle Spieler und wird bei deren nächstem
+        Laden übernommen.
+      </p>
+      <div>
+        {draft.map((npc, index) => (
+          <div key={npc.id} className="admin-bot">
+            <div className="welt-row">
+              <div>
+                <div className="row-title">{npc.name || 'Ohne Namen'}</div>
+                <div className="muted small">{npcPriceNote(npc, draft, day)}</div>
+              </div>
+              <label className="welt-check">
+                <input
+                  type="checkbox"
+                  checked={npc.enabled}
+                  disabled={busy}
+                  onChange={(e) => update(index, { enabled: e.target.checked })}
+                />
+                <span className="small">Aktiv</span>
+              </label>
+            </div>
+            <div className="welt-form">
+              <label className="welt-field">
+                <span className="muted small">Name</span>
+                <input
+                  className="welt-input"
+                  value={npc.name}
+                  disabled={busy}
+                  onChange={(e) => update(index, { name: e.target.value })}
+                  aria-label={`NPC-Name ${index + 1}`}
+                />
+              </label>
+              <label className="welt-field">
+                <span className="muted small">Standort</span>
+                <select
+                  className="welt-input"
+                  value={npc.locationId}
+                  disabled={busy}
+                  onChange={(e) => update(index, { locationId: e.target.value })}
+                  aria-label={`NPC-Standort ${index + 1}`}
+                >
+                  {LOCATIONS.map((loc) => (
+                    <option key={loc.id} value={loc.id}>{loc.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="welt-field">
+                <span className="muted small">Spezialität</span>
+                <select
+                  className="welt-input"
+                  value={npc.productId}
+                  disabled={busy}
+                  onChange={(e) => update(index, { productId: e.target.value })}
+                  aria-label={`NPC-Spezialität ${index + 1}`}
+                >
+                  {PRODUCTS.map((product) => (
+                    <option key={product.id} value={product.id}>{product.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="welt-field">
+                <span className="muted small">Preis (€)</span>
+                <input
+                  className="welt-input welt-input-small"
+                  type="number"
+                  step="0.05"
+                  min="0"
+                  value={Number.isFinite(npc.price) ? npc.price : 0}
+                  disabled={busy}
+                  onChange={(e) => update(index, { price: Number(e.target.value) })}
+                  aria-label={`NPC-Preis ${index + 1}`}
+                />
+              </label>
+              <label className="welt-field">
+                <span className="muted small">Kurztext</span>
+                <input
+                  className="welt-input"
+                  value={npc.specialty}
+                  disabled={busy}
+                  onChange={(e) => update(index, { specialty: e.target.value })}
+                  aria-label={`NPC-Kurztext ${index + 1}`}
+                />
+              </label>
+            </div>
+            <div className="actions admin-actions">
+              <button
+                className="btn btn-ghost btn-mini"
+                disabled={busy || draft.length <= 1}
+                onClick={() => remove(index)}
+              >
+                Entfernen
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="actions admin-actions">
+        <button
+          className="btn btn-secondary btn-mini"
+          disabled={busy || draft.length >= NPC_RULES.maxNpcs}
+          onClick={add}
+        >
+          NPC hinzufügen
+        </button>
+        <button className="btn btn-primary btn-mini" disabled={busy || draft.length === 0} onClick={() => save(draft)}>
+          Vorlage speichern
+        </button>
+        <button
+          className="btn btn-secondary btn-mini"
+          disabled={busy}
+          onClick={() => {
+            const defaults = DEFAULT_NPCS.map((n) => ({ ...n }));
+            setDraft(defaults);
+            save(defaults);
+          }}
+        >
+          Standardvorlage
+        </button>
+      </div>
     </div>
   );
 }

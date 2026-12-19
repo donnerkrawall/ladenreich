@@ -284,6 +284,186 @@ export class MarketRepo {
   }
 }
 
+export interface OrderRecord {
+  id: string;
+  creatorId: string;
+  creatorName: string;
+  productId: string;
+  quantity: number;
+  reward: number;
+  fee: number;
+  status: string;
+  takerId: string | null;
+  createdWorldDay: number;
+  dueWorldDay: number;
+  deliveredWorldDay: number | null;
+  createdAt: number;
+}
+
+export interface OrderDeliveryRecord {
+  id: string;
+  orderId: string | null;
+  npcName: string | null;
+  takerId: string;
+  takerName: string;
+  creatorName: string;
+  productId: string;
+  quantity: number;
+  reward: number;
+  worldDay: number;
+  createdAt: number;
+}
+
+function mapOrder(row: Record<string, unknown>): OrderRecord {
+  return {
+    id: String(row.id),
+    creatorId: String(row.creator_id),
+    creatorName: String(row.creator_name ?? ''),
+    productId: String(row.product_id),
+    quantity: num(row.quantity),
+    reward: num(row.reward),
+    fee: num(row.fee),
+    status: String(row.status),
+    takerId: row.taker_id === null || row.taker_id === undefined ? null : String(row.taker_id),
+    createdWorldDay: num(row.created_world_day),
+    dueWorldDay: num(row.due_world_day),
+    deliveredWorldDay: row.delivered_world_day === null || row.delivered_world_day === undefined ? null : num(row.delivered_world_day),
+    createdAt: row.created_at instanceof Date ? row.created_at.getTime() : num(row.created_at),
+  };
+}
+
+function mapDelivery(row: Record<string, unknown>): OrderDeliveryRecord {
+  return {
+    id: String(row.id),
+    orderId: row.order_id === null || row.order_id === undefined ? null : String(row.order_id),
+    npcName: row.npc_name === null || row.npc_name === undefined ? null : String(row.npc_name),
+    takerId: String(row.taker_id),
+    takerName: String(row.taker_name ?? ''),
+    creatorName: String(row.creator_name ?? row.npc_name ?? ''),
+    productId: String(row.product_id),
+    quantity: num(row.quantity),
+    reward: num(row.reward),
+    worldDay: num(row.world_day),
+    createdAt: row.created_at instanceof Date ? row.created_at.getTime() : num(row.created_at),
+  };
+}
+
+export class OrderRepo {
+  constructor(private db: Queryable) {}
+
+  async insertOrder(input: {
+    id: string;
+    creatorId: string;
+    productId: string;
+    quantity: number;
+    reward: number;
+    fee: number;
+    createdWorldDay: number;
+    dueWorldDay: number;
+  }): Promise<void> {
+    await this.db.query(
+      `insert into order_board (id, creator_id, product_id, quantity, reward, fee, status, created_world_day, due_world_day)
+       values ($1, $2, $3, $4, $5, $6, 'open', $7, $8)`,
+      [input.id, input.creatorId, input.productId, input.quantity, input.reward, input.fee, input.createdWorldDay, input.dueWorldDay],
+    );
+  }
+
+  async listOpenOrders(): Promise<OrderRecord[]> {
+    const res = await this.db.query<Record<string, unknown>>(
+      `select o.id, o.creator_id, o.product_id, o.quantity, o.reward, o.fee, o.status, o.taker_id,
+              o.created_world_day, o.due_world_day, o.delivered_world_day, o.created_at, p.name as creator_name
+       from order_board o join players p on p.id = o.creator_id
+       where o.status = 'open'
+       order by o.created_at asc, o.id asc`,
+    );
+    return res.rows.map(mapOrder);
+  }
+
+  async findOrder(id: string, forUpdate = false): Promise<OrderRecord | null> {
+    const res = await this.db.query<Record<string, unknown>>(
+      `select o.id, o.creator_id, o.product_id, o.quantity, o.reward, o.fee, o.status, o.taker_id,
+              o.created_world_day, o.due_world_day, o.delivered_world_day, o.created_at, p.name as creator_name
+       from order_board o join players p on p.id = o.creator_id
+       where o.id = $1 ${forUpdate ? 'for update of o' : ''}`,
+      [id],
+    );
+    const row = res.rows[0];
+    return row ? mapOrder(row) : null;
+  }
+
+  async listExpiredOpen(worldDay: number): Promise<OrderRecord[]> {
+    const res = await this.db.query<Record<string, unknown>>(
+      `select o.id, o.creator_id, o.product_id, o.quantity, o.reward, o.fee, o.status, o.taker_id,
+              o.created_world_day, o.due_world_day, o.delivered_world_day, o.created_at, p.name as creator_name
+       from order_board o join players p on p.id = o.creator_id
+       where o.status = 'open' and o.due_world_day < $1
+       order by o.created_at asc
+       for update of o`,
+      [worldDay],
+    );
+    return res.rows.map(mapOrder);
+  }
+
+  async markDelivered(id: string, takerId: string, worldDay: number): Promise<void> {
+    await this.db.query(
+      `update order_board set status = 'delivered', taker_id = $2, delivered_world_day = $3, delivered_at = now() where id = $1`,
+      [id, takerId, worldDay],
+    );
+  }
+
+  async markExpired(id: string): Promise<void> {
+    await this.db.query(`update order_board set status = 'expired' where id = $1`, [id]);
+  }
+
+  async countPostedByCreatorOnDay(creatorId: string, worldDay: number): Promise<number> {
+    const res = await this.db.query<{ n: string | number }>(
+      'select count(*) as n from order_board where creator_id = $1 and created_world_day = $2',
+      [creatorId, worldDay],
+    );
+    return num(res.rows[0]?.n);
+  }
+
+  async countDeliveriesByTakerOnDay(takerId: string, worldDay: number): Promise<number> {
+    const res = await this.db.query<{ n: string | number }>(
+      'select count(*) as n from order_deliveries where taker_id = $1 and world_day = $2',
+      [takerId, worldDay],
+    );
+    return num(res.rows[0]?.n);
+  }
+
+  async insertDelivery(input: {
+    id: string;
+    orderId: string | null;
+    npcName: string | null;
+    takerId: string;
+    productId: string;
+    quantity: number;
+    reward: number;
+    worldDay: number;
+  }): Promise<void> {
+    await this.db.query(
+      `insert into order_deliveries (id, order_id, npc_name, taker_id, product_id, quantity, reward, world_day)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [input.id, input.orderId, input.npcName, input.takerId, input.productId, input.quantity, input.reward, input.worldDay],
+    );
+  }
+
+  async recentDeliveries(limit = 6): Promise<OrderDeliveryRecord[]> {
+    const res = await this.db.query<Record<string, unknown>>(
+      `select d.id, d.order_id, d.npc_name, d.taker_id, d.product_id, d.quantity, d.reward, d.world_day, d.created_at,
+              p.name as taker_name, coalesce(d.npc_name, c.name, 'Auftrag') as creator_name
+       from order_deliveries d
+       join players p on p.id = d.taker_id
+       left join order_board o on o.id = d.order_id
+       left join players c on c.id = o.creator_id
+       order by d.created_at desc, d.id desc
+       limit $1`,
+      [limit],
+    );
+    return res.rows.map(mapDelivery);
+  }
+}
+
 export class BotRepo {
   constructor(private db: Queryable) {}
 
@@ -365,6 +545,19 @@ export class WorldRepo {
     const res = await this.db.query<{ tick: string | number }>('select tick from world_state where id = 1');
     return num(res.rows[0]?.tick);
   }
+
+  /** E1: gespeicherte NPC-Vorlage (JSONB) oder null, wenn die Standardvorlage gilt. */
+  async getNpcConfig(): Promise<unknown> {
+    const res = await this.db.query<{ npc_config: unknown }>('select npc_config from world_state where id = 1');
+    const raw = res.rows[0]?.npc_config;
+    return parseJson<unknown>(raw ?? null, null);
+  }
+
+  async setNpcConfig(config: unknown): Promise<void> {
+    await this.db.query('update world_state set npc_config = $1::jsonb, updated_at = now() where id = 1', [
+      JSON.stringify(config),
+    ]);
+  }
 }
 
 export class ActionLogRepo {
@@ -396,6 +589,7 @@ export class ActionLogRepo {
 export interface Repos {
   players: PlayerRepo;
   market: MarketRepo;
+  orders: OrderRepo;
   bots: BotRepo;
   world: WorldRepo;
   log: ActionLogRepo;
@@ -405,6 +599,7 @@ export function repos(db: Queryable): Repos {
   return {
     players: new PlayerRepo(db),
     market: new MarketRepo(db),
+    orders: new OrderRepo(db),
     bots: new BotRepo(db),
     world: new WorldRepo(db),
     log: new ActionLogRepo(db),

@@ -15,6 +15,7 @@ import {
   eventForLocationOnDay,
   formatMoney,
   formatPrice,
+  getBranchProfile,
   getLocation,
   getProduct,
   getStaffTier,
@@ -34,6 +35,7 @@ import {
   suggestedPrice,
   upgradeCostFor,
 } from '../game/engine';
+import { activeNpcs, npcEffectivePrice, npcPriceRelation, npcRivalsFor } from '../game/npcs';
 import type { GameState, Location, Shop, ShopDayResult, ShopType } from '../game/types';
 import type { Tab } from '../App';
 
@@ -79,6 +81,8 @@ export function ShopsPanel({ state, act, onGo, shopLimit, section = 'sales' }: P
       {state.shops.map((shop) => (
         <ShopCard key={shop.id} state={state} shop={shop} act={act} />
       ))}
+
+      <NpcPanel state={state} />
 
       <RoasterySection state={state} act={act} />
 
@@ -372,13 +376,17 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
 
   const voices = customerVoices(state, shop, preview);
   const brake = mainBrake(state, shop, preview);
+  const manager = shop.manager ?? null;
 
   return (
     <article className="panel shop-card">
       <div className="shop-head">
         <div>
           <h2>{shop.name}</h2>
-          <div className="muted small">{cfg.label}, {loc.name}</div>
+          <div className="muted small">
+            {cfg.label}, {loc.name}
+            {manager ? ` · Filialleitung: ${getBranchProfile(manager.profileId).name}` : ''}
+          </div>
         </div>
         <div className="shop-profit-wrap">
           <div className={`shop-profit ${preview.profit >= 0 ? 'good' : 'bad'}`}>{formatMoney(preview.profit)}</div>
@@ -390,12 +398,14 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
         <span>Umsatz {formatMoney(preview.revenue)}</span>
         <span>Verkäufe {Math.round(preview.units)} von {preview.capacity}</span>
         <span>Zufriedenheit {preview.satisfaction} %</span>
-        <span>{preview.ownerWorked ? 'Du arbeitest' : preview.unstaffed ? 'Unbesetzt' : 'Personal läuft'}</span>
+        <span>{preview.ownerWorked ? 'Du arbeitest' : preview.unstaffed ? 'Unbesetzt' : manager ? 'Filialleitung führt' : 'Personal läuft'}</span>
       </div>
 
       {preview.lostUnits > 0.5 && (
         <div className="warn-line">
-          {Math.round(preview.lostUnits)} Verkäufe blieben liegen, weil die Kapazität nicht reichte.
+          {preview.budgetLimited
+            ? `Das Lagerbudget ist zu knapp: ${Math.round(preview.lostUnits)} Verkäufe blieben liegen.`
+            : `${Math.round(preview.lostUnits)} Verkäufe blieben liegen, weil die Kapazität nicht reichte.`}
         </div>
       )}
       {preview.unstaffed && (
@@ -435,7 +445,16 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
         </div>
       )}
 
-      <LivePreview state={state} shop={shop} act={act} current={preview} />
+      {manager ? (
+        <div className="subsection">
+          <div className="muted small">
+            Filialleitung aktiv. Preisniveau, Sortiment und Lagerbudget änderst du unter Geschäfte → Filialen.
+            {manager.oneDay ? ` Für den nächsten Tagesabschluss: ${manager.oneDay.label}` : ''}
+          </div>
+        </div>
+      ) : (
+        <LivePreview state={state} shop={shop} act={act} current={preview} />
+      )}
 
       <div className="subsection">
         <div className="subsection-head">
@@ -481,9 +500,21 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
           <h3>Preise und Sortiment</h3>
           <span className="muted small">Regalplätze: {usedSlots} von {totalSlots}</span>
         </div>
-        {PRODUCTS.map((product) => (
-          <PriceRow key={product.id} state={state} shop={shop} productId={product.id} act={act} />
-        ))}
+        {manager ? (
+          manager.products.map((id) => (
+            <div key={id} className="product-row">
+              <div className="product-info">
+                <div className="product-name">{getProduct(id).name}</div>
+                <div className="muted small">Preisniveau {manager.priceLevel} % · die Filiale führt das Sortiment selbst</div>
+              </div>
+              <span className="small">{formatPrice(shop.prices[id] ?? 0)}</span>
+            </div>
+          ))
+        ) : (
+          PRODUCTS.map((product) => (
+            <PriceRow key={product.id} state={state} shop={shop} productId={product.id} act={act} />
+          ))
+        )}
       </div>
 
       <div className="subsection">
@@ -604,7 +635,13 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
           <div className="move-list">
             {LOCATIONS.filter((l) => l.id !== shop.locationId && !state.shops.some((s) => s.locationId === l.id)).map((target) => {
               const prices: Record<string, number> = {};
-              for (const id of listedProductIds(shop)) prices[id] = suggestedPrice(getProduct(id), target);
+              if (manager) {
+                for (const id of manager.products) {
+                  prices[id] = Math.max(0.05, roundTo5Cents((suggestedPrice(getProduct(id), target) * manager.priceLevel) / 100));
+                }
+              } else {
+                for (const id of listedProductIds(shop)) prices[id] = suggestedPrice(getProduct(id), target);
+              }
               const hypothetical: Shop = { ...shop, locationId: target.id, prices };
               const res = simulateShopDay(state, hypothetical, { ownerWorked: shop.ownerWorks && state.focus > 0 });
               return (
@@ -654,6 +691,71 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
         </div>
       </div>
     </article>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* E1: Stadtleben – NPC-Läden                                          */
+/* ------------------------------------------------------------------ */
+
+function NpcPanel({ state }: { state: GameState }) {
+  const npcs = activeNpcs(state.npcs);
+  if (npcs.length === 0) {
+    return (
+      <section className="panel">
+        <h2>Stadtleben: NPC-Läden</h2>
+        <p className="muted small">Gerade sind keine NPC-Läden aktiv. Der Admin kann die Vorlage im Admin-UI einstellen.</p>
+      </section>
+    );
+  }
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>Stadtleben: NPC-Läden</h2>
+        <span className="muted small">Preise vergleichen und reagieren</span>
+      </div>
+      <p className="muted small">
+        Benannte Läden in der Stadt haben sichtbare Preise und Spezialitäten. Einmal pro Woche senkt ein Laden seinen Preis
+        für drei Tage um 10 %, nie unter die Selbstkosten. In festen Läden (kein Kramstand) sind Kunden mit deinem Preis
+        innerhalb von ±15 % um den NPC-Preis zufrieden. Bist du teurer, kaufen sie beim Nachbarn.
+      </p>
+      {npcs.map((npc) => {
+        const loc = getLocation(npc.locationId);
+        const product = getProduct(npc.productId);
+        const rivals = npcRivalsFor(state.npcs, npc.locationId, npc.productId, state.day);
+        const price = rivals[0]?.price ?? npcEffectivePrice(npc, state.npcs, state.day);
+        const promo = rivals[0]?.promo ?? null;
+        const ownShops = state.shops.filter(
+          (s) => s.locationId === npc.locationId && typeof s.prices[npc.productId] === 'number',
+        );
+        return (
+          <div key={npc.id} className="welt-row">
+            <div>
+              <div className="row-title">
+                {npc.name} · {loc.name}
+              </div>
+              <div className="muted small">
+                {npc.specialty} · {product.name} für {formatPrice(price)}
+                {promo ? ` (Aktion ${promo.percent} % bis Tag ${promo.untilDay})` : ''}
+              </div>
+              {ownShops.map((s) => {
+                const ownPrice = s.prices[npc.productId];
+                const relation = npcPriceRelation(ownPrice, price);
+                return (
+                  <div key={s.id} className="muted small">
+                    Dein Preis in {s.name}: {formatPrice(ownPrice)} · {relation.text}
+                    {s.type === 'shop' && relation.status === 'expensive' ? ' · Kunden kaufen eher beim NPC' : ''}
+                  </div>
+                );
+              })}
+            </div>
+            {ownShops.length === 0 && (
+              <span className="muted small">Kein eigener Betrieb an diesem Standort</span>
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }
 

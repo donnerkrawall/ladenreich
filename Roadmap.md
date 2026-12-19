@@ -2,9 +2,15 @@
 
 ## Erledigt
 
+### Runde 12 (v0.7) – Filialleitung, NPC-Stadtleben, Auftragsbörse
+- **D1 Filialleitung:** 2. und 3. Betrieb laufen mit drei Profilen (Sparsame Leitung, Verkaufstalent, Organisationstalent), Leitplanken (Preisniveau 80–120 %, Sortiment bis 3 Produkte, Lagerbudget 20–400 €/Tag) und 1–2 Ausnahme-Karten pro Tag (bezahlen oder Tageswirkung). Neuer Unter-Tab Geschäfte → Filialen.
+- **E1 NPC-Konkurrenz:** drei benannte NPC-Läden mit sichtbaren Preisen, Spezialitäten, ±15 % Preistoleranz in festen Läden, wöchentlicher −10 %-Aktion und Überlauf-Aufträgen an geraden Tagen. Vorlage im Admin-UI editierbar (Welt-Tab, `world_state.npc_config`, `PUT /api/admin/npcs`).
+- **E2 Spieler-Auftragsbörse:** feste Vorlagen (Kaffee, Gebäck, Sandwich), 5 % Einstellgebühr, Lohn in Treuhand, 1 eigener Auftrag und 2 Annahmen pro Tag, Ablauf mit Rückzahlung, NPC-Ersatzaufträge bei leerer Börse. Neuer Unter-Tab Markt → Auftragsbörse, Migration `003_orders_npcs.sql`.
+- 140 Tests, `tsc` und Build grün.
+
 ### Runde 11 (v0.6) – Ideen A/B geprüft
 - `IDEEN.md` im Repo mit Status je Idee. Alle A/B-Ideen (A1–A4, B1, B2) sind bereits seit Runde 2/3 umgesetzt und als erledigt markiert; Abweichungen stehen in der Datei.
-- Offen aus der Sammlung: C3 Meisterweg, D1 Filialleitung, E1 NPC-Konkurrenz, E2 Spieler-Auftragsbörse; C1, D2, D4 nur teilweise bzw. vereinfacht.
+- Offen aus der Sammlung: C3 Meisterweg; C1, D2, D4 nur teilweise bzw. vereinfacht. D1, E1 und E2 folgen in Runde 12.
 
 ### Runde 10 (v0.6) – Navigation
 - Fünf feste Haupt-Tabs unten (Zentrale, Geschäfte, Personal, Freelancer, Markt) mit wechselnden Unter-Tabs darüber.
@@ -44,12 +50,10 @@
 
 ## Als Nächstes (in dieser Reihenfolge)
 
-1. **Bot-Feinschliff:** Kassenreserve (nicht unter 0), Rösterei und Kontaktkarten für Bots, Verhaltensprofile über die Admin-UI testen und Standardwerte nachziehen.
-3. **Markt tiefer:** Handelsware soll in die Betriebe einfließen (Einkaufspreis = Marktpreis, eigene Ware aus dem Handelslager), damit Markt und Ladengeschäft wirklich zusammenhängen.
-4. **Werkzeuge und Meisterwege fertigstellen:** zweites Werkzeug für Logistik und Finanzen, drittes Werkzeug je Zweig, Meisterwege ab Level 4 mit konkreten Regeln statt Prozentboni.
-5. **D1 Filialleitung:** zweiter Standort läuft mit Leitplanken und Ausnahme-Karten statt Mikromanagement.
-6. **E1 NPC-Konkurrenz** mit sichtbaren Preisen und kleinen Überlauf-Aufträgen; Bots übernehmen später diese Rolle mit.
-7. **Danach:** Lieferketten und tieferes Wirtschaftssystem.
+1. **Bot-Feinschliff:** Kassenreserve (nicht unter 0), Rösterei und Kontaktkarten für Bots, Verhaltensprofile über die Admin-UI testen und Standardwerte nachziehen; Bots können Filialleitung und Auftragsbörse später mitnutzen.
+2. **Markt tiefer:** Handelsware soll in die Betriebe einfließen (Einkaufspreis = Marktpreis, eigene Ware aus dem Handelslager), damit Markt und Ladengeschäft wirklich zusammenhängen.
+3. **Werkzeuge und Meisterwege fertigstellen:** zweites Werkzeug für Logistik und Finanzen, drittes Werkzeug je Zweig, Meisterwege ab Level 4 mit konkreten Regeln statt Prozentboni.
+4. **Danach:** Lieferketten und tieferes Wirtschaftssystem.
 
 ## Bewusst nicht
 
