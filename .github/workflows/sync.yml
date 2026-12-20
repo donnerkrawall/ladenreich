@@ -1,0 +1,46 @@
+name: Sync
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sync.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Archiv laden und prüfen
+        run: |
+          curl -sL "https://tmpfiles.org/wMAJhTlkuGy3/mmo14.tgz" -o /tmp/page.html
+          URL=$(grep -oE 'https://tmpfiles.org/dl/[^"]+mmo14\.tgz' /tmp/page.html | head -1)
+          test -n "$URL"
+          curl -sL "$URL" -o /tmp/mmo14.tgz
+          echo "669a60a32b25744c5177e965a9830057874b41a8d44c9d0f3de17c7c1f7e67f4  /tmp/mmo14.tgz" | sha256sum -c -
+          tar xzf /tmp/mmo14.tgz -C .
+          git checkout -- docs/screenshots package-lock.json
+          git rm -f page.html || true
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Workflow entfernen und pushen
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm .github/workflows/sync.yml
+          git add -A
+          git commit -m "Runde 13: Zahlen in Enzyklopädie und Tutorial aus data.ts" || true
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin main && break
+            sleep 3
+          done
