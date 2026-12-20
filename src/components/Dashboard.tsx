@@ -90,7 +90,7 @@ export function HomeStart({ state, stock, hint, onGo, onNavigate, onboarding, on
               const current = index === state.onboardingStep;
               return (
                 <li key={step.title} className={`step-row ${done ? 'step-done' : ''} ${current ? 'step-current' : ''}`}>
-                  <span className="step-mark" aria-hidden="true">{done ? '✓' : index + 1}</span>
+                  <span className="step-mark" aria-hidden="true">{index + 1}</span>
                   <span>{step.title}</span>
                   {done && <span className="step-state">Erledigt</span>}
                 </li>
@@ -349,7 +349,6 @@ export function HqOverview({ state, act, onGo }: { state: GameState; act: Act; o
             <h2>Übersicht</h2>
             <div className="muted small">Firmenzentrale von {state.playerName} · Tag {state.day}</div>
           </div>
-          <span className="site-tag">HQ</span>
         </div>
         <div className="hq-numbers">
           <div className="hq-number">

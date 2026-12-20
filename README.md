@@ -196,7 +196,7 @@ Marktregeln: höchstens 4 Angebote je Spieler, 1–50 Stück pro Angebot, Preis 
 - **Navigation:** fünf Haupt-Tabs unten (Zentrale, Geschäfte, Personal, Freelancer, Markt), wechselnde Unter-Tabs darüber (neu: Filialen unter Geschäfte, Auftragsbörse unter Markt), ausklappbares Header-Menü mit Kategorien und Unterkategorien, Kacheln in der Zentrale. „Läden“ heißt jetzt „Geschäfte“.
 - **Zentrale:** Homepage mit Firmenzentrale (HQ), Ladenstraße (Betriebe nach Standort), Lager und Appartement mit Fähigkeiten und Personal. Eigene Arbeit im Unternehmen verbessert Verkauf und Logistik.
 - **Welt:** Spielerliste, Marktplatz mit Angeboten, Handelslager, eigene Angebote, letzte Geschäfte, Admin-Steuerung.
-- **Design:** schlicht wie bisher – eine Akzentfarbe (#1f5c3f), neutrale Flächen, keine Verläufe oder Emojis, klare Schrift, viel Weißraum, mobil 390 px.
+- **Design:** „Kontoblatt“ – ein Papierblatt auf graugrünem Grund, Zeilen und Spalten mit dünnen Linien, Zahlen in gleicher Breite, Familjen Grotesk (selbst gehostet), eine Akzentfarbe (#1f5c3f), keine Verläufe, Schatten oder Emojis, Flächen eckig, mobil 390 px. Details in [DESIGN.md](DESIGN.md), Produktwahrheit in [PRODUCT.md](PRODUCT.md).
 
 ## Grenzen der Demo
 

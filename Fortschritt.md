@@ -1,5 +1,12 @@
 # Fortschritt
 
+## Runde 14 (Impeccable und Kontoblatt-Design, 20.12.2026)
+
+- **Impeccable eingerichtet:** `npx impeccable install` legt Skill, Agenten und Hook unter `.github/` ab. Dazu kommen `PRODUCT.md` (Produktwahrheit), `DESIGN.md` mit `.impeccable/design.json` (Gestaltungssystem) und der Oberflächen-Brief `.impeccable/surfaces/src-app-tsx.md` mit der Richtung „Kontoblatt“ (vom Nutzerauftrag festgelegt, deshalb kein Zufallsentwurf).
+- **Neues Erscheinungsbild:** Papierfläche statt Kartenstapel, Zeilen und Spalten mit dünnen Trennlinien, Zahlen mit gleicher Ziffernbreite. Familjen Grotesk (400–700) liegt selbst gehostet unter `public/fonts/`. Masthead mit Tag, Kasse, XP, Fokus und Werkzeugpunkten; flaches Register für die sechs Kacheln der Zentrale; Anmeldeseite als zweispaltiger Bogen mit drei Fakten. Eckige Knöpfe, Eingaben, Zettel und Dialoge (Flächen 0 px, Bedienelemente 2 px Radius), Menü-Zeichen als CSS-Striche, Erste Schritte ohne Haken-Zeichen, neues Favicon. Akzent bleibt `#1f5c3f`, Verlust `#9c3324`, Rahmen der Bedienelemente auf mindestens 3:1 Kontrast.
+- **Unverändert:** alle Texte, Bezeichnungen, Aktionen, Datenbank, Spielzahlen und Tests; das Screenshot-Skript nutzt weiter dieselben Klassen und Rollen.
+- **Geprüft:** `npm test` (144 Tests in 10 Dateien), `tsc --noEmit`, `npm run build` und `impeccable detect` (keine Funde) grün. In der Vorschau auf 1280 px und 390 px angesehen: Anmeldung, Zentrale, HQ, Aufträge, Geschäfte, Filialen, Werkzeuge, Appartements, Markt, Auftragsbörse, Enzyklopädie, Tutorial, Menü und Tagesbericht; kein waagerechter Überlauf. Screenshots werden über die CI neu erzeugt.
+
 ## Runde 13 (Übersicht, Enzyklopädie und Tutorial, 20.12.2026)
 
 - **Kompakte Kopfzeile:** Die große Karte (Tag, Kasse, Level/XP, Fokus, Werkzeugpunkte) steht nur noch auf der Hauptseite (Zentrale → Start). Auf allen anderen Seiten zeigt eine schmale Zeile „Level X · Y % bis Level Z“ und „Kasse …“.

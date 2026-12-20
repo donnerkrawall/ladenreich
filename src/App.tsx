@@ -304,66 +304,82 @@ export default function App() {
 
   if (!session || !state) {
     return (
-      <div className="app">
+      <div className="app app-auth">
         <main className="container">
-          <section className="panel start-panel">
-            <div className="brand">
-              <span className="brand-name">Ladenreich</span>
-              <span className="brand-sub">Prototyp 0.4 · MMO mit Server und Datenbank</span>
+          <section className="auth-sheet">
+            <div className="auth-intro">
+              <div className="brand">
+                <span className="brand-name brand-name-large">Ladenreich</span>
+                <span className="brand-sub">Prototyp 0.4 · MMO mit Server und Datenbank</span>
+              </div>
+              <p className="auth-lead">
+                Spiele mit fünf Bots in einer geteilten Welt. Lege ein Konto mit Name und Passwort an oder melde dich an.
+              </p>
+              <ul className="auth-facts">
+                <li>
+                  <strong>Ein Konto</strong> für alle Browser. Dein Spielstand liegt auf dem Server.
+                </li>
+                <li>
+                  <strong>Fünf Bots</strong> handeln jeden Tag mit dir auf dem Markt.
+                </li>
+                <li>
+                  <strong>Ein Spieltag</strong> in wenigen Minuten. Deine Betriebe laufen weiter.
+                </li>
+              </ul>
             </div>
-            <p className="muted">
-              Spiele mit fünf Bots in einer geteilten Welt. Lege ein Konto mit Name und Passwort an oder melde dich an.
-            </p>
-            <div className="auth-switch" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginTop: '0.75rem' }}>
-              <button
-                className={`link-btn ${authMode === 'register' ? 'auth-active' : ''}`}
-                onClick={() => {
-                  setAuthMode('register');
-                  setBootError(null);
-                }}
-              >
-                Neues Konto
-              </button>
-              <span className="muted small">·</span>
-              <button
-                className={`link-btn ${authMode === 'login' ? 'auth-active' : ''}`}
-                onClick={() => {
-                  setAuthMode('login');
-                  setBootError(null);
-                }}
-              >
-                Anmelden
-              </button>
+            <div className="auth-form">
+              <div className="auth-switch">
+                <button
+                  type="button"
+                  className={`auth-tab ${authMode === 'register' ? 'auth-active' : ''}`}
+                  onClick={() => {
+                    setAuthMode('register');
+                    setBootError(null);
+                  }}
+                >
+                  Neues Konto
+                </button>
+                <button
+                  type="button"
+                  className={`auth-tab ${authMode === 'login' ? 'auth-active' : ''}`}
+                  onClick={() => {
+                    setAuthMode('login');
+                    setBootError(null);
+                  }}
+                >
+                  Anmelden
+                </button>
+              </div>
+              <div className="start-row">
+                <input
+                  className="welt-input"
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  placeholder={authMode === 'register' ? 'Dein Name (leer = automatisch)' : 'Dein Name'}
+                  aria-label="Spielername"
+                  maxLength={24}
+                  autoComplete="username"
+                />
+                <input
+                  className="welt-input"
+                  type="password"
+                  value={passwordDraft}
+                  onChange={(e) => setPasswordDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !starting) void handleStart();
+                  }}
+                  placeholder={authMode === 'register' ? 'Passwort (mind. 4 Zeichen)' : 'Passwort'}
+                  aria-label="Passwort"
+                  maxLength={100}
+                  autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
+                />
+                <button className="btn btn-primary" disabled={starting} onClick={() => void handleStart()}>
+                  {starting ? 'Bitte warten …' : authMode === 'register' ? 'Spiel starten' : 'Anmelden'}
+                </button>
+              </div>
+              {bootError && <div className="inline-error small">{bootError}</div>}
+              <p className="muted small">Dein Fortschritt liegt auf dem Server. Dein Passwort schützt deinen Namen.</p>
             </div>
-            <div className="start-row">
-              <input
-                className="welt-input"
-                value={nameDraft}
-                onChange={(e) => setNameDraft(e.target.value)}
-                placeholder={authMode === 'register' ? 'Dein Name (leer = automatisch)' : 'Dein Name'}
-                aria-label="Spielername"
-                maxLength={24}
-                autoComplete="username"
-              />
-              <input
-                className="welt-input"
-                type="password"
-                value={passwordDraft}
-                onChange={(e) => setPasswordDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !starting) void handleStart();
-                }}
-                placeholder={authMode === 'register' ? 'Passwort (mind. 4 Zeichen)' : 'Passwort'}
-                aria-label="Passwort"
-                maxLength={100}
-                autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
-              />
-              <button className="btn btn-primary" disabled={starting} onClick={() => void handleStart()}>
-                {starting ? 'Bitte warten …' : authMode === 'register' ? 'Spiel starten' : 'Anmelden'}
-              </button>
-            </div>
-            {bootError && <div className="inline-error small">{bootError}</div>}
-            <p className="muted small">Dein Fortschritt liegt auf dem Server. Dein Passwort schützt deinen Namen.</p>
           </section>
         </main>
       </div>
@@ -432,7 +448,7 @@ export default function App() {
                       onClick={() => setMenuCategory(open ? null : cat.id)}
                     >
                       <span>{cat.label}</span>
-                      <span className="menu-mark" aria-hidden="true">{open ? '−' : '+'}</span>
+                      <span className="menu-mark" aria-hidden="true" />
                     </button>
                     {open && (
                       <div className="menu-subs">
@@ -473,7 +489,7 @@ export default function App() {
                   value={exportValue}
                   rows={6}
                   aria-label="Spielstand als Text"
-                  style={{ width: '100%', fontFamily: 'inherit', fontSize: '0.85rem' }}
+                  className="textarea"
                 />
                 <div className="actions">
                   <button className="btn btn-secondary btn-mini" onClick={handleCopy}>Text kopieren</button>
@@ -488,7 +504,7 @@ export default function App() {
                   rows={6}
                   aria-label="Spielstand als Text"
                   placeholder="Spielstand hier einfügen"
-                  style={{ width: '100%', fontFamily: 'inherit', fontSize: '0.85rem' }}
+                  className="textarea"
                 />
                 <div className="actions">
                   <button className="btn btn-primary btn-mini" onClick={() => void handleImport()}>Importieren</button>
