@@ -55,10 +55,9 @@ async function registerPlayer(name: string, patch: Partial<GameState> = {}, pass
     body: JSON.stringify({ name, password }),
   });
   const data = (await res.json()) as { playerId: string; token: string; playerName: string; state: GameState };
-  if (Object.keys(patch).length > 0) {
-    const { state } = data;
-    await repos(db).players.saveState(data.playerId, { ...state, ...patch });
-  }
+  const { state } = data;
+  // Für die meisten Tests soll das Tutorial-Pop-up nicht im Weg stehen.
+  await repos(db).players.saveState(data.playerId, { ...state, tutorialDone: true, ...patch });
   localStorage.setItem(
     'ladenreich-mmo-session-v1',
     JSON.stringify({ playerId: data.playerId, token: data.token, playerName: data.playerName }),
@@ -88,6 +87,61 @@ describe('App gegen echten Server und echte Datenbank', () => {
     const rec = await repos(db).players.findById(stored.playerId);
     expect(rec?.name).toBe('Lena Test');
     expect(rec?.isBot).toBe(false);
+    // Neue Spieler bekommen das Tutorial-Pop-up.
+    expect(await screen.findByRole('heading', { name: 'Tutorial' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tutorial machen' })).toBeTruthy();
+  });
+
+  it('Hauptseite mit großer Karte, andere Seiten kompakt; Enzyklopädie und Tutorial laufen über den Server', async () => {
+    const player = await registerPlayer('Tina', { tutorialDone: false, xp: 30, cash: 123.45, onboardingStep: 5 });
+    render(<App />);
+
+    // Start-Pop-up fragt nach dem Tutorial.
+    expect(await screen.findByRole('heading', { name: 'Tutorial' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tutorial machen' })).toBeTruthy();
+
+    // Auf der Hauptseite steht die große Karte.
+    expect(screen.getByText('Werkzeugpunkte')).toBeTruthy();
+    expect(screen.getByText('Tag')).toBeTruthy();
+
+    // „Später“ schließt das Pop-up für diesen Aufruf.
+    fireEvent.click(screen.getByRole('button', { name: 'Später' }));
+    expect(screen.queryByRole('heading', { name: 'Tutorial' })).toBeNull();
+
+    // Enzyklopädie mit Kapiteln öffnen und direkt das Tutorial starten.
+    fireEvent.click(screen.getByRole('button', { name: 'Enzyklopädie' }));
+    expect(await screen.findByRole('heading', { name: 'Enzyklopädie' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Warenbörse' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Freelancer' }));
+    expect(screen.getByText(/Aufträge stehen jeden Tag zur Wahl/)).toBeTruthy();
+    const encyclopedia = screen.getByRole('dialog', { name: 'Enzyklopädie' });
+    fireEvent.click(within(encyclopedia).getByRole('button', { name: 'Tutorial starten' }));
+
+    // Basic-Tutorial: Freelancer, Punkte, Geschäfte, Warenbörse.
+    expect(await screen.findByText('Schritt 1 von 4')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Freelancer' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(await screen.findByRole('heading', { name: 'Punkte' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(await screen.findByRole('heading', { name: 'Geschäfte' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(await screen.findByRole('heading', { name: 'Warenbörse' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Fertig' }));
+    await waitFor(async () => expect((await serverState(player.playerId)).tutorialDone).toBe(true));
+
+    // Andere Seiten: nur Level, Prozent bis zum nächsten Level und Kasse.
+    fireEvent.click(screen.getByRole('button', { name: 'Freelancer' }));
+    expect(await screen.findByRole('heading', { name: 'Fokus-Auftragsbrett' })).toBeTruthy();
+    const compact = document.querySelector('.stats-compact') as HTMLElement;
+    expect(compact).toBeTruthy();
+    expect(compact.textContent).toContain('Level 2');
+    expect(compact.textContent).toContain('14 % bis Level 3');
+    expect(compact.textContent).toContain('Kasse 123,45 €');
+    expect(screen.queryByText('Werkzeugpunkte')).toBeNull();
+
+    // Zurück auf der Hauptseite ist die große Karte wieder da.
+    fireEvent.click(screen.getByRole('button', { name: 'Zentrale' }));
+    expect(await screen.findByText('Werkzeugpunkte')).toBeTruthy();
   });
 
   it('Aufträge erledigen, Kramstand eröffnen, Tagesziel wählen und Tag abschließen – alles über den Server', async () => {
@@ -397,7 +451,10 @@ describe('App gegen echten Server und echte Datenbank', () => {
       expect(s.cash).toBeLessThan(cashBefore - 50);
     });
     expect(await screen.findAllByText(/15 × Sandwich für 84,00 €/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Liefern \(84,00 €\)/ })).toBeTruthy();
+    // Der eigene Auftrag zeigt keine Liefern-Schaltfläche, sondern einen klaren Hinweis.
+    expect(screen.getByText('Nicht selbst annehmbar')).toBeTruthy();
+    expect(screen.getByText(/Frist: morgen/)).toBeTruthy();
+    expect(screen.getByText(/eigener Auftrag, du kannst nicht selbst liefern/)).toBeTruthy();
   });
 
   it('Navigation: 5 Haupt-Tabs unten, wechselnde Unter-Tabs, Header-Menü und Kacheln', async () => {

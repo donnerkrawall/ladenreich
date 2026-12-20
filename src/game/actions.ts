@@ -3,6 +3,7 @@ import {
   applyPriceMultiplier,
   closeRoastery,
   closeShop,
+  completeTutorial,
   deliverWeeklyProject,
   doJob,
   doNpcJob,
@@ -52,6 +53,7 @@ export type PlayerAction =
   | { type: 'endDay' }
   | { type: 'setDailyGoal'; goal: DailyGoal }
   | { type: 'skipOnboarding' }
+  | { type: 'completeTutorial' }
   | { type: 'brake'; action: BrakeAction }
   | { type: 'doJob'; jobId: string; mode: JobMode }
   | { type: 'setPrice'; shopId: string; productId: string; price: number | null }
@@ -120,6 +122,8 @@ export function applyPlayerAction(
       return { state: setDailyGoal(state, a.goal as DailyGoal) };
     case 'skipOnboarding':
       return { state: skipOnboarding(state) };
+    case 'completeTutorial':
+      return { state: completeTutorial(state) };
     case 'brake':
       return { state: applyBrakeAction(state, a.action as BrakeAction) };
     case 'doJob':

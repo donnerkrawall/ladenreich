@@ -448,6 +448,8 @@ export interface GameState {
   dailyGoal: DailyGoal | null;
   /** 0 bis 5; 5 = Onboarding abgeschlossen */
   onboardingStep: number;
+  /** true = Tutorial abgeschlossen, das Start-Pop-up erscheint nicht mehr */
+  tutorialDone: boolean;
   lastJobResult: JobResult | null;
   /** Kontaktkarten aus Aufträgen (B2) */
   cards: ContactCard[];

@@ -11,6 +11,7 @@ import { formatMoney, getProduct } from '../game/engine';
 import { stockOf, type MarketStock } from '../game/market';
 import { orderFee, orderPostCost } from '../game/orders';
 import type { GameState, OrderBoardView } from '../game/types';
+import { HelpLink } from './Encyclopedia';
 
 interface Props {
   session: Session;
@@ -27,6 +28,14 @@ function productName(id: string): string {
   } catch {
     return id;
   }
+}
+
+/** Übersetzt den Welt-Tag der Frist in „heute“, „morgen“ oder „in X Tagen“. */
+function deadlineText(dueWorldDay: number, worldDay: number): string {
+  const days = dueWorldDay - worldDay;
+  if (days <= 0) return 'Frist: heute';
+  if (days === 1) return 'Frist: morgen';
+  return `Frist: in ${days} Tagen`;
 }
 
 /** E2: Spieler-Auftragsbörse. Feste Vorlagen, Lohn im Treuhand, NPC-Aufträge als Ersatz. */
@@ -67,6 +76,7 @@ export function OrderBoardPanel({ session, state, stock, onState, onStock, onToa
 
   const postedToday = board?.postedToday ?? 0;
   const takenToday = board?.takenToday ?? 0;
+  const limit = takenToday >= ORDER_RULES.maxTakenPerDay;
   const stockSummary = Object.entries(stock)
     .filter(([, qty]) => qty > 0)
     .map(([id, qty]) => `${qty} × ${productName(id)}`)
@@ -80,8 +90,8 @@ export function OrderBoardPanel({ session, state, stock, onState, onStock, onToa
           <button className="link-btn" onClick={() => void load()}>Aktualisieren</button>
         </div>
         <p className="muted small">
-          Spieler stellen feste Gesuche ein, andere liefern aus ihrem Handelslager. Heute eingestellt: {postedToday} von{' '}
-          {ORDER_RULES.maxOwnPerDay} · angenommen: {takenToday} von {ORDER_RULES.maxTakenPerDay}.
+          Eigene Aufträge heute: {postedToday} von {ORDER_RULES.maxOwnPerDay} · Angenommen heute: {takenToday} von{' '}
+          {ORDER_RULES.maxTakenPerDay}.
         </p>
 
         <div className="subsection">
@@ -93,10 +103,12 @@ export function OrderBoardPanel({ session, state, stock, onState, onStock, onToa
               {board.npcFallback && (
                 <div className="warn-line">Die Börse ist gerade leer. NPC-Aufträge springen ein.</div>
               )}
+              {limit && (
+                <div className="warn-line">Du hast heute schon {ORDER_RULES.maxTakenPerDay} Aufträge angenommen. Morgen gehen wieder zwei.</div>
+              )}
               {board.orders.map((order) => {
                 const have = stockOf(stock, order.productId);
                 const enough = have >= order.quantity;
-                const limit = takenToday >= ORDER_RULES.maxTakenPerDay;
                 return (
                   <div key={order.id} className="welt-row">
                     <div>
@@ -105,26 +117,34 @@ export function OrderBoardPanel({ session, state, stock, onState, onStock, onToa
                       </div>
                       <div className="muted small">
                         von {order.creatorName}
-                        {order.isNpc ? ' (NPC)' : order.isOwn ? ' (du)' : ''} · bis Welt-Tag {order.dueWorldDay}
+                        {order.isNpc ? ' (NPC)' : order.isOwn ? ' (du)' : ''} · {deadlineText(order.dueWorldDay, board.worldDay)}
                       </div>
                       <div className="muted small">
-                        Dein Lager: {have} von {order.quantity} Stück
-                        {order.isOwn ? ' · eigener Auftrag' : enough ? '' : ' · nicht genug Ware'}
+                        Dein Lager: {have} Stück, gebraucht: {order.quantity}
+                        {order.isOwn
+                          ? ' · eigener Auftrag, du kannst nicht selbst liefern'
+                          : enough
+                            ? ''
+                            : ' · nicht genug Ware'}
                       </div>
                     </div>
                     <div className="actions">
-                      <button
-                        className="btn btn-primary btn-mini"
-                        disabled={busy || order.isOwn || !enough || limit}
-                        onClick={() =>
-                          void run(
-                            () => deliverOrder(session, order.id),
-                            (res) => `Geliefert: +${formatMoney(res.delivered?.reward ?? 0)}.`,
-                          )
-                        }
-                      >
-                        Liefern ({formatMoney(order.reward)})
-                      </button>
+                      {order.isOwn ? (
+                        <span className="muted small">Nicht selbst annehmbar</span>
+                      ) : (
+                        <button
+                          className="btn btn-primary btn-mini"
+                          disabled={busy || !enough || limit}
+                          onClick={() =>
+                            void run(
+                              () => deliverOrder(session, order.id),
+                              (res) => `Geliefert: +${formatMoney(res.delivered?.reward ?? 0)}.`,
+                            )
+                          }
+                        >
+                          Liefern ({formatMoney(order.reward)})
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -146,14 +166,16 @@ export function OrderBoardPanel({ session, state, stock, onState, onStock, onToa
         <div className="subsection">
           <h3>Eigenen Auftrag einstellen</h3>
           <p className="muted small">
-            Nur feste Vorlagen, keine freien Preise und kein Freitext. Der Lohn geht sofort in Treuhand, dazu kommen{' '}
-            {Math.round(ORDER_RULES.feeRate * 100)} % Einstellgebühr. Läuft der Auftrag ab, kommt der Lohn zurück; die
-            Gebühr bleibt.
+            Feste Vorlage, Lohn in Treuhand, {Math.round(ORDER_RULES.feeRate * 100)} % Gebühr. Läuft er ab, kommt der Lohn
+            zurück; die Gebühr bleibt.
           </p>
           {stockSummary ? (
             <p className="muted small">Dein Handelslager: {stockSummary}.</p>
           ) : (
-            <p className="muted small">Dein Handelslager ist leer. Kaufe zuerst Ware auf dem Weltmarkt, um liefern zu können.</p>
+            <p className="muted small">Dein Handelslager ist leer. Kaufe Ware auf dem Weltmarkt.</p>
+          )}
+          {postedToday >= ORDER_RULES.maxOwnPerDay && (
+            <div className="warn-line">Du hast heute schon einen Auftrag eingestellt. Morgen geht wieder einer.</div>
           )}
           {ORDER_TEMPLATES.map((template) => {
             const fee = orderFee(template.reward);
@@ -187,17 +209,10 @@ export function OrderBoardPanel({ session, state, stock, onState, onStock, onToa
             );
           })}
         </div>
-      </section>
 
-      <section className="panel">
-        <h2>So funktioniert die Börse</h2>
-        <ul className="plain-list">
-          <li>Drei Waren, ein Auftragstyp: feste Mengen und feste Löhne im Band von ±{Math.round(ORDER_RULES.tolerance * 100)} % um den Referenzpreis.</li>
-          <li>Pro Tag stellst du einen eigenen Auftrag ein und nimmst höchstens zwei Aufträge an.</li>
-          <li>Der Server zieht den Lohn beim Einstellen in Treuhand ein. Auf den Lohn gibt es keine Gebühr.</li>
-          <li>Geliefert wird aus dem Handelslager. Die Ware geht an den Einsteller, der Lohn an dich.</li>
-          <li>Ist kein Spieler-Auftrag offen, zeigen NPC-Aufträge, was die Stadt gerade braucht.</li>
-        </ul>
+        <div className="actions">
+          <HelpLink section="orders" label="So funktioniert die Börse" />
+        </div>
       </section>
     </div>
   );

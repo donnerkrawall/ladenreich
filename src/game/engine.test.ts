@@ -14,6 +14,7 @@ import {
   applyBrakeAction,
   applyPriceMultiplier,
   closeShop,
+  completeTutorial,
   createInitialState,
   customerVoices,
   decorUpgradeCost,
@@ -503,6 +504,17 @@ describe('Tagesabschluss, Tagesziel und Offline', () => {
     expect(nextStepHint({ ...base(), cash: 400, focus: 0 })).toMatch(/Kein Fokus/);
     const s = withCart({ ...base(), skillPoints: 1 });
     expect(nextStepHint(s)).toMatch(/Werkzeugpunkt/);
+  });
+
+  it('completeTutorial merkt sich das erledigte Tutorial; alte Spielstände starten mit false', () => {
+    const start = base();
+    expect(start.tutorialDone).toBe(false);
+    const next = completeTutorial(start);
+    expect(next.tutorialDone).toBe(true);
+    expect(next.cash).toBe(start.cash);
+    const raw = JSON.parse(JSON.stringify(start)) as Record<string, unknown>;
+    delete raw.tutorialDone;
+    expect(normalizeState(raw, NOW)?.tutorialDone).toBe(false);
   });
 
   it('skipOnboarding beendet die Erste-Schritte-Liste', () => {

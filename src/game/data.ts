@@ -28,9 +28,20 @@ export const START_DAY = 1;
 /** Fokus: Obergrenze für Aufträge und eigene Schichten. */
 export const FOCUS_MAX = 4;
 export const FOCUS_REGEN_MS = 30 * 60 * 1000;
+/** Fokus, den ein Auftrag, eine Firmenschicht oder deine Schicht im Betrieb kostet. */
+export const FOCUS_COST = 1;
 
 /** Maximal so viele Tage werden beim Offline-Kommen automatisch simuliert. */
 export const MAX_OFFLINE_DAYS = 7;
+
+/** Ab diesen Leveln darfst du einen zweiten bzw. dritten Betrieb eröffnen. */
+export const SECOND_SHOP_LEVEL = 5;
+export const THIRD_SHOP_LEVEL = 8;
+
+/** Bot-Verhalten liegt zwischen 0 und diesem Wert; 1 ist neutral. */
+export const BOT_BEHAVIOR_MAX = 2;
+/** Markt: Bots zahlen beim Kauf bis Einkaufspreis × (1 + Basis + Aktivität × Stufe). */
+export const BOT_BUY_MARGIN = { base: 0.05, perActivity: 0.1 };
 
 /** Verkaufspreis-Faktor: pf = clamp(INTERCEPT - preis/referenzpreis * sens, MIN, MAX) */
 export const PRICE_FACTOR_INTERCEPT = 2.1;
@@ -60,6 +71,8 @@ export const XP_PER_DECOR = 5;
 export const XP_PER_OPEN_SHOP = 10;
 export const XP_PER_UPGRADE = 20;
 export const XP_GOAL = 15;
+/** Tagesziel „Aufträge erledigen“: so viele Aufträge bis zum Ziel. */
+export const GOAL_JOB_TARGET = 2;
 
 export const MAX_HISTORY = 14;
 
@@ -133,6 +146,10 @@ export const EXTRA_TOOLS: {
 
 /** Zusätzlicher Rabatt der Werkzeugkiste (Handwerk). */
 export const EXTRA_CRAFT_DISCOUNT = 0.1;
+
+/** Werkzeugpunkte je Levelaufstieg und Kosten je Werkzeug. */
+export const TOOL_POINTS_PER_LEVEL = 1;
+export const TOOL_UNLOCK_COST = 1;
 
 export const PRODUCTS: Product[] = [
   {
@@ -317,6 +334,9 @@ export const STAFF_NAMES = [
   'Lina', 'Tom', 'Mia', 'Jonas', 'Aylin', 'Ben', 'Sofia', 'Emre', 'Clara', 'Noah',
   'Mara', 'Finn', 'Leila', 'Oskar', 'Ida', 'Can', 'Rosa', 'Paul', 'Nora', 'Tim',
 ];
+
+/** So viele Aufträge stehen jeden Tag auf dem Brett. */
+export const JOBS_PER_DAY = 3;
 
 export const JOBS: JobType[] = [
   {
@@ -593,6 +613,7 @@ export const BRANCH_MANAGERS: BranchManagerProfile[] = [
 
 /** D1: Leitplanken, Karten und Kosten der Filialleitung. */
 export const BRANCH = {
+  minProducts: 1,
   maxProducts: 3,
   priceLevelMin: 80,
   priceLevelMax: 120,
@@ -600,7 +621,7 @@ export const BRANCH = {
   budgetMin: 20,
   budgetMax: 400,
   budgetStep: 10,
-  defaultBudget: { cart: 60, shop: 120 } as Record<'cart' | 'shop', number>,
+  defaultBudget: { cart: 90, shop: 250 } as Record<'cart' | 'shop', number>,
   /** Höchstens so viele offene Ausnahme-Karten je Filiale. */
   maxOpenCards: 4,
   /** Jeden dritten Tag kommen zwei Karten statt einer. */

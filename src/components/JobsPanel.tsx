@@ -1,4 +1,4 @@
-import { CARDS_PER_SKILL, FOCUS_MAX, TOOLS } from '../game/data';
+import { CARDS_PER_SKILL, FOCUS_COST, FOCUS_MAX, JOBS_PER_DAY, TOOLS } from '../game/data';
 import {
   cityPulseForDay,
   focusRegenRemainingMs,
@@ -9,6 +9,7 @@ import { npcOverflowJobForDay } from '../game/npcs';
 import type { GameState, JobType } from '../game/types';
 import type { Act } from '../game/actions';
 import type { Tab } from '../App';
+import { HelpLink } from './Encyclopedia';
 
 interface Props {
   state: GameState;
@@ -42,7 +43,7 @@ export function JobsPanel({ state, act, onGo, now }: Props) {
           </span>
         </div>
         <p className="muted">
-          Drei Aufträge stehen heute zur Wahl. Jeder kostet 1 Fokus. Wähle sicher oder riskant.
+          {JOBS_PER_DAY} Aufträge pro Tag. Jeder kostet {FOCUS_COST} Fokus.
         </p>
         {pulse.activeToday && (
           <div className="warn-line">
@@ -70,8 +71,8 @@ export function JobsPanel({ state, act, onGo, now }: Props) {
               <p className="muted small">
                 Kontaktstand: {state.jobStreak[job.id] ?? 0} von {CARDS_PER_SKILL}
                 {state.cards.filter((c) => !c.used && c.skill === job.id).length > 0
-                  ? `, ${state.cards.filter((c) => !c.used && c.skill === job.id).length} Kontaktkarte einsatzbereit`
-                  : `, noch ${CARDS_PER_SKILL - (state.jobStreak[job.id] ?? 0)} erfolgreicher Auftrag bis zur Kontaktkarte`}
+                  ? ' · Karte bereit'
+                  : ` · noch ${CARDS_PER_SKILL - (state.jobStreak[job.id] ?? 0)} bis zur Karte`}
               </p>
               <div className="job-options">
                 <button
@@ -106,6 +107,9 @@ export function JobsPanel({ state, act, onGo, now }: Props) {
             <button className="btn btn-secondary btn-mini" onClick={() => onGo('overview')}>Zur Übersicht</button>
           </div>
         )}
+        <div className="actions">
+          <HelpLink section="focus" label="So funktioniert Fokus" />
+        </div>
       </section>
 
       {hasFixedShop && (
@@ -114,10 +118,7 @@ export function JobsPanel({ state, act, onGo, now }: Props) {
             <h2>Überlauf-Aufträge der Stadt</h2>
             <span className="muted small">NPC-Läden geben ab, was sie selbst nicht schaffen</span>
           </div>
-          <p className="muted small">
-            Sobald du einen festen Laden hast, fragen NPC-Läden an geraden Tagen nach Hilfe. Höchstens ein Auftrag pro Tag,
-            sicher, kostet 1 Fokus.
-          </p>
+          <p className="muted small">Ab festem Laden, an geraden Tagen: 1 sicherer Auftrag, kostet 1 Fokus.</p>
           {overflowDone && state.lastNpcJob && (
             <div className="job-result" role="status">
               <strong>{state.lastNpcJob.title}:</strong> erledigt. +{formatMoney(state.lastNpcJob.pay)}, +{state.lastNpcJob.xp} XP
@@ -149,16 +150,6 @@ export function JobsPanel({ state, act, onGo, now }: Props) {
           )}
         </section>
       )}
-
-      <section className="panel">
-        <h2>So funktioniert Fokus</h2>
-        <ul className="plain-list">
-          <li>Du hast höchstens {FOCUS_MAX} Fokus. Alle 30 Minuten kommt 1 Punkt dazu, auch wenn du nicht da bist.</li>
-          <li>Ein Auftrag kostet 1 Fokus. Deine eigene Schicht in einem Betrieb kostet ebenfalls 1 Fokus am Tagesende.</li>
-          <li>Fokus kann man nicht kaufen. So bleibt Freelancing ein Nebenverdienst und wird nicht zur Hauptquelle.</li>
-          <li>Riskant lohnt sich im Schnitt mehr, kann aber fehlschlagen. Beide Beträge stehen vorher auf der Karte.</li>
-        </ul>
-      </section>
     </div>
   );
 }

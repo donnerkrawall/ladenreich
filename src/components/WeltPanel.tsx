@@ -19,6 +19,7 @@ import { formatMoney, formatPrice, getProduct } from '../game/engine';
 import type { MarketStock } from '../game/market';
 import { npcPriceNote } from '../game/npcs';
 import type { GameState, NpcCompetitor } from '../game/types';
+import { HelpLink } from './Encyclopedia';
 
 const ADMIN_STORAGE_KEY = 'ladenreich-admin-key';
 
@@ -158,7 +159,7 @@ export function WeltPanel({ session, state, world, stock, section, onBundle, onS
           <span className="muted small">Welt-Tag {world.worldDay} · {world.tick} Ticks · Datenbank: {world.dbDialect === 'pglite' ? 'PostgreSQL (lokal eingebettet)' : 'PostgreSQL'}</span>
         </div>
         <p className="muted small">
-          Alle Spieler nutzen dieselben Regeln. Bots arbeiten Aufträge, eröffnen Betriebe, setzen Preise und handeln auf dem Marktplatz.
+          Alle Spieler nutzen dieselben Regeln. Bots arbeiten, eröffnen Betriebe und handeln auf dem Marktplatz.
         </p>
         <div>
           {world.players.map((p) => (
@@ -189,9 +190,12 @@ export function WeltPanel({ session, state, world, stock, section, onBundle, onS
           <span className="muted small">Handel mit Bots · wirtschaftlicher Wettbewerb</span>
         </div>
         <p className="muted small">
-          Kauf günstig bei einem Bot und verkaufe teurer weiter. Bots kaufen Angebote, die unter ihrer Grenze liegen
-          (Einkaufspreis plus 5 bis 25 %, je nach Handelsfreude). Je niedriger dein Preis, desto schneller bist du dran.
+          Kauf günstig, verkaufe teurer. Bots kaufen unter ihrer Preisgrenze (Einkaufspreis +5 bis 25 %); günstige Angebote
+          sind schneller dran.
         </p>
+        <div className="actions">
+          <HelpLink section="market" label="Mehr zur Warenbörse" />
+        </div>
 
         <div className="subsection">
           <h3>Angebote</h3>
@@ -588,12 +592,12 @@ function NpcAdminSection({
     <div className="subsection">
       <div className="subsection-head">
         <h3>Stadtleben: NPC-Vorlage</h3>
-        <span className="muted small">E1 · gilt für alle Spieler</span>
+        <span className="muted small">Gilt für alle Spieler</span>
       </div>
       <p className="muted small">
-        Zwei bis drei benannte NPC-Läden mit sichtbarem Preis und Spezialität. Einmal pro Woche senkt ein Laden seinen Preis
+        Ein bis drei benannte NPC-Läden mit sichtbarem Preis und Spezialität. Einmal pro Woche senkt ein Laden seinen Preis
         für drei Tage um 10 %, nie unter die Selbstkosten. Die Vorlage gilt für alle Spieler und wird bei deren nächstem
-        Laden übernommen.
+        Laden übernommen. Änderungen wirken erst nach „Vorlage speichern“.
       </p>
       <div>
         {draft.map((npc, index) => (
@@ -613,7 +617,7 @@ function NpcAdminSection({
                 <span className="small">Aktiv</span>
               </label>
             </div>
-            <div className="welt-form">
+            <div className="welt-form npc-form">
               <label className="welt-field">
                 <span className="muted small">Name</span>
                 <input

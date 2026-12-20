@@ -190,6 +190,7 @@ export function normalizeState(raw: unknown, now: number = Date.now()): GameStat
     skillPoints: typeof data.skillPoints === 'number' ? data.skillPoints : 0,
     jobsDoneToday: typeof data.jobsDoneToday === 'number' ? data.jobsDoneToday : 0,
     onboardingStep: typeof data.onboardingStep === 'number' ? data.onboardingStep : 5,
+    tutorialDone: data.tutorialDone === true,
     dailyGoal: data.dailyGoal && typeof data.dailyGoal === 'object' ? (data.dailyGoal as GameState['dailyGoal']) : null,
     lastJobResult: null,
     shops,

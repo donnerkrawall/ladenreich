@@ -44,6 +44,8 @@ import { JobsPanel } from './components/JobsPanel';
 import { SkillsPanel } from './components/SkillsPanel';
 import { WeltPanel } from './components/WeltPanel';
 import { DayReportModal, WelcomeBackModal } from './components/Modals';
+import { EncyclopediaModal, HELP_EVENT } from './components/Encyclopedia';
+import { TutorialModal, TutorialPrompt } from './components/Tutorial';
 import { NAV, defaultSub, navMain, targetFor, type MainTab, type SubTab, type Tab } from './navigation';
 
 export type { Tab } from './navigation';
@@ -66,7 +68,9 @@ export default function App() {
   const [report, setReport] = useState<DayReport | null>(null);
   const [offline, setOffline] = useState<DayReport[] | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [helpOpen, setHelpOpen] = useState(false);
+  const [encyclopedia, setEncyclopedia] = useState<{ section: string } | null>(null);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [tutorialPromptDismissed, setTutorialPromptDismissed] = useState(false);
   const [transfer, setTransfer] = useState<'export' | 'import' | null>(null);
   const [importValue, setImportValue] = useState('');
   const [exportValue, setExportValue] = useState('');
@@ -126,6 +130,16 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  // Panels öffnen die Enzyklopädie über ein kleines Ereignis.
+  useEffect(() => {
+    const onHelp = (event: Event) => {
+      const section = (event as CustomEvent<string | undefined>).detail ?? 'start';
+      setEncyclopedia({ section });
+    };
+    window.addEventListener(HELP_EVENT, onHelp);
+    return () => window.removeEventListener(HELP_EVENT, onHelp);
+  }, []);
+
   const refreshWorld = useCallback(async () => {
     if (!session) return;
     try {
@@ -182,6 +196,9 @@ export default function App() {
     setOffline(null);
     setToast(null);
     setTransfer(null);
+    setEncyclopedia(null);
+    setTutorialOpen(false);
+    setTutorialPromptDismissed(false);
     setAuthMode('login');
     setPasswordDraft('');
   };
@@ -295,8 +312,7 @@ export default function App() {
               <span className="brand-sub">Prototyp 0.4 · MMO mit Server und Datenbank</span>
             </div>
             <p className="muted">
-              Du spielst zusammen mit fünf Bots in einer geteilten Welt. Sie arbeiten Aufträge, eröffnen Betriebe und
-              handeln mit dir auf dem Marktplatz. Lege ein Konto mit Name und Passwort an oder melde dich an.
+              Spiele mit fünf Bots in einer geteilten Welt. Lege ein Konto mit Name und Passwort an oder melde dich an.
             </p>
             <div className="auth-switch" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginTop: '0.75rem' }}>
               <button
@@ -347,10 +363,7 @@ export default function App() {
               </button>
             </div>
             {bootError && <div className="inline-error small">{bootError}</div>}
-            <p className="muted small">
-              Dein Fortschritt liegt auf dem Server und bleibt nach einem Neustart erhalten. Dein Passwort schützt deinen
-              Namen: Nur wer es kennt, kann weiterspielen.
-            </p>
+            <p className="muted small">Dein Fortschritt liegt auf dem Server. Dein Passwort schützt deinen Namen.</p>
           </section>
         </main>
       </div>
@@ -363,6 +376,7 @@ export default function App() {
   const shopLimit = maxShops(state);
   const regenMin = Math.ceil(focusRegenRemainingMs(state, now) / 60000);
   const onboarding = state.onboardingStep < ONBOARDING_STEPS.length ? ONBOARDING_STEPS[state.onboardingStep] : null;
+  const showTutorialPrompt = !state.tutorialDone && !tutorialPromptDismissed && !tutorialOpen && !encyclopedia && !report && !offline;
 
   const currentNav = navMain(mainTab);
   const mainCounts: Partial<Record<MainTab, { count: number; highlight?: boolean }>> = {
@@ -388,8 +402,12 @@ export default function App() {
             >
               Menü
             </button>
-            <button className="btn btn-ghost" onClick={() => setHelpOpen((v) => !v)} aria-expanded={helpOpen}>
-              So funktioniert's
+            <button
+              className="btn btn-ghost"
+              onClick={() => setEncyclopedia({ section: 'start' })}
+              aria-expanded={encyclopedia !== null}
+            >
+              Enzyklopädie
             </button>
             <button className="btn btn-primary" onClick={() => act({ type: 'endDay' })}>
               Tag {state.day} abschließen
@@ -439,28 +457,6 @@ export default function App() {
       </header>
 
       <main className="container">
-        {helpOpen && (
-          <section className="panel help-box">
-            <h2>So funktioniert Ladenreich</h2>
-            <ul>
-              <li><strong>Eine Welt:</strong> Dein Spiel läuft auf einem Server mit Datenbank. Andere Spieler sind hier gerade fünf Bots. Sie nutzen dieselben Regeln wie du.</li>
-              <li><strong>Fokus</strong> ist deine Tagesgrenze: 4 Punkte, alle 30 Minuten kommt einer dazu. Ein Auftrag oder deine eigene Schicht kostet 1 Fokus.</li>
-              <li><strong>Aufträge</strong> stehen auf dem Brett. Wähle sicher oder riskant. Beide Wege geben Geld und XP.</li>
-              <li><strong>Betriebe</strong> verkaufen jeden Tag so viel, wie Nachfrage und Kapazität zulassen. Die Live-Vorschau zeigt vorher, was ein Regler ändert.</li>
-              <li><strong>Werkzeuge</strong> kosten 1 Punkt pro Levelaufstieg. Sie ändern eine Regel, sie geben keinen Prozentbonus auf den Umsatz.</li>
-              <li><strong>Zentrale:</strong> Deine Homepage mit Firmenzentrale (HQ), Ladenstraße, Lager und Appartement. In der Zentrale arbeitest du im eigenen Unternehmen: 1 Fokus bringt XP und Training für Verkauf und Logistik.</li>
-              <li><strong>Appartement:</strong> Stelle Personal ein. Es trainiert jeden Tag eine Fähigkeit (Verkauf, Handwerk, Logistik oder Finanzen) und kostet Lohn beim Tagesabschluss. Höhere Fähigkeiten verbessern Nachfrage, Kapazität und Kosten.</li>
-              <li><strong>Navigation:</strong> Unten sind fünf Haupt-Tabs (Zentrale, Geschäfte, Personal, Freelancer, Markt). Darüber stehen die Unter-Tabs des gewählten Bereichs. Über „Menü“ im Header siehst du alle Kategorien und ihre Unterkategorien.</li>
-              <li><strong>Zentrale:</strong> Kacheln für dich (Freelancer), Appartement (Personal &amp; Stats), HQ (Übersicht), Geschäfte (Verkauf und Produktion), Lager und Weltmarkt.</li>
-              <li><strong>Markt:</strong> Unter-Tabs Weltmarkt (Handel mit Bots und Spielern), Auftragsbörse (feste Gesuche annehmen und einstellen), Spieler und Admin (Bot-Steuerung und NPC-Vorlage).</li>
-              <li><strong>Filialen:</strong> Für den zweiten und dritten Betrieb stellst du eine Filialleitung ein. Du setzt nur Preisniveau, Sortiment (bis drei Produkte) und Lagerbudget. Pro Tag kommen ein bis zwei Ausnahme-Karten, über die du entscheidest.</li>
-              <li><strong>Stadtleben:</strong> Drei NPC-Läden haben sichtbare Preise und Spezialitäten. Einmal pro Woche senkt ein Laden seinen Preis für drei Tage um 10 %. Ab einem festen Laden reagieren Kunden auf deinen Preis im Vergleich zum NPC. Die NPC-Vorlage stellt der Admin im Admin-UI ein.</li>
-              <li><strong>Feierabend:</strong> Jeder Tag endet mit einem Bericht. Dort wählst du ein Tagesziel für morgen.</li>
-              <li>Deine Betriebe laufen weiter, wenn du nicht da bist. Maximal 7 Tage werden nachgeholt, ohne XP.</li>
-            </ul>
-          </section>
-        )}
-
         {transfer && (
           <section className="panel help-box">
             <div className="panel-head">
@@ -502,42 +498,53 @@ export default function App() {
           </section>
         )}
 
-        <section className="stats-strip" aria-label="Spielstand">
-          <div className="stat">
-            <span className="stat-label">Tag</span>
-            <span className="stat-value">{state.day}</span>
-          </div>
-          <div className="stat">
-            <span className="stat-label">Kasse</span>
-            <span className={`stat-value ${state.cash < 0 ? 'bad' : ''}`}>{formatMoney(state.cash)}</span>
-          </div>
-          <div className="stat stat-wide">
-            <div className="stat-head">
-              <span className="stat-label">Level {level}</span>
-              <span className="stat-sub">{progress.current} / {progress.needed} XP</span>
+        {mainTab === 'home' && subTab === 'start' ? (
+          <section className="stats-strip" aria-label="Spielstand">
+            <div className="stat">
+              <span className="stat-label">Tag</span>
+              <span className="stat-value">{state.day}</span>
             </div>
-            <div className="meter" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100} aria-label="Erfahrung">
-              <div className="meter-fill" style={{ width: `${progress.percent}%` }} />
+            <div className="stat">
+              <span className="stat-label">Kasse</span>
+              <span className={`stat-value ${state.cash < 0 ? 'bad' : ''}`}>{formatMoney(state.cash)}</span>
             </div>
-          </div>
-          <div className="stat">
-            <span className="stat-label">Fokus</span>
-            <div className="focus-row">
-              <span className="focus-dots" aria-label={`${state.focus} von ${FOCUS_MAX} Fokus`}>
-                {Array.from({ length: FOCUS_MAX }).map((_, i) => (
-                  <span key={i} className={`focus-dot ${i < state.focus ? 'on' : ''}`} />
-                ))}
-              </span>
-              <span className="stat-sub">
-                {state.focus}/{FOCUS_MAX}{state.focus < FOCUS_MAX && regenMin > 0 ? ` · +1 in ${regenMin} Min` : ''}
-              </span>
+            <div className="stat stat-wide">
+              <div className="stat-head">
+                <span className="stat-label">Level {level}</span>
+                <span className="stat-sub">{progress.current} / {progress.needed} XP · {progress.percent} % bis Level {level + 1}</span>
+              </div>
+              <div className="meter" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100} aria-label="Erfahrung">
+                <div className="meter-fill" style={{ width: `${progress.percent}%` }} />
+              </div>
             </div>
-          </div>
-          <div className="stat">
-            <span className="stat-label">Werkzeugpunkte</span>
-            <span className={`stat-value ${state.skillPoints > 0 ? 'good' : ''}`}>{state.skillPoints}</span>
-          </div>
-        </section>
+            <div className="stat">
+              <span className="stat-label">Fokus</span>
+              <div className="focus-row">
+                <span className="focus-dots" aria-label={`${state.focus} von ${FOCUS_MAX} Fokus`}>
+                  {Array.from({ length: FOCUS_MAX }).map((_, i) => (
+                    <span key={i} className={`focus-dot ${i < state.focus ? 'on' : ''}`} />
+                  ))}
+                </span>
+                <span className="stat-sub">
+                  {state.focus}/{FOCUS_MAX}{state.focus < FOCUS_MAX && regenMin > 0 ? ` · +1 in ${regenMin} Min` : ''}
+                </span>
+              </div>
+            </div>
+            <div className="stat">
+              <span className="stat-label">Werkzeugpunkte</span>
+              <span className={`stat-value ${state.skillPoints > 0 ? 'good' : ''}`}>{state.skillPoints}</span>
+            </div>
+          </section>
+        ) : (
+          <section className="stats-compact" aria-label="Spielstand">
+            <span className="stats-compact-level">
+              Level {level} · {progress.percent} % bis Level {level + 1}
+            </span>
+            <span className={`stats-compact-cash ${state.cash < 0 ? 'bad' : ''}`}>
+              Kasse {formatMoney(state.cash)}
+            </span>
+          </section>
+        )}
 
         <nav className="subtabs" aria-label="Unterbereiche">
           {currentNav.subs.map((s) => (
@@ -561,6 +568,10 @@ export default function App() {
             onNavigate={go}
             onboarding={onboarding}
             onSkipOnboarding={() => act({ type: 'skipOnboarding' })}
+            onStartTutorial={() => {
+              setTutorialPromptDismissed(true);
+              setTutorialOpen(true);
+            }}
           />
         )}
         {mainTab === 'home' && subTab === 'hq' && <HqOverview state={state} act={act} onGo={navigate} />}
@@ -655,6 +666,35 @@ export default function App() {
         />
       )}
       {offline && <WelcomeBackModal reports={offline} onClose={() => setOffline(null)} />}
+      {showTutorialPrompt && (
+        <TutorialPrompt
+          onStart={() => {
+            setTutorialPromptDismissed(true);
+            setTutorialOpen(true);
+          }}
+          onLater={() => setTutorialPromptDismissed(true)}
+        />
+      )}
+      {tutorialOpen && (
+        <TutorialModal
+          onClose={() => setTutorialOpen(false)}
+          onFinish={() => {
+            setTutorialOpen(false);
+            act({ type: 'completeTutorial' });
+          }}
+        />
+      )}
+      {encyclopedia && (
+        <EncyclopediaModal
+          section={encyclopedia.section}
+          onClose={() => setEncyclopedia(null)}
+          onStartTutorial={() => {
+            setEncyclopedia(null);
+            setTutorialPromptDismissed(true);
+            setTutorialOpen(true);
+          }}
+        />
+      )}
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );

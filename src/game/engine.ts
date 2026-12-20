@@ -17,9 +17,12 @@ import {
   EXTRA_CRAFT_DISCOUNT,
   CUSTOMER_TYPES,
   DAY_MS,
+  FOCUS_COST,
   FOCUS_MAX,
   FOCUS_REGEN_MS,
+  GOAL_JOB_TARGET,
   JOBS,
+  JOBS_PER_DAY,
   LEVEL_XP,
   LOCATIONS,
   LOGISTICS_CAPACITY_BONUS,
@@ -33,6 +36,7 @@ import {
   PRODUCTS,
   PROJECTS,
   ROASTERY,
+  SECOND_SHOP_LEVEL,
   SHOP_TYPES,
   STAFF_NAMES,
   STAFF_TIERS,
@@ -43,6 +47,9 @@ import {
   STAT_STEP,
   START_CASH,
   START_DAY,
+  THIRD_SHOP_LEVEL,
+  TOOL_POINTS_PER_LEVEL,
+  TOOL_UNLOCK_COST,
   UNSTAFFED_CAPACITY_FACTOR,
   WEEKLY_PROJECTS,
   XP_GOAL,
@@ -168,8 +175,8 @@ export function xpProgress(xp: number): { level: number; current: number; needed
 }
 
 export function maxShopsForLevel(level: number): number {
-  if (level >= 8) return 3;
-  if (level >= 5) return 2;
+  if (level >= THIRD_SHOP_LEVEL) return 3;
+  if (level >= SECOND_SHOP_LEVEL) return 2;
   return 1;
 }
 
@@ -220,6 +227,7 @@ export function createInitialState(now: number, playerName = 'Chef'): GameState 
     xpToday: 0,
     dailyGoal: null,
     onboardingStep: 0,
+    tutorialDone: false,
     lastJobResult: null,
     cards: [],
     jobStreak: { sales: 0, craft: 0, logistics: 0, finance: 0 },
@@ -276,7 +284,7 @@ export function addXp(state: GameState, amount: number): GameState {
   return {
     ...state,
     xp,
-    skillPoints: state.skillPoints + Math.max(0, after - before),
+    skillPoints: state.skillPoints + Math.max(0, after - before) * TOOL_POINTS_PER_LEVEL,
     xpToday: state.xpToday + amount,
   };
 }
@@ -292,6 +300,10 @@ export function advanceOnboarding(state: GameState, step: number): GameState {
 
 export function skipOnboarding(state: GameState): GameState {
   return { ...state, onboardingStep: 5 };
+}
+
+export function completeTutorial(state: GameState): GameState {
+  return state.tutorialDone ? state : { ...state, tutorialDone: true };
 }
 
 /* ------------------------------------------------------------------ */
@@ -429,13 +441,13 @@ export function workInCompany(state: GameState, now: number): GameState {
     throw new Error('Du brauchst zuerst einen eigenen Betrieb, um im Unternehmen zu arbeiten.');
   }
   const refreshed = refreshFocus(state, now);
-  if (refreshed.focus < 1) {
+  if (refreshed.focus < FOCUS_COST) {
     throw new Error('Kein Fokus übrig. Warte 30 Minuten auf den nächsten Punkt oder schließe den Tag ab.');
   }
   const start = refreshed.focus >= FOCUS_MAX ? now : refreshed.focusUpdatedAt;
   let next: GameState = {
     ...refreshed,
-    focus: refreshed.focus - 1,
+    focus: refreshed.focus - FOCUS_COST,
     focusUpdatedAt: start,
     companyShifts: refreshed.companyShifts + 1,
   };
@@ -698,7 +710,7 @@ export function simulateShopDay(state: GameState, shop: Shop, opts: SimulateOpti
 
 /** Vorschau für heute: rechnet mit dem aktuellen Fokusvorrat, ohne etwas zu verändern. */
 export function previewShopToday(state: GameState, shop: Shop): ShopDayResult {
-  return simulateShopDay(state, shop, { ownerWorked: shop.ownerWorks && state.focus > 0 });
+  return simulateShopDay(state, shop, { ownerWorked: shop.ownerWorks && state.focus >= FOCUS_COST });
 }
 
 export interface ShopPatch {
@@ -726,7 +738,7 @@ export function applyShopPatch(shop: Shop, patch: ShopPatch): Shop {
 
 export function previewShopWith(state: GameState, shop: Shop, patch: ShopPatch): ShopDayResult {
   const nextShop = applyShopPatch(shop, patch);
-  return simulateShopDay(state, nextShop, { ownerWorked: nextShop.ownerWorks && state.focus > 0 });
+  return simulateShopDay(state, nextShop, { ownerWorked: nextShop.ownerWorks && state.focus >= FOCUS_COST });
 }
 
 /* ------------------------------------------------------------------ */
@@ -819,7 +831,7 @@ export function mainBrake(state: GameState, shop: Shop, res?: ShopDayResult): Br
 /** Drei Auftragskarten pro Tag, rotierend aus den vier Zweigen. */
 export function jobBoardForDay(day: number): JobType[] {
   const start = ((day - 1) % JOBS.length + JOBS.length) % JOBS.length;
-  return [JOBS[start], JOBS[(start + 1) % JOBS.length], JOBS[(start + 2) % JOBS.length]];
+  return Array.from({ length: JOBS_PER_DAY }, (_, i) => JOBS[(start + i) % JOBS.length]);
 }
 
 export function doJob(
@@ -834,7 +846,7 @@ export function doJob(
     throw new Error('Dieser Auftrag steht heute nicht auf dem Brett.');
   }
   const refreshed = refreshFocus(state, now);
-  if (refreshed.focus < 1) {
+  if (refreshed.focus < FOCUS_COST) {
     throw new Error('Kein Fokus übrig. Warte 30 Minuten auf den nächsten Punkt oder schließe den Tag ab.');
   }
   const start = refreshed.focus >= FOCUS_MAX ? now : refreshed.focusUpdatedAt;
@@ -860,7 +872,7 @@ export function doJob(
   const result: JobResult = { jobId: job.id, title: job.title, mode, success, pay, xp };
   let next: GameState = {
     ...refreshed,
-    focus: refreshed.focus - 1,
+    focus: refreshed.focus - FOCUS_COST,
     focusUpdatedAt: start,
     cash: round2(refreshed.cash + pay),
     jobsDone: refreshed.jobsDone + 1,
@@ -1137,7 +1149,7 @@ export interface ProjectStep {
 /** A3: Sichtbarer Umbau. Liste der Projekte mit Vorher/Nachher und Payback. */
 export function projectPlan(state: GameState, shop: Shop): ProjectStep[] {
   const list = PROJECTS[shop.type];
-  const base = simulateShopDay(state, shop, { ownerWorked: shop.ownerWorks && state.focus > 0 });
+  const base = simulateShopDay(state, shop, { ownerWorked: shop.ownerWorks && state.focus >= FOCUS_COST });
   return list.map((info, index) => {
     if (index < shop.decor) {
       return {
@@ -1155,7 +1167,7 @@ export function projectPlan(state: GameState, shop: Shop): ProjectStep[] {
       const cost = decorUpgradeCost(shop, state.tools, state.extraTools.craftKit, state.stats.craft) ?? 0;
       const afterShop = applyShopPatch(shop, { decor: index + 1 });
       const after = simulateShopDay(state, afterShop, {
-        ownerWorked: afterShop.ownerWorks && state.focus > 0,
+        ownerWorked: afterShop.ownerWorks && state.focus >= FOCUS_COST,
       });
       const delta = round2(after.profit - base.profit);
       return {
@@ -1237,10 +1249,10 @@ export function fireStaff(state: GameState, shopId: string, staffId: string): Ga
 /** Runde 4: Weitere Werkzeuge. Jedes kostet 1 Werkzeugpunkt. */
 export function unlockExtraTool(state: GameState, id: ExtraToolId): GameState {
   if (state.extraTools[id]) throw new Error('Dieses Werkzeug hast du schon.');
-  if (state.skillPoints < 1) throw new Error('Kein Werkzeugpunkt übrig. Steige im Level auf.');
+  if (state.skillPoints < TOOL_UNLOCK_COST) throw new Error('Kein Werkzeugpunkt übrig. Steige im Level auf.');
   let next: GameState = {
     ...state,
-    skillPoints: state.skillPoints - 1,
+    skillPoints: state.skillPoints - TOOL_UNLOCK_COST,
     extraTools: { ...state.extraTools, [id]: true },
   };
   next = advanceOnboarding(next, 4);
@@ -1256,10 +1268,10 @@ export function marginFor(state: GameState, shopId: string, productId: string): 
 
 export function unlockTool(state: GameState, skill: SkillId): GameState {
   if (state.tools[skill]) throw new Error('Dieses Werkzeug hast du schon.');
-  if (state.skillPoints < 1) throw new Error('Kein Werkzeugpunkt übrig. Steige im Level auf.');
+  if (state.skillPoints < TOOL_UNLOCK_COST) throw new Error('Kein Werkzeugpunkt übrig. Steige im Level auf.');
   let next: GameState = {
     ...state,
-    skillPoints: state.skillPoints - 1,
+    skillPoints: state.skillPoints - TOOL_UNLOCK_COST,
     tools: { ...state.tools, [skill]: true },
   };
   next = advanceOnboarding(next, 4);
@@ -1493,7 +1505,7 @@ export function updateBranch(state: GameState, shopId: string, patch: BranchPatc
   if (patch.productIds !== undefined) {
     if (!Array.isArray(patch.productIds)) throw new Error('Das Sortiment muss eine Liste sein.');
     const unique = [...new Set(patch.productIds.map((id) => String(id)))];
-    if (unique.length < 1) throw new Error('Die Filiale braucht mindestens ein Produkt im Sortiment.');
+    if (unique.length < BRANCH.minProducts) throw new Error('Die Filiale braucht mindestens ein Produkt im Sortiment.');
     if (unique.length > BRANCH.maxProducts) {
       throw new Error(`Die Filiale führt höchstens ${BRANCH.maxProducts} Produkte.`);
     }
@@ -1599,7 +1611,7 @@ function branchCardsForShop(shop: Shop, shopIndex: number, day: number, pending:
         options: [
           cardCost(`Ersatz kaufen für ${BRANCH.deliveryUnits} Stück`, cost),
           cardWait('Heute ohne Ersatz öffnen', {
-            label: 'Weniger Ware: Anziehung −0,10 für den nächsten Tagesabschluss',
+            label: 'Weniger Ware, Anziehung −0,10 für den nächsten Tagesabschluss',
             appealDelta: BRANCH.deliveryAppealPenalty,
           }),
         ],
@@ -1613,7 +1625,7 @@ function branchCardsForShop(shop: Shop, shopIndex: number, day: number, pending:
         options: [
           cardCost('Aushilfe bezahlen', BRANCH.sickCost),
           cardWait('Schmal besetzt öffnen', {
-            label: `Kapazität ${Math.round((BRANCH.sickCapacityFactor - 1) * 100)} % für den nächsten Tagesabschluss`,
+            label: `Kapazität −${Math.round((1 - BRANCH.sickCapacityFactor) * 100)} % für den nächsten Tagesabschluss`,
             capacityFactor: BRANCH.sickCapacityFactor,
           }),
         ],
@@ -1627,7 +1639,7 @@ function branchCardsForShop(shop: Shop, shopIndex: number, day: number, pending:
         options: [
           cardCost('Aktion mitmachen', BRANCH.rivalCost),
           cardWait('Nichts tun', {
-            label: 'Kunden bleiben aus: Anziehung −0,06 für den nächsten Tagesabschluss',
+            label: 'Kunden bleiben aus, Anziehung −0,06 für den nächsten Tagesabschluss',
             appealDelta: BRANCH.rivalAppealPenalty,
           }),
         ],
@@ -1649,7 +1661,7 @@ export function doNpcJob(state: GameState, now: number): GameState {
   const job = npcOverflowJobForDay(state);
   if (!job) throw new Error('Heute gibt es keinen Überlauf-Auftrag.');
   const refreshed = refreshFocus(state, now);
-  if (refreshed.focus < 1) {
+  if (refreshed.focus < FOCUS_COST) {
     throw new Error('Kein Fokus übrig. Warte 30 Minuten auf den nächsten Punkt oder schließe den Tag ab.');
   }
   const start = refreshed.focus >= FOCUS_MAX ? now : refreshed.focusUpdatedAt;
@@ -1661,7 +1673,7 @@ export function doNpcJob(state: GameState, now: number): GameState {
   };
   let next: GameState = {
     ...refreshed,
-    focus: refreshed.focus - 1,
+    focus: refreshed.focus - FOCUS_COST,
     focusUpdatedAt: start,
     cash: round2(refreshed.cash + job.pay),
     jobsDone: refreshed.jobsDone + 1,
@@ -1683,7 +1695,7 @@ export function goalOptions(state: GameState): DailyGoal[] {
   const revenueTarget = Math.max(60, Math.round(base / 5) * 5);
   return [
     { id: 'revenue', label: `Umsatz: ${revenueTarget} €`, target: revenueTarget, rewardXp: XP_GOAL },
-    { id: 'jobs', label: 'Aufträge: 2 erledigen', target: 2, rewardXp: XP_GOAL },
+    { id: 'jobs', label: `Aufträge: ${GOAL_JOB_TARGET} erledigen`, target: GOAL_JOB_TARGET, rewardXp: XP_GOAL },
   ];
 }
 
@@ -1715,9 +1727,9 @@ export function endDayWithReport(
 
   for (const shop of refreshed.shops) {
     let ownerWorked = false;
-    if (!opts.ignoreOwnerWorks && !shop.manager && shop.ownerWorks && focus >= 1) {
+    if (!opts.ignoreOwnerWorks && !shop.manager && shop.ownerWorks && focus >= FOCUS_COST) {
       ownerWorked = true;
-      focus -= 1;
+      focus -= FOCUS_COST;
       ownerShifts += 1;
     }
     shopResults.push(simulateShopDay(refreshed, shop, { ownerWorked }));

@@ -32,6 +32,7 @@ import type { GameState, SkillId } from '../game/types';
 import type { Act } from '../game/actions';
 import type { MarketStock } from '../game/market';
 import type { MainTab, SubTab, Tab } from '../navigation';
+import { openEncyclopedia } from './Encyclopedia';
 
 interface HomeProps {
   state: GameState;
@@ -41,6 +42,7 @@ interface HomeProps {
   onNavigate: (main: MainTab, sub: SubTab) => void;
   onboarding: { title: string; tab: Tab } | null;
   onSkipOnboarding: () => void;
+  onStartTutorial: () => void;
 }
 
 function stockSummary(stock: MarketStock): { rows: { productId: string; name: string; category: string; quantity: number; value: number }[]; units: number; value: number } {
@@ -65,7 +67,7 @@ function stockSummary(stock: MarketStock): { rows: { productId: string; name: st
 /* Zentrale · Start (Homepage mit klickbaren Kacheln)                  */
 /* ------------------------------------------------------------------ */
 
-export function HomeStart({ state, stock, hint, onGo, onNavigate, onboarding, onSkipOnboarding }: HomeProps) {
+export function HomeStart({ state, stock, hint, onGo, onNavigate, onboarding, onSkipOnboarding, onStartTutorial }: HomeProps) {
   const level = levelFromXp(state.xp);
   const limit = maxShops(state);
   const previews = state.shops.map((shop) => ({ shop, res: previewShopToday(state, shop) }));
@@ -216,26 +218,26 @@ export function HomeStart({ state, stock, hint, onGo, onNavigate, onboarding, on
 
       {state.shops.length === 0 && (
         <section className="panel">
-          <h2>Deine erste Woche</h2>
+          <h2>So geht's los</h2>
           <ol className="steps">
             <li>
-              <strong>Startkapital verdienen.</strong> Erledige Aufträge auf dem Auftragsbrett. Sie kosten Fokus und bringen Geld und XP.
-              Ein Kramstand kostet {formatMoney(SHOP_TYPES.cart.setupCost)}.
+              <strong>Geld verdienen:</strong> Aufträge erledigen. Jeder kostet 1 Fokus.
             </li>
             <li>
-              <strong>Kramstand eröffnen.</strong> Wähle einen Standort. Günstige Lagen wie der Wochenmarkt sind für den Anfang ideal.
+              <strong>Kramstand eröffnen:</strong> kostet {formatMoney(SHOP_TYPES.cart.setupCost)}.
             </li>
             <li>
-              <strong>Im Unternehmen arbeiten.</strong> Mit einem eigenen Betrieb kannst du Fokus in Verkauf und Logistik trainieren.
-              Im Appartement stellst du Personal ein, das jeden Tag weiter trainiert.
-            </li>
-            <li>
-              <strong>Aufsteigen.</strong> Mit Level 3 kannst du einen Kramstand zum Laden ausbauen. Ab Level 5 öffnet sich ein zweiter Betrieb.
+              <strong>Tag abschließen:</strong> Umsatz, Kosten und XP werden abgerechnet.
             </li>
           </ol>
-          <p className="muted small">
-            Du startest mit {formatMoney(300)} und 4 Fokus. Jeder Tag endet mit einem Bericht. Du kannst so viele Tage spielen, wie du willst.
-          </p>
+          <div className="actions">
+            <button className="btn btn-secondary btn-mini" onClick={onStartTutorial}>
+              Tutorial starten
+            </button>
+            <button className="btn btn-ghost btn-mini" onClick={() => openEncyclopedia('start')}>
+              Enzyklopädie öffnen
+            </button>
+          </div>
         </section>
       )}
     </div>
@@ -387,8 +389,8 @@ export function HqOverview({ state, act, onGo }: { state: GameState; act: Act; o
               <div className="row-title">{pulse.event.name}</div>
               <div className="muted small">{pulse.event.description}</div>
               <div className="muted small">
-                Standorte: {pulse.event.locationIds.map((id) => getLocation(id).name).join(', ')}. Dort: 30 % mehr Kundenstrom,
-                anderer Kundenmix, Aufträge +{formatMoney(pulse.event.jobBonusPay)} und +{pulse.event.jobBonusXp} XP.
+                Standorte: {pulse.event.locationIds.map((id) => getLocation(id).name).join(', ')} · 30 % mehr Kunden,
+                Aufträge +{formatMoney(pulse.event.jobBonusPay)} und +{pulse.event.jobBonusXp} XP.
               </div>
             </div>
           </div>
@@ -437,8 +439,8 @@ export function HqOverview({ state, act, onGo }: { state: GameState; act: Act; o
               </div>
               <div className="muted small">
                 {canSelf
-                  ? 'Du hast die Ware selbst im Sortiment. Das bringt mehr Gewinn und mehr XP als ein Partner.'
-                  : `Selbst liefern geht erst, wenn ${projectProduct.name} in einem deiner Betriebe im Regal liegt.`}
+                  ? 'Selbst liefern bringt mehr Gewinn und XP.'
+                  : `Selbst liefern geht erst mit ${projectProduct.name} im Regal.`}
               </div>
             </>
           )}
@@ -549,10 +551,7 @@ export function StreetPage({ state, onGo }: { state: GameState; onGo: (tab: Tab)
         </div>
         {state.shops.length === 0 ? (
           <div className="street-empty">
-            <p className="muted">
-              In deiner Ladenstraße steht noch kein Betrieb. Ein Kramstand kostet {formatMoney(SHOP_TYPES.cart.setupCost)} und
-              braucht keinen Abschluss.
-            </p>
+            <p className="muted">Noch kein Betrieb. Ein Kramstand kostet {formatMoney(SHOP_TYPES.cart.setupCost)}.</p>
             <button className="btn btn-secondary btn-mini" onClick={() => onGo('shops')}>
               Ersten Betrieb eröffnen
             </button>
@@ -766,9 +765,8 @@ export function ApartmentStaffPage({
           </button>
         </div>
         <p className="muted small">
-          Einstellung: {formatMoney(hireTierCfg.hireCost)} · Lohn: {formatMoney(hireTierCfg.wage)} pro Tag · Training: +
-          {hireTierCfg.trainingPerDay} {hireStatDef.label} pro Tag. Lohn wird beim Tagesabschluss abgezogen, Training
-          läuft dann automatisch.
+          Einstellung {formatMoney(hireTierCfg.hireCost)} · Lohn {formatMoney(hireTierCfg.wage)}/Tag · +
+          {hireTierCfg.trainingPerDay} {hireStatDef.label} Training/Tag.
           {apt.staff.length >= slots ? ' Alle Plätze sind belegt.' : ''}
           {state.cash < hireTierCfg.hireCost ? ' Nicht genug Geld in der Kasse.' : ''}
         </p>
@@ -809,10 +807,7 @@ export function ApartmentsPage({ state, act }: { state: GameState; act: Act }) {
             </div>
           </div>
         </div>
-        <p className="muted">
-          Größere Appartements bieten mehr Platz für Personal. Personal trainiert jeden Tag eine Fähigkeit und kostet Lohn
-          beim Tagesabschluss. Der Kaufpreis wird sofort von der Kasse abgezogen.
-        </p>
+        <p className="muted">Mehr Stufe = mehr Plätze für Personal. Personal trainiert täglich und kostet Lohn.</p>
         <div className="apartment-grid">
           {[1, 2, 3].map((level) => {
             const isCurrent = apt.level === level;
@@ -887,8 +882,7 @@ export function CompanyWorkPage({
           </div>
         </div>
         <p className="muted">
-          Jede Schicht kostet 1 Fokus. Du bekommst +{COMPANY_WORK.xp} XP und trainierst Verkauf sowie Logistik. Nach 6
-          Trainingspunkten steigt die Fähigkeit um 1. Für mehr Training stellst du im Appartement Personal ein.
+          1 Fokus = +{COMPANY_WORK.xp} XP und je +{COMPANY_WORK.training.sales} Training für Verkauf und Logistik.
         </p>
         <CompanyWorkCard state={state} act={act} />
         <div className="actions">

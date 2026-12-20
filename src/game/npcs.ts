@@ -211,8 +211,8 @@ export function npcPriceNote(npc: NpcCompetitor, npcs: NpcCompetitor[] | undefin
   const promo = npcPromoFor(npc, npcs, day);
   const price = npcEffectivePrice(npc, npcs, day);
   return promo
-    ? `Aktuell ${formatNpcMoney(price)} (Aktion ${promo.percent} % bis Tag ${promo.untilDay})`
-    : `Aktuell ${formatNpcMoney(price)}`;
+    ? `Aktueller Preis ${formatNpcMoney(price)} (Aktion: −${Math.abs(promo.percent)} % bis Tag ${promo.untilDay})`
+    : `Aktueller Preis ${formatNpcMoney(price)}`;
 }
 
 export { round2 as roundNpcMoney };

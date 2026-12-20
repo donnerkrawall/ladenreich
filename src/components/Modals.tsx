@@ -25,6 +25,20 @@ function computeBrake(report: DayReport, state: GameState): BrakeView | null {
   const results = report.shopResults;
   const level = levelFromXp(state.xp);
 
+  // D1: Eine Filiale, deren Lagerbudget gebremst hat, braucht keine Personalsuche, sondern ein höheres Budget.
+  const budget = results
+    .filter((r) => r.budgetLimited && r.lostUnits > 0.5)
+    .sort((a, b) => b.lostUnits - a.lostUnits)[0];
+  if (budget) {
+    const avgMargin = budget.units > 0 ? (budget.revenue - budget.cogs) / budget.units : 1;
+    const loss = round2(budget.lostUnits * Math.max(0.5, avgMargin));
+    return {
+      shopId: budget.shopId,
+      text: `${budget.name}: Das Lagerbudget ist zu knapp. ${Math.round(budget.lostUnits)} Verkäufe blieben liegen. Erhöhe es unter Geschäfte → Filialen.`,
+      loss,
+    };
+  }
+
   const soldout = results
     .filter((r) => r.lostUnits > 0.5)
     .sort((a, b) => b.lostUnits - a.lostUnits)[0];
@@ -34,7 +48,10 @@ function computeBrake(report: DayReport, state: GameState): BrakeView | null {
       const cfg = SHOP_TYPES[shop.type];
       const avgMargin = soldout.units > 0 ? (soldout.revenue - soldout.cogs) / soldout.units : 1;
       const loss = round2(soldout.lostUnits * Math.max(0.5, avgMargin));
-      const text = `${soldout.name}: ${Math.round(soldout.lostUnits)} Verkäufe blieben liegen, weil die Kapazität nicht reichte.`;
+      const text = shop.manager
+        ? `${soldout.name}: ${Math.round(soldout.lostUnits)} Verkäufe blieben liegen, weil die Kapazität nicht reichte. Prüfe das Profil der Filialleitung unter Geschäfte → Filialen.`
+        : `${soldout.name}: ${Math.round(soldout.lostUnits)} Verkäufe blieben liegen, weil die Kapazität nicht reichte.`;
+      if (shop.manager) return { shopId: shop.id, text, loss };
       if (shop.staff.length < cfg.maxStaff && state.cash >= 45) {
         return { shopId: shop.id, text, loss, action: { type: 'hire', label: 'Aushilfe einstellen (45 €)' } };
       }
@@ -67,6 +84,14 @@ function computeBrake(report: DayReport, state: GameState): BrakeView | null {
 
   const low = results.find((r) => r.units > 0 && r.demand < r.capacity * 0.8);
   if (low) {
+    const shop = state.shops.find((s) => s.id === low.shopId);
+    if (shop?.manager) {
+      return {
+        shopId: low.shopId,
+        text: `${low.name}: Zu wenig Nachfrage. Prüfe Preisniveau und Sortiment unter Geschäfte → Filialen.`,
+        loss: 0,
+      };
+    }
     return {
       shopId: low.shopId,
       text: `${low.name}: Zu wenig Nachfrage. Preis oder Aufmachung bremsen.`,

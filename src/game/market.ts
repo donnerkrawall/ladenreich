@@ -1,4 +1,4 @@
-import { PRODUCTS } from './data';
+import { BOT_BEHAVIOR_MAX, BOT_BUY_MARGIN, PRODUCTS } from './data';
 import { getProduct, round2 } from './engine';
 
 /** Spielermarkt: Regeln und Typen, rein und ohne Datenbank. Der Handel ist das wirtschaftliche „PvP“. */
@@ -52,8 +52,8 @@ export const MARKET = {
   botBaseMargin: 0.08,
   botMarginPerAggression: 0.07,
   /** Höchstpreis, den ein Bot beim Kauf zahlt = Einkaufspreis × (1 + Basis + Aktivität × Stufe). */
-  botBuyBase: 0.05,
-  botBuyPerActivity: 0.1,
+  botBuyBase: BOT_BUY_MARGIN.base,
+  botBuyPerActivity: BOT_BUY_MARGIN.perActivity,
   /** Tagesproduktion eines Bots für den Markt. */
   botProductionBase: 10,
   botProductionStep: 4,
@@ -64,7 +64,7 @@ export const MARKET = {
 
 export function clampBehaviorValue(value: unknown): number {
   const n = typeof value === 'number' && Number.isFinite(value) ? value : 1;
-  return Math.max(0, Math.min(2, Math.round(n * 100) / 100));
+  return Math.max(0, Math.min(BOT_BEHAVIOR_MAX, Math.round(n * 100) / 100));
 }
 
 export function normalizeBehavior(raw: unknown): BotBehavior {

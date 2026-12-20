@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react';
 import { BRANCH, BRANCH_MANAGERS, PRODUCTS } from '../game/data';
-import { formatMoney, formatPrice, getBranchProfile, getLocation, getProduct, previewShopToday } from '../game/engine';
+import {
+  formatMoney,
+  formatPrice,
+  getBranchProfile,
+  getLocation,
+  getProduct,
+  previewShopToday,
+  suggestedPrice,
+} from '../game/engine';
 import type { Act } from '../game/actions';
 import type { GameState, Shop } from '../game/types';
 import type { MainTab, SubTab } from '../navigation';
+import { HelpLink } from './Encyclopedia';
 
 interface Props {
   state: GameState;
@@ -24,11 +33,10 @@ export function BranchPanel({ state, act, onNavigate }: Props) {
         <section className="panel">
           <div className="panel-head">
             <h2>Ausnahme-Karten</h2>
-            <span className="muted small">{cards.length} offen</span>
+            <span className="muted small">{cards.length === 1 ? '1 Karte offen' : `${cards.length} Karten offen`}</span>
           </div>
           <p className="muted small">
-            Die Filialleitung fragt nur bei diesen Karten. Bezahlen kostet sofort Geld. Ohne Bezahlen gilt die Wirkung
-            für den nächsten Tagesabschluss.
+            Bezahlen kostet sofort Geld. Ohne Bezahlen gilt die Wirkung beim nächsten Tagesabschluss.
           </p>
           {cards.map((card) => (
             <article key={card.id} className="job-card branch-card">
@@ -62,10 +70,8 @@ export function BranchPanel({ state, act, onNavigate }: Props) {
       <section className="panel">
         <h2>Filialleitung</h2>
         <p className="muted">
-          Für den zweiten und dritten Betrieb stellst du eine Leitung ein. Drei Profile stehen zur Wahl, jedes mit einer
-          sichtbaren Stärke und Schwäche. Du gibst nur drei Leitplanken vor: Preisniveau, Sortiment (bis zu {BRANCH.maxProducts}{' '}
-          Produkte) und Lagerbudget. Die Filiale läuft selbst. Pro Tag kommen ein bis zwei Ausnahme-Karten, über die nur du
-          entscheidest.
+          Für den zweiten und dritten Betrieb stellst du eine Leitung ein. Du gibst Preisniveau, Sortiment (bis{' '}
+          {BRANCH.maxProducts} Produkte) und Lagerbudget vor. Pro Tag kommen 1–2 Ausnahme-Karten.
         </p>
         {eligible.length === 0 && (
           <div className="warn-line">
@@ -80,16 +86,29 @@ export function BranchPanel({ state, act, onNavigate }: Props) {
             ) : null}
           </div>
         )}
+        <div className="actions">
+          <HelpLink section="branch" label="Mehr zur Filialleitung" />
+        </div>
       </section>
 
-      {eligible.map(({ shop }) => (
-        <BranchShopCard key={shop.id} state={state} shop={shop} act={act} />
+      {eligible.map(({ shop, index }) => (
+        <BranchShopCard key={shop.id} state={state} shop={shop} rank={index === 1 ? 'Zweiter' : 'Dritter'} act={act} />
       ))}
     </div>
   );
 }
 
-function BranchShopCard({ state, shop, act }: { state: GameState; shop: Shop; act: Act }) {
+function BranchShopCard({
+  state,
+  shop,
+  rank,
+  act,
+}: {
+  state: GameState;
+  shop: Shop;
+  rank: string;
+  act: Act;
+}) {
   const loc = getLocation(shop.locationId);
   const manager = shop.manager ?? null;
   const preview = previewShopToday(state, shop);
@@ -128,8 +147,9 @@ function BranchShopCard({ state, shop, act }: { state: GameState; shop: Shop; ac
         <div>
           <h2>{shop.name}</h2>
           <div className="muted small">
-            Filiale · {loc.name}
-            {manager ? ` · ${getBranchProfile(manager.profileId).name}` : ''}
+            {manager
+              ? `Filiale · ${getBranchProfile(manager.profileId).name}`
+              : `${rank} Betrieb · ${loc.name} · noch ohne Leitung`}
           </div>
         </div>
         <div className="shop-profit-wrap">
@@ -185,7 +205,11 @@ function BranchShopCard({ state, shop, act }: { state: GameState; shop: Shop; ac
             <div className="subsection-head">
               <h3>Leitplanken</h3>
               <span className="muted small">
-                {pendingCards > 0 ? `${pendingCards} offene Karten` : 'Keine offenen Karten'}
+                {pendingCards === 0
+                  ? 'Keine offenen Karten'
+                  : pendingCards === 1
+                    ? '1 offene Karte'
+                    : `${pendingCards} offene Karten`}
               </span>
             </div>
             <p className="muted small">
@@ -274,7 +298,7 @@ function BranchShopCard({ state, shop, act }: { state: GameState; shop: Shop; ac
 
           <div className="subsection">
             <div className="subsection-head">
-              <h3>Aktuelles Sortiment der Filiale</h3>
+              <h3>So führt die Filiale gerade</h3>
               <span className="muted small">
                 Preisniveau {manager.priceLevel} % · Lagerbudget {formatMoney(manager.stockBudget)}/Tag
               </span>
@@ -285,7 +309,7 @@ function BranchShopCard({ state, shop, act }: { state: GameState; shop: Shop; ac
                 <div key={id} className="row">
                   <span>{product.name}</span>
                   <span className="small">
-                    {formatPrice(shop.prices[id] ?? 0)} · Tipp {formatPrice(getProduct(id).basePrice * loc.priceIndex)}
+                    {formatPrice(shop.prices[id] ?? 0)} · Tipp-Preis {formatPrice(suggestedPrice(product, loc))}
                   </span>
                 </div>
               );

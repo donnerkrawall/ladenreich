@@ -2,6 +2,7 @@ import { EXTRA_TOOLS, STAT_DEFS, STAT_MAX, STAT_STEP } from '../game/data';
 import { xpProgress, xpThresholdForLevel } from '../game/engine';
 import type { Act } from '../game/actions';
 import type { GameState, ToolInfo } from '../game/types';
+import { HelpLink } from './Encyclopedia';
 
 interface Props {
   state: GameState;
@@ -44,10 +45,7 @@ export function SkillsPanel({ state, act, tools }: Props) {
             Werkzeugpunkte: <strong className={state.skillPoints > 0 ? 'good' : ''}>{state.skillPoints}</strong>
           </span>
         </div>
-        <p className="muted">
-          Jeder Levelaufstieg gibt 1 Punkt. Jedes Werkzeug ändert eine Regel oder schaltet eine Anzeige frei.
-          Es gibt keine Prozentboni auf den Umsatz.
-        </p>
+        <p className="muted">1 Punkt pro Levelaufstieg. Jedes Werkzeug ändert eine Regel oder zeigt mehr an.</p>
         <div className="meter" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100} aria-label="Erfahrung">
           <div className="meter-fill" style={{ width: `${progress.percent}%` }} />
         </div>
@@ -118,18 +116,9 @@ export function SkillsPanel({ state, act, tools }: Props) {
             );
           })}
         </div>
-      </section>
-
-      <section className="panel">
-        <h2>Woher XP kommt</h2>
-        <ul className="plain-list">
-          <li>Auftrag erledigt: 10 bis 18 XP, je nach Weg und Ergebnis.</li>
-          <li>Verkaufstag mit Umsatz: 10 XP pro Betrieb.</li>
-          <li>Eigene Schicht: 8 XP.</li>
-          <li>Tagesziel erreicht: 15 XP.</li>
-          <li>Aufmachung verbessert: 5 XP. Betrieb eröffnet: 10 XP. Umbau zum Laden: 20 XP.</li>
-          <li>Offline gibt es kein XP. Reine Regler-Klicks ohne Übernahme geben kein XP.</li>
-        </ul>
+        <div className="actions">
+          <HelpLink section="tools" label="Mehr zu Werkzeugen und XP" />
+        </div>
       </section>
     </div>
   );

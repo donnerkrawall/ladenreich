@@ -1,5 +1,31 @@
 # Fortschritt
 
+## Runde 13 (Übersicht, Enzyklopädie und Tutorial, 20.12.2026)
+
+- **Kompakte Kopfzeile:** Die große Karte (Tag, Kasse, Level/XP, Fokus, Werkzeugpunkte) steht nur noch auf der Hauptseite (Zentrale → Start). Auf allen anderen Seiten zeigt eine schmale Zeile „Level X · Y % bis Level Z“ und „Kasse …“.
+- **Enzyklopädie:** Der Kopfbereich öffnet ein Nachschlagewerk mit zehn Kapiteln (Überblick, Fokus & Punkte, Freelancer, Geschäfte, Filialen, Warenbörse, Auftragsbörse, Personal, Werkzeuge, Stadt). Alle Regeln und Zahlen stehen dort; die Panels verweisen über „Mehr in der Enzyklopädie“ auf das passende Kapitel (`src/components/Encyclopedia.tsx`).
+- **Weniger Text in den Panels:** Alte Hilfeboxen („So funktioniert Ladenreich“, „So funktioniert Fokus“, „So funktioniert die Börse“, „Woher XP kommt“, „Deine erste Woche“) entfernt oder auf ein bis zwei Sätze gekürzt; lange Einleitungen in Filialen, Geschäften, Personal, Appartement, Rösterei, NPC-Läden und Marktplatz gekürzt.
+- **Tutorial:** Kleines Pop-up beim Start („Tutorial machen“ / „Später“); „Tutorial machen“ öffnet vier kurze Schritte zu Freelancer, Punkte, Geschäfte und Warenbörse (`src/components/Tutorial.tsx`). „Fertig“ speichert `tutorialDone` über die neue Aktion `completeTutorial` auf dem Server; das Tutorial lässt sich jederzeit aus der Enzyklopädie neu starten. Alte Spielstände bekommen den Wert über `normalizeState` (false), neue über `createInitialState`.
+- **Tests:** Neuer App-Test für Pop-up, Enzyklopädie, Tutorial-Ablauf und kompakte Kopfzeile; Engine-Test für `completeTutorial` und Normalisierung; 142 Tests, `tsc` und Build grün. Im Browser auf 1280 px und 390 px geprüft (Hauptseite, Freelancer, Enzyklopädie, Tutorial, kein waagerechter Überlauf).
+
+## Runde 13 – Nachtrag (Zahlen aus data.ts, 20.12.2026)
+
+- **Zahlen zentral:** Enzyklopädie (`Encyclopedia.tsx`) und Tutorial (`Tutorial.tsx`) bauen alle Spielzahlen jetzt aus den Konstanten in `src/game/data.ts` zusammen (Startkapital, Fokus, Regeneration, XP, Level-Schwellen, Geschäftskosten, Personal, Filial-Leitplanken, Auftragsvorlagen und -regeln, NPC-Regeln, Rösterei, Werkzeuge, Appartement, Stadtpuls). Neuer Test `src/components/helpTexts.test.ts` prüft die Texte gegen die Konstanten.
+- **Fehlende Konstanten ergänzt:** `FOCUS_COST`, `SECOND_SHOP_LEVEL`, `THIRD_SHOP_LEVEL`, `BOT_BEHAVIOR_MAX`, `BOT_BUY_MARGIN`, `GOAL_JOB_TARGET`, `TOOL_POINTS_PER_LEVEL`, `TOOL_UNLOCK_COST`, `JOBS_PER_DAY`, `BRANCH.minProducts`. `engine.ts`, `market.ts` und `JobsPanel.tsx` nutzen sie ebenfalls, damit eine Balance-Änderung überall zieht.
+- **Tests:** 144 Tests, `tsc` und Build grün.
+
+---
+
+## Runde 12 – Nachtrag (Browserprüfung 1280 px und 390 px, 19.12.2026)
+
+- **Geprüft:** Filialen, Auftragsbörse und NPC-Editor im Admin-Bereich im Browser auf Desktop (1280 px) und Handy (390 px); kein waagerechter Überlauf, Tabellen und Formulare passen.
+- **Filialen:** Kopfzeile klarer („Zweiter/Dritter Betrieb · Standort · noch ohne Leitung“ bzw. „Filiale · Profil“), Einzahl „1 Karte offen“, Abschnitt „So führt die Filiale gerade“ mit Tipp-Preis; Ausnahme-Karten ohne doppelten Doppelpunkt („Kapazität −15 %“, „Kunden bleiben aus, Anziehung −0,06“). Tagesbericht erkennt Lagerbudget und Filialen und schlägt keine falsche Aushilfe mehr vor. Standard-Lagerbudget neuer Leitung 250 € (Kramstand 90 €), damit eine frisch eingestellte Leitung nicht sofort gebremst wird.
+- **Auftragsbörse:** Frist als „heute / morgen / in X Tagen“ statt Welt-Tag-Nummer, Lager als „X Stück, gebraucht: Y“, eigener Auftrag ohne Liefern-Knopf („Nicht selbst annehmbar“), klare Hinweise bei erreichten Tageslimits, einfachere Regeln.
+- **NPC-Editor:** „Gilt für alle Spieler“, „Ein bis drei Läden“, „Aktueller Preis 2,52 € (Aktion: −10 % bis Tag 3)“, Hinweis „Änderungen wirken erst nach Vorlage speichern“; Kurztext bekommt auf 390 px eine volle Zeile.
+- **Tests:** App-Test an den neuen Hinweis angepasst; 140 Tests grün, `tsc` und Build grün.
+
+---
+
 ## Runde 12 (Filialleitung D1, NPC-Stadtleben E1, Auftragsbörse E2)
 
 - **D1 Filialleitung:** Zweiter und dritter Betrieb können eine Leitung bekommen (Profile **Sparsame Leitung**, **Verkaufstalent**, **Organisationstalent** mit Stärke/Schwäche, Einstellungsgebühr 180/220/200 €, Tageslohn 34/42/38 €). Drei Leitplanken: Preisniveau 80–120 % (Tipp-Preis mal Faktor), Sortiment bis 3 Produkte, Lagerbudget 20–400 €/Tag (kappt den Wareneinkauf). Filiale kostet keinen Fokus, ist immer besetzt, `ownerWorks` wird abgeschaltet, direkte Preiseingriffe sind gesperrt. Pro Tag 1–2 Ausnahme-Karten (Lieferung, Krankheit, Konkurrenz), max. 4 offen je Filiale; Entscheidung sofort bezahlen oder Tageswirkung für den nächsten Tagesabschluss. Code: `BRANCH`/`BRANCH_MANAGERS` in `data.ts`, `hireBranchManager`/`updateBranch`/`fireBranchManager`/`resolveBranchCard`/`branchPrices` in `engine.ts`, UI `BranchPanel.tsx` unter Geschäfte → Filialen. Karten und Leitung liegen in `state.branchCards`/`shop.manager` (JSONB), alte Spielstände werden über `normalizeState` ergänzt.

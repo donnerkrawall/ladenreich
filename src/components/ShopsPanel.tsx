@@ -40,6 +40,7 @@ import type { GameState, Location, Shop, ShopDayResult, ShopType } from '../game
 import type { Tab } from '../App';
 
 import type { Act } from '../game/actions';
+import { HelpLink } from './Encyclopedia';
 
 interface PanelProps {
   state: GameState;
@@ -55,9 +56,7 @@ export function ShopsPanel({ state, act, onGo, shopLimit, section = 'sales' }: P
       <div className="stack">
         <section className="panel">
           <h2>Produktion</h2>
-          <p className="muted">
-            Eigene Produktion für deine Geschäfte: Die Rösterei liefert Kaffee an deine Betriebe und senkt den Einkaufspreis.
-          </p>
+          <p className="muted">Eigene Rösterei: Kaffee günstiger einkaufen und mehr Anziehung.</p>
         </section>
         <RoasterySection state={state} act={act} />
       </div>
@@ -448,7 +447,7 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
       {manager ? (
         <div className="subsection">
           <div className="muted small">
-            Filialleitung aktiv. Preisniveau, Sortiment und Lagerbudget änderst du unter Geschäfte → Filialen.
+            Filialleitung aktiv. Regler unter Geschäfte → Filialen.
             {manager.oneDay ? ` Für den nächsten Tagesabschluss: ${manager.oneDay.label}` : ''}
           </div>
         </div>
@@ -459,7 +458,7 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
       <div className="subsection">
         <div className="subsection-head">
           <h3>Kontaktkarten</h3>
-          <span className="muted small">Zwei erfolgreiche Aufträge derselben Art bringen eine Karte.</span>
+          <span className="muted small">2 erfolgreiche Aufträge = 1 Karte</span>
         </div>
         {shop.dayBoost && (
           <div className="row">
@@ -489,9 +488,7 @@ function ShopCard({ state, shop, act }: ShopCardProps) {
           </div>
         ))}
         {!shop.dayBoost && openCards.length === 0 && (
-          <div className="muted small">
-            Keine Karte übrig. Erfolgreiche Aufträge im Tab Aufträge füllen deinen Kontaktstand.
-          </div>
+          <div className="muted small">Noch keine Karte. Erfolgreiche Aufträge füllen den Kontaktstand.</div>
         )}
       </div>
 
@@ -715,10 +712,12 @@ function NpcPanel({ state }: { state: GameState }) {
         <span className="muted small">Preise vergleichen und reagieren</span>
       </div>
       <p className="muted small">
-        Benannte Läden in der Stadt haben sichtbare Preise und Spezialitäten. Einmal pro Woche senkt ein Laden seinen Preis
-        für drei Tage um 10 %, nie unter die Selbstkosten. In festen Läden (kein Kramstand) sind Kunden mit deinem Preis
-        innerhalb von ±15 % um den NPC-Preis zufrieden. Bist du teurer, kaufen sie beim Nachbarn.
+        Feste Preise. In festen Läden sind Kunden bis +15 % über dem NPC-Preis zufrieden, sonst kaufen sie beim Nachbarn.
+        Einmal pro Woche: −10 % für 3 Tage.
       </p>
+      <div className="actions">
+        <HelpLink section="city" label="Mehr zu NPC-Läden" />
+      </div>
       {npcs.map((npc) => {
         const loc = getLocation(npc.locationId);
         const product = getProduct(npc.productId);
@@ -778,8 +777,7 @@ function RoasterySection({ state, act }: { state: GameState; act: Act }) {
       {!r ? (
         <>
           <p className="muted">
-            Eine eigene Rösterei liefert Kaffee an deine Betriebe. Jede Tasse kostet dich dann nur noch den Röstpreis statt {formatMoney(coffeeCost)}.
-            Mehr Qualität oder eine dunklere Röstung heben die Anziehung, kosten aber mehr pro Tasse.
+            Eigene Rösterei: Kaffee günstiger einkaufen (statt {formatMoney(coffeeCost)}) und mehr Anziehung gewinnen.
           </p>
           <div className="row">
             <div>
@@ -918,8 +916,8 @@ function NewShopSection({ state, act, shopLimit }: NewShopProps) {
       ) : (
         <>
           <p className="muted">
-            Kramstand: {formatMoney(SHOP_TYPES.cart.setupCost)}. Laden: {formatMoney(SHOP_TYPES.shop.setupCost)}, ab Level {SHOP_TYPES.shop.requiredLevel}.
-            Die Prognose rechnet mit Tipp-Preisen, ohne Aufmachung und mit deiner Schicht.
+            Kramstand {formatMoney(SHOP_TYPES.cart.setupCost)} · Laden {formatMoney(SHOP_TYPES.shop.setupCost)} ab Level{' '}
+            {SHOP_TYPES.shop.requiredLevel}. Prognose mit Tipp-Preisen und deiner Schicht.
           </p>
           {freeLocations.map((loc) => {
             const cartRes = forecastFor(state, 'cart', loc);
