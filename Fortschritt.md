@@ -12,7 +12,7 @@
 
 - **Zahlen zentral:** Enzyklopädie (`Encyclopedia.tsx`) und Tutorial (`Tutorial.tsx`) bauen alle Spielzahlen jetzt aus den Konstanten in `src/game/data.ts` zusammen (Startkapital, Fokus, Regeneration, XP, Level-Schwellen, Geschäftskosten, Personal, Filial-Leitplanken, Auftragsvorlagen und -regeln, NPC-Regeln, Rösterei, Werkzeuge, Appartement, Stadtpuls). Neuer Test `src/components/helpTexts.test.ts` prüft die Texte gegen die Konstanten.
 - **Fehlende Konstanten ergänzt:** `FOCUS_COST`, `SECOND_SHOP_LEVEL`, `THIRD_SHOP_LEVEL`, `BOT_BEHAVIOR_MAX`, `BOT_BUY_MARGIN`, `GOAL_JOB_TARGET`, `TOOL_POINTS_PER_LEVEL`, `TOOL_UNLOCK_COST`, `JOBS_PER_DAY`, `BRANCH.minProducts`. `engine.ts`, `market.ts` und `JobsPanel.tsx` nutzen sie ebenfalls, damit eine Balance-Änderung überall zieht.
-- **Tests:** 144 Tests, `tsc` und Build grün.
+- **Tests:** 144 Tests, `tsc` und Build grün. Das Screenshot-Skript überspringt das Tutorial-Pop-up neuer Spieler.
 
 ---
 

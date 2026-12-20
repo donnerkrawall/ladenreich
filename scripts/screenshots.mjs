@@ -17,6 +17,15 @@ const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 1280, height: 1250 } });
 const page = await context.newPage();
 const hideToast = () => page.addStyleTag({ content: '.toast { display: none !important; }' });
+const skipTutorial = async () => {
+  const later = page.getByRole('button', { name: 'Später', exact: true });
+  try {
+    await later.waitFor({ state: 'visible', timeout: 2000 });
+    await later.click();
+  } catch {
+    // Kein Tutorial-Pop-up sichtbar.
+  }
+};
 
 await page.goto(BASE, { waitUntil: 'networkidle' });
 await page.evaluate(() => localStorage.clear());
@@ -28,6 +37,7 @@ await page.getByLabel('Spielername').fill('Chef');
 await page.getByLabel('Passwort').fill('screenshot-passwort');
 await page.getByRole('button', { name: 'Spiel starten' }).click();
 await page.waitForSelector('.hint-text');
+await skipTutorial();
 await page.screenshot({ path: `${OUT}/uebersicht-desktop.png` });
 
 // 2) Auftragsbrett mit einem erledigten Auftrag.
@@ -86,6 +96,7 @@ const state = {
   cards: [],
   weeklyProject: null,
   roastery: null,
+  tutorialDone: true,
 };
 const imported = await fetch(`${BASE}/api/player/import`, {
   method: 'POST',
@@ -96,6 +107,7 @@ if (!imported.ok) throw new Error(`Import für Screenshots fehlgeschlagen: ${imp
 await page.reload({ waitUntil: 'networkidle' });
 await hideToast();
 await page.waitForSelector('.hint-text');
+await skipTutorial();
 
 await page.getByRole('button', { name: 'Geschäfte', exact: true }).click();
 await page.getByRole('button', { name: 'Verkauf', exact: true }).click();
