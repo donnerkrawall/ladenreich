@@ -1,0 +1,46 @@
+name: Ladenreich Sync
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Archiv laden und prüfen
+        run: |
+          curl -fsSL -o /tmp/ladenreich-r14.tgz "https://tmpfiles.org/dl/1797797441.699d156b378aa6ba/w2AAhH5qGq7P/ladenreich-r14.tgz"
+          echo "98add9a0fc48087d940179bddf6aad4abc481ffd750096d5404ab77519094754  /tmp/ladenreich-r14.tgz" | sha256sum -c -
+
+      - name: Entpacken
+        run: |
+          tar xzf /tmp/ladenreich-r14.tgz -C .
+          git checkout -- docs/screenshots package-lock.json || true
+
+      - name: Installieren und prüfen
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Workflow entfernen und pushen
+        run: |
+          git rm .github/workflows/sync.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Runde 14: Kontoblatt-Design (Impeccable), Schriften und Doku"
+          for i in 1 2 3; do
+            if git pull --rebase origin main && git push origin main; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
